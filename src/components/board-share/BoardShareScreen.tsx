@@ -8,6 +8,8 @@ import type { LessonType, StudentStatusKind, TeacherType } from '../schedule-boa
 import { normalizeRegularLessonNote } from '../basic-data/regularLessonModel'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
 import { formatDeskTeacherLabel } from '../../utils/deskTeacherLabel'
+import { InstallGuideBanner } from '../common/InstallGuideBanner'
+import { useInstallGuide } from '../common/useInstallGuide'
 
 type BoardShareScreenProps = {
   token: string
@@ -233,6 +235,8 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
   // 一部のデスクが見切れる(初回だけ一部が見えない)ことがある。日付/コマ変更で直るのと同じく、
   // 初回ペイント後に一度だけデスク一覧を再マウントして再レイアウトを促す(nonce を key に使う)。
   const [layoutNonce, setLayoutNonce] = useState(0)
+  // 「ホーム画面に追加」の帯(spec-schedule-pdf §O)。共有データを読めたときだけ(読み込み中・見つからない画面では manifest も帯も出さない)。
+  const installGuide = useInstallGuide('board-share', token, payload !== null && !message)
 
   const applyPayload = (nextPayload: BoardSharePayload) => {
     setPayload(nextPayload)
@@ -419,6 +423,11 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
           <div className="board-share-message">この日のコマ表はありません。</div>
         )}
       </main>
+
+      {/* フッターの上の段に並べる(重ねない)。帯が無いときは段も無い(格子の行は内容に合わせる)。 */}
+      {installGuide.mode !== 'hidden' ? (
+        <InstallGuideBanner mode={installGuide.mode} placement="inline" onAdd={installGuide.promptInstall} onDismiss={installGuide.dismiss} />
+      ) : null}
 
       <footer className="board-share-footer">
         <label className="board-share-footer-info" aria-label="表示日を選択">

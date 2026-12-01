@@ -61,6 +61,7 @@ function recoverFromChunkLoadError(error: unknown) {
 
 import { applySubmissionViewport } from './components/submission/iosViewport'
 import { extractParentPortalToken } from './utils/parentPortalRoute'
+import { resolveParentPortalLaunchRedirect } from './utils/parentPortalRoute'
 
 const SubmissionPage = lazy(() => import('./components/submission/SubmissionPage'))
 // 保護者向け固定QR(docs/spec-parent-portal.md §C)。/s/ と同じく App 本体を読み込まない軽量経路。
@@ -93,6 +94,13 @@ function extractBoardShareToken() {
 // 実機デバッグ用: iOS 表示倍率の調整画面。ダミーデータで提出ページを描画する。
 function isSubmissionDebug() {
   return window.location.hash === '#/submit-debug' || window.location.pathname === '/submit-debug'
+}
+
+// 保護者ページをホーム画面のアイコンから開くと /p/{token}/(末尾スラッシュ付き)で来る(manifest の start_url "."・spec-parent-portal §0-9)。
+// 経路判定(前後固定)は緩めず、トークン抽出の前に /p/{token} へ付け替える(再読み込みしない)。
+const parentPortalLaunchRedirect = resolveParentPortalLaunchRedirect(window.location.pathname)
+if (parentPortalLaunchRedirect) {
+  window.history.replaceState(window.history.state, '', `${parentPortalLaunchRedirect}${window.location.search}${window.location.hash}`)
 }
 
 const submissionToken = extractSubmissionToken()

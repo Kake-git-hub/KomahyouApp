@@ -1,0 +1,14 @@
+{
+  "name": "保護者ページ",
+  "short_name": "保護者ページ",
+  "start_url": ".",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "ja",
+  "theme_color": "#ffffff",
+  "background_color": "#f5f5f5",
+  "icons": [
+    { "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/pwa-512x512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

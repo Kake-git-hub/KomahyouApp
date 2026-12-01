@@ -22,3 +22,15 @@ export function extractParentPortalToken(pathname: string, hash: string): string
   if (pathMatch?.[1] && PARENT_PORTAL_TOKEN_PATTERN.test(pathMatch[1])) return pathMatch[1]
   return null
 }
+
+// ホーム画面のアイコンから開いたときの URL(spec-parent-portal §0-9・2026-11-30)。
+// manifest(/p/{token}/manifest.webmanifest)の start_url "." は /p/{token}/(末尾スラッシュ付き)に解決される。
+// 上の経路判定(前後固定)は緩めず、main.tsx がトークン抽出の前にこの関数で /p/{token} へ付け替える(再読み込みしない)。
+// /p/{token}/ ちょうどのときだけ返し、/p/{token}/extra などは従来どおり null(拾わない)。
+const LAUNCH_PATH_PATTERN = /^\/p\/([A-Za-z0-9_-]{16,64})\/$/
+
+export function resolveParentPortalLaunchRedirect(pathname: string): string | null {
+  const match = (pathname ?? '').match(LAUNCH_PATH_PATTERN)
+  if (!match?.[1] || !PARENT_PORTAL_TOKEN_PATTERN.test(match[1])) return null
+  return `/p/${match[1]}`
+}

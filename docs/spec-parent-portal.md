@@ -243,6 +243,35 @@ Functions が緑になってから実機確認する。Firestore ルールの変
 8. **講師専用の講習**（`specialSessions[].teacherOnly === true`・`docs/spec-special-session-submission.md` §B-3・2026-11-03）は**講習期間として扱わない**
    （`readLectureSessions` が捨てる）。その期間の講習コマは出さず、「次の月」の上限も延ばさない。公開の値（`schedulePublished`）は見ない。
 
+### 0-9. 「ホーム画面に追加」の案内（2026-11-30 オーナー選択＝案 1・計画 `docs/plan-2026-11-30-qr-page-install-guide.md`）
+
+保護者は QR を読み直さずに開けるよう、初回に「ホーム画面に追加すると次から 1 タップ」の帯を出し、アイコンから開くと全画面になるようにする。
+講師日程共有（`docs/spec-schedule-pdf.md` §O）と同じ部品を使う。
+
+- 採った案 = **案内の帯＋manifest（全画面・Android は追加ボタン）。Service Worker は入れない**。見送り = 帯だけ（Android の 1 タップ追加が使えない）／
+  Service Worker を復活させてオフライン対応（廃止理由＝更新が届かない事故を再び抱える。日程は常に最新が要る）。
+- **守ること**: Service Worker を登録しない（`src/main.tsx` 冒頭の「残存 SW の登録解除＋CacheStorage 掃除」は消さない・薄めない）。
+  教室アプリ本体（`/`）には manifest を付けない。API・トークン検証・日程計算には触れない（見た目に帯が 1 つ増えるだけ）。
+  経路判定 `extractParentPortalToken` の前後固定は緩めない。機能フラグは付けない（教室を知る前に描画される・帯は閉じられる・データに触れない）。
+- **manifest**: `public/parent-portal.webmanifest`（name / short_name「保護者ページ」・`start_url: "."`・`scope: "/"`・`display: "standalone"`・`lang: "ja"`・
+  アイコン `/pwa-192x192.png` `/pwa-512x512.png`・`id` は書かない＝トークンごとに別アイコン）。`firebase.json` の rewrite
+  `/p/*/manifest.webmanifest` → `/parent-portal.webmanifest`（`**` より前）・静的ファイルは no-store。ページは日程が出た状態のときだけ
+  `<link rel="manifest" href="/p/{token}/manifest.webmanifest">` を head に差し込み、アンマウントで外す。
+- **起動 URL**: manifest の `start_url: "."` は `/p/{token}/`（末尾スラッシュ付き）になる。`src/utils/parentPortalRoute.ts` の
+  `resolveParentPortalLaunchRedirect`（`/p/{token}/` ちょうどのときだけ `/p/{token}` を返す）で、`main.tsx` がトークン抽出の前に
+  `history.replaceState` で付け替える（再読み込みしない）。`/p/{token}/extra` は従来どおり拾わない。
+- **帯**（`src/components/common/InstallGuideBanner.tsx`・純関数 `src/utils/installGuide.ts`・フック `useInstallGuide`）: 画面の下に固定・safe-area 対応・印刷時は出さない。
+  - ブラウザが追加ボタンを用意したとき（`beforeinstallprompt`）: 「ホーム画面に追加すると、次から QR を読まずに開けます」＋［追加する］［閉じる］
+  - iPhone / iPad（Mac を名乗る iPadOS はタッチ点 2 以上で判定）: 「① 共有ボタン(□に↑)を押す → ②『ホーム画面に追加』を選ぶ」＋［閉じる］
+  - Android: 「① 右上のメニュー(︙)を押す → ②『ホーム画面に追加』を選ぶ」＋［閉じる］
+  - 出さない: 全画面（アイコン）で開いている・一度閉じた（localStorage `install-guide-dismissed:parent-portal`・トークンは入れない）・スマホ／タブレット以外で追加ボタンも無い・追加済み（`appinstalled`）。
+  - **トークンが有効で日程が出た状態のときだけ**出す（読み込み中・無効・失効の画面では帯も manifest も出さない。開けない URL をホーム画面に置かせない）。
+  - 帯が出ているあいだはページの下に余白を足し、注記・フッターを隠さない。休み連絡の確認画面（z-index 50）は帯（z-index 40）より上。
+  - 文言に内部語（PWA・インストール・manifest）を使わない。
+- **懸案**（オーナーへ報告）: 保護者QRを再発行すると古いアイコンは開けなくなる（QR と同じ）。Android のアイコン作成では、Chrome が
+  アイコンのもとになる URL（合言葉入り）を Google のサーバーへ送る（Chrome の仕組み）。アイコン名は全員同じ（兄弟 2 人なら同名が 2 つ。iPhone は追加時に名前を変えられる）。
+- 確認リスト ig-1（iPhone）・ig-2（Android）。
+
 ### 0-3. デプロイ順の注意（2026-09-13 に実際に踏んだ）
 
 `firebase.json` の rewrite が**まだ存在しない関数**を指していると、Hosting のデプロイが

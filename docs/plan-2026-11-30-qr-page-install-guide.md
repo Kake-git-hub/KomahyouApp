@@ -75,5 +75,5 @@ QR を読み直さなくてよくするのが狙い。
 2. 実装(上の設計)。
 3. 仕様: `docs/spec-parent-portal.md` に §0-9、`docs/spec-schedule-pdf.md` に §O を足す(この計画の「設計」「守ること」「懸案」を写す)。
 4. 確認リスト: `src/utils/verificationChecklist.ts` に 3 項目(iPhone で保護者QR / Android で保護者QR / 講師日程共有)を足し、
-   `VERIFICATION_CHECKLIST_VERSION` を次の版へ(テスト追随)。`CHANGELOG.md` の `## 未リリース` に 1 行。
+   版は v1.5.711 据え置き(確認中の版へ足すだけ・上げると書きかけの下書きが消える)。`CHANGELOG.md` の `## 未リリース` に 1 行。
 5. `npm run lint` / `npx vitest run` / `npm run build`。build 後 `dist/` に webmanifest 2 つが出ること。
