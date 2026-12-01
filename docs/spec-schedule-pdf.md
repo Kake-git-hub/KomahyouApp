@@ -293,6 +293,28 @@
 - 大きさ（1 文書 1MiB 上限に対する割合・本番の読み取り実測 2026-11-28）: 緑が丘 約 7%→約 12%、日大前 約 17%→約 23%。
 - 実装: `src/integrations/firebase/boardShare.ts` の `selectBoardShareCells` / `resolveBoardSharePastLimitDateKey`（テスト `boardShareCells.test.ts`）。
 
+## O. 講師日程共有の「ホーム画面に追加」の案内（2026-11-30 オーナー選択＝案 1・計画 `docs/plan-2026-11-30-qr-page-install-guide.md`）
+
+講師は QR を読み直さずに開けるよう、初回に「ホーム画面に追加すると次から 1 タップ」の帯を出し、アイコンから開くと全画面になるようにする。
+保護者QR（`docs/spec-parent-portal.md` §0-9）と同じ部品（`InstallGuideBanner`・`useInstallGuide`・`src/utils/installGuide.ts`）を使う。
+
+- 採った案 = **案内の帯＋manifest（全画面・Android は追加ボタン）。Service Worker は入れない**（オフライン対応は見送り＝更新が届かない事故を再び抱えるため）。
+- **守ること**: Service Worker を登録しない（`src/main.tsx` 冒頭の登録解除・キャッシュ掃除は残す）。教室アプリ本体（`/`）には manifest を付けない。
+  共有ページのデータ・並び（§N・§N-1）には触れない（見た目に帯が 1 つ増えるだけ）。機能フラグは付けない。
+- **manifest**: `public/board-share.webmanifest`（name / short_name「講師日程」・`start_url: "."`・`scope: "/board-share/"`（範囲はそのページだけ。教室アプリ本体・講習の提出 QR `/s/` は範囲の外）・`display: "standalone"`・`lang: "ja"`・
+  アイコン `/pwa-192x192.png` `/pwa-512x512.png`・`id` は書かない）。`firebase.json` の rewrite `/board-share/*/manifest.webmanifest` → `/board-share.webmanifest`（`**` より前）・
+  静的ファイルは no-store。ページは共有データを読めたときだけ `<link rel="manifest" href="/board-share/{encodeURIComponent(token)}/manifest.webmanifest">` を差し込む。
+- **QR の URL `/share.html?token=…` は範囲の外**なので、`share-main.tsx` が share.html で開いたときだけアドレスを `/board-share/{token}/` へ `history.replaceState` で付け替える（再読み込みなし・純関数 `resolveBoardShareCanonicalPath`・開発サーバーの経路は従来どおり）。
+- **起動 URL** は `/board-share/{token}/`。`firebase.json` で **`/board-share/**` → `/share.html`**（manifest の rewrite より後・`**` より前）にし、QR と同じ
+  `share.html`（`share-main.tsx`・パスの末尾スラッシュも拾う）で開く。★`index.html`（`main.tsx`）で開くと共有ページの CSS（`App.css`）が無く、
+  教室アプリ用の幅（`index.css` の min-width 1280px）が当たって崩れるため（計画からの調整・2026-11-30）。
+- **帯**: 共有データを読めたときだけ出す（読み込み中・見つからない画面では帯も manifest も出さない）。共有ページは画面いっぱいの格子なので、
+  帯は**フッター（日付・前日／前コマ／後コマ／翌日）の上の段**に並べ、ボタンを隠さない（固定で重ねない）。印刷時は出さない。
+  文言・出す条件・閉じた記録（localStorage `install-guide-dismissed:board-share`）は §0-9（保護者QR）と同じ。
+- **懸案**: 共有のトークンを作り直すと古いアイコンは開けなくなる（QR と同じ）。Android では Chrome がアイコンのもとになる URL を Google のサーバーへ送る。
+  アイコン名は全員同じ「講師日程」。
+- 確認リスト ig-3。
+
 ---
 
 ## 現行からの主な差分（実装時TODO）

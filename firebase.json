@@ -107,6 +107,24 @@
               "value": "no-store, max-age=0, must-revalidate"
             }
           ]
+        },
+        {
+          "source": "/parent-portal.webmanifest",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, max-age=0, must-revalidate"
+            }
+          ]
+        },
+        {
+          "source": "/board-share.webmanifest",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, max-age=0, must-revalidate"
+            }
+          ]
         }
       ],
       "rewrites": [
@@ -123,6 +141,18 @@
             "functionId": "parentPortalApi",
             "region": "asia-northeast1"
           }
+        },
+        {
+          "source": "/p/*/manifest.webmanifest",
+          "destination": "/parent-portal.webmanifest"
+        },
+        {
+          "source": "/board-share/*/manifest.webmanifest",
+          "destination": "/board-share.webmanifest"
+        },
+        {
+          "source": "/board-share/**",
+          "destination": "/share.html"
         },
         {
           "source": "**",

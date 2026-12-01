@@ -14,6 +14,10 @@
 
 ## 未リリース
 
+## v1.5.739 (2026-12-01)
+
+- feat: QR で開くページ(保護者QR `/p/{token}` と講師日程共有)に「ホーム画面に追加すると、次から QR を読まずに開けます」の帯を出し、ホーム画面のアイコンから開くと全画面になるようにした(アイコンの有効範囲 manifest scope はそのページだけ＝`/p/`・`/board-share/`。教室アプリ本体・講習の提出 QR `/s/` は範囲の外。共有 QR の `/share.html?token=…` は share.html で開いたときだけ `history.replaceState` で `/board-share/{token}/` へ付け替え・resolveBoardShareCanonicalPath・useInstallGuide のテスト追加)(オーナー選択 案 1・計画 docs/plan-2026-11-30-qr-page-install-guide.md・全教室・フラグなし)。Service Worker は入れない(main.tsx の登録解除・キャッシュ掃除はそのまま)。manifest はトークン入りの URL(`/p/{token}/manifest.webmanifest`・`/board-share/{token}/manifest.webmanifest`)で差し込み、firebase.json の rewrite で静的な public/parent-portal.webmanifest・board-share.webmanifest へ回す(start_url "." でアイコンがトークン付きの URL を覚える)。帯は日程・共有データが出たときだけ(無効・失効の画面では出さない)・閉じたら出さない・全画面で開いたら出さない。保護者ページの起動 URL `/p/{token}/` は resolveParentPortalLaunchRedirect で `/p/{token}` へ付け替える(経路判定の前後固定は緩めない)。共有のアイコンの起動 URL `/board-share/{token}/` は share.html へ rewrite(index.html だと共有ページの CSS が無く崩れるため・計画からの調整)。仕様 spec-parent-portal §0-9・spec-schedule-pdf §O・確認リスト ig-1〜ig-3(版は v1.5.711 据え置き)(installGuide.ts・useInstallGuide.ts・InstallGuideBanner.tsx・ParentPortalPage.tsx・BoardShareScreen.tsx・main.tsx・parentPortalRoute.ts・firebase.json)
+
 ## v1.5.738 (2026-11-28)
 
 - feat: 講師日程共有(配布用盤面 boardShares)で送る週を「今日を含む週以降」から「先月の同じ日を含む週以降」へ広げた。講師が過去の週の予定を確かめたいという室長の質問に応えるため(Issue #91・オーナー確定 2026-11-28・全教室・フラグなし)。先月に同じ日が無いときは先月末日に丸める・該当なしは全週を送る(従来どおり)・開く日は今日のまま・振替先日付の解決(全週)と署名・圧縮は不変。App の非公開関数を `boardShare.ts` の `selectBoardShareCells` / `resolveBoardSharePastLimitDateKey` へ移してテスト(`boardShareCells.test.ts`)。仕様 spec-schedule-pdf §N-1・確認リスト bs-3。大きさは本番実測で緑が丘 約 12%・日大前 約 23%(1MiB 比)。あわせて共有画面の最初の日付を `resolveBoardShareInitialDateKey` に切り出し、端末に保存した前回の日が今週(月曜はじまり)より前なら今日から開くようにした(過去へ戻って閉じても次は今日から・今週の中の日と未来の日の復元は従来どおり・`boardShareInitialDate.test.ts`)。過去 1 か月の週を直したときも共有が更新される。

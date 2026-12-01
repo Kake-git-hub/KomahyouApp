@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PARENT_PORTAL_TOKEN_PATTERN, extractParentPortalToken } from './parentPortalRoute'
+import { PARENT_PORTAL_TOKEN_PATTERN, extractParentPortalToken, resolveParentPortalLaunchRedirect } from './parentPortalRoute'
 
 // docs/spec-parent-portal.md §C: `/p/{token}`(本番)と `#/parent/{token}`(ローカル)。講習提出 `/s/` は拾わない(§K-6)。
 const token32 = 'AbCdEfGhIjKlMnOpQrStUvWxYz01_-45' // base64url 32 文字(記号 _ と - を含む)
@@ -63,5 +63,37 @@ describe('extractParentPortalToken', () => {
     expect(extractParentPortalToken(`/P/${token32}`, '')).toBeNull()
     expect(extractParentPortalToken('/p/', '')).toBeNull()
     expect(extractParentPortalToken('/p', '')).toBeNull()
+  })
+})
+
+// ホーム画面のアイコンから開いたときの URL(docs/plan-2026-11-30-qr-page-install-guide.md・spec-parent-portal §0-9)。
+// manifest の start_url "." は /p/{token}/(末尾スラッシュ付き)になる。経路判定(上の anchored)は緩めず、
+// main.tsx がトークン抽出の前にこの関数で /p/{token} へ付け替える。
+describe('resolveParentPortalLaunchRedirect', () => {
+  it('/p/{token}/ ちょうどのときだけ /p/{token} を返す', () => {
+    expect(resolveParentPortalLaunchRedirect(`/p/${token32}/`)).toBe(`/p/${token32}`)
+  })
+
+  it('付け替えた先は経路判定でトークンとして拾える', () => {
+    const redirected = resolveParentPortalLaunchRedirect(`/p/${token32}/`)
+    expect(extractParentPortalToken(redirected ?? '', '')).toBe(token32)
+  })
+
+  it('末尾スラッシュなし・余分なセグメント・別の経路・規格外のトークンは null(付け替えない)', () => {
+    expect(resolveParentPortalLaunchRedirect(`/p/${token32}`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect(`/p/${token32}/extra`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect(`/p/${token32}//`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect(`/p/${token32}/manifest.webmanifest`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect(`/s/${token32}/`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect(`/x/p/${token32}/`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect(`/p/${'a'.repeat(15)}/`)).toBeNull()
+    expect(resolveParentPortalLaunchRedirect('/p/abcdefghijklmnop.q/')).toBeNull()
+    expect(resolveParentPortalLaunchRedirect('/p//')).toBeNull()
+    expect(resolveParentPortalLaunchRedirect('/')).toBeNull()
+    expect(resolveParentPortalLaunchRedirect('')).toBeNull()
+  })
+
+  it('経路判定そのものは末尾スラッシュを拾わないまま(緩めていない)', () => {
+    expect(extractParentPortalToken(`/p/${token32}/`, '')).toBeNull()
   })
 })

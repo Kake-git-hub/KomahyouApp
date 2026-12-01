@@ -39,6 +39,8 @@ import {
   type ParentScheduleRow,
   type ParentScheduleRange,
 } from './parentPortalPageModel'
+import { InstallGuideBanner } from '../common/InstallGuideBanner'
+import { useInstallGuide } from '../common/useInstallGuide'
 
 // 保護者向け固定QRの公開ページ(spec-parent-portal.md §C / §E)。
 //
@@ -84,6 +86,8 @@ export default function ParentPortalPage({ token }: { token: string }) {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
   const [sentMessage, setSentMessage] = useState('')
+  // 「ホーム画面に追加」の帯(spec §0-9)。日程が出た状態のときだけ(無効・失効の画面では manifest も帯も出さない)。
+  const installGuide = useInstallGuide('parent-portal', token, loadState.status === 'ready')
 
   useEffect(() => {
     let cancelled = false
@@ -220,8 +224,10 @@ export default function ParentPortalPage({ token }: { token: string }) {
   const confirm = absenceTarget ? describeParentAbsenceConfirm(absenceTarget) : null
   const sameDayNotice = sameDayTarget ? describeParentSameDayPhoneNotice(sameDayTarget) : null
 
+  const showsInstallGuide = installGuide.mode !== 'hidden'
+
   return (
-    <div className="pp-container">
+    <div className={`pp-container${showsInstallGuide ? ' pp-has-install-guide' : ''}`}>
       <header className="pp-header">
         <div className="pp-header-classroom">{schedule.classroomName}</div>
         <h1 className="pp-header-title">{formatParentPortalTitle(schedule.studentName)}</h1>
@@ -316,6 +322,8 @@ export default function ParentPortalPage({ token }: { token: string }) {
           </div>
         </div>
       ) : null}
+      {/* 画面の下に固定。出ているあいだはコンテナの下に余白を足して、注記・フッターを隠さない。送信の画面(z-index 50)はこの帯より上。 */}
+      <InstallGuideBanner mode={installGuide.mode} placement="fixed" onAdd={installGuide.promptInstall} onDismiss={installGuide.dismiss} />
       <style>{baseStyles}</style>
     </div>
   )
@@ -379,6 +387,8 @@ const baseStyles = `
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .pp-container { min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom, 0); width: 100%; max-width: 640px; margin: 0 auto; overflow: hidden; font-size: 16px; line-height: 1.5; }
+  /* 「ホーム画面に追加」の帯(画面下に固定)が出ているあいだ、末尾が帯の下に隠れないよう余白を足す(§0-9)。 */
+  .pp-container.pp-has-install-guide { padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
   .pp-center-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60dvh; padding: 24px; text-align: center; }
   .pp-spinner { width: 36px; height: 36px; border: 3px solid #ddd; border-top-color: #333; border-radius: 50%; animation: spin .8s linear infinite; margin-bottom: 12px; }
   .pp-muted { font-size: 14px; color: #666; }
