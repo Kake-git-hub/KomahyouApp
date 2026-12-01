@@ -7008,6 +7008,39 @@ button.verification-checklist-attach:disabled {
   text-align: left;
 }
 
+/* 全員分印刷のレイアウト(オーナー回答 2026-12-01)。確認文の下のラジオ 3 つ・紙の枚数・倍率の案内。 */
+.parent-portal-qr-bulk-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: flex-start;
+}
+
+.parent-portal-qr-bulk-layout-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #16314f;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.parent-portal-qr-bulk-sheets,
+.parent-portal-qr-bulk-scale-hint {
+  margin: 0;
+  font-size: 13px;
+  text-align: left;
+}
+
+.parent-portal-qr-bulk-sheets {
+  color: #16314f;
+}
+
+.parent-portal-qr-bulk-scale-hint {
+  color: #8b4a00;
+  font-weight: 700;
+}
+
 .parent-portal-qr-bulk-confirm-actions {
   display: flex;
   gap: 10px;

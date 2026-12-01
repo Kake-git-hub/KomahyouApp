@@ -40,7 +40,43 @@ export const PARENT_PORTAL_QR_TEXT = {
   bulkPlaceholder: '作成中…',
   bulkWindowClosed: '印刷の画面が閉じられたため、印刷していません。もう一度「全員分印刷」を押してください。',
   bulkFailed: '保護者用QRの全員分印刷に失敗しました。',
+  /** 全員分印刷のレイアウト(オーナー回答 2026-12-01)。確認の所のラジオの文言。 */
+  bulkLayoutLabels: { 'one-per-page': '1人1枚', 'grid-8': 'A4に8人（すき間あり）', 'grid-10': 'A4に10人（名刺用紙）' },
+  bulkLayoutGroupLabel: '並べ方',
+  /** 詰めるレイアウト(grid-8 / grid-10)を選んだときだけ出す(倍率が変わると名刺用紙の枠とずれる)。 */
+  bulkScaleHint: '倍率 100%（実際のサイズ）で印刷してください',
 } as const
+
+// 全員分印刷のレイアウト(spec-parent-portal §K-6「全員分印刷」オーナー回答 2026-12-01)。
+// 毎回「全員分印刷」を押すたびに既定(1人1枚)へ戻す。前回の選択は覚えない(localStorage を使わない)。
+// レイアウトは最後の HTML 組み立てにだけ効く(発行の流れ・失敗の扱い・INV-08 の中止は共通)。
+export const PARENT_PORTAL_QR_BULK_LAYOUTS = ['one-per-page', 'grid-8', 'grid-10'] as const
+export type ParentPortalQrBulkLayout = (typeof PARENT_PORTAL_QR_BULK_LAYOUTS)[number]
+export const DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT: ParentPortalQrBulkLayout = 'one-per-page'
+
+// 詰めるレイアウトの紙の上の位置(mm)。名刺 91×55mm・A4 210×297mm。
+// grid-8 : 横 2 × 縦 4・すき間 8mm・紙の中央(左右 (210-190)/2=10・上下 (297-244)/2=26.5)。
+// grid-10: 市販の A4 名刺用紙 10 面と同じ位置(上下 11・左右 14・すき間なし: 11+55×5+11=297 / 14+91×2+14=210)。
+const PARENT_PORTAL_QR_GRID_LAYOUTS = {
+  'grid-8': { columns: 2, rows: 4, gapMm: 8, paddingTopMm: 26.5, paddingLeftMm: 10 },
+  'grid-10': { columns: 2, rows: 5, gapMm: 0, paddingTopMm: 11, paddingLeftMm: 14 },
+} as const
+
+export function resolveParentPortalQrBulkCardsPerSheet(layout: ParentPortalQrBulkLayout): number {
+  if (layout === 'one-per-page') return 1
+  const grid = PARENT_PORTAL_QR_GRID_LAYOUTS[layout]
+  return grid.columns * grid.rows
+}
+
+export function countParentPortalQrBulkSheets(total: number, layout: ParentPortalQrBulkLayout): number {
+  if (total <= 0) return 0
+  return Math.ceil(total / resolveParentPortalQrBulkCardsPerSheet(layout))
+}
+
+// 確認の所に出す紙の枚数(確認文の下)。
+export function buildParentPortalQrBulkSheetMessage(params: { total: number; layout: ParentPortalQrBulkLayout }): string {
+  return `紙は A4 ${countParentPortalQrBulkSheets(params.total, params.layout)}枚です`
+}
 
 // 行操作に「QR」ボタンを出すか。
 //   hidden: フラグ OFF／リモート(Cloud Functions)無し／非在籍(入塾前・退塾後・高3卒業後)
@@ -362,9 +398,10 @@ function buildParentPortalCardHtml(params: ParentPortalCardBrandingParams & { st
 }
 
 // 名刺の CSS(1 人分と全員分で共有)。@media print の行は呼び出し側で足す(全員分はページの余白も消すため)。
-function buildParentPortalCardCss(): string {
+// pageMargin は全員分の詰めるレイアウトだけ 0 にする(位置を mm で決めるため・オーナー回答 2026-12-01)。既定は今までどおり 15mm。
+function buildParentPortalCardCss(pageMargin = '15mm'): string {
   const { width, height } = PARENT_PORTAL_CARD_SIZE_MM
-  return `  @page { size: A4 portrait; margin: 15mm; }
+  return `  @page { size: A4 portrait; margin: ${pageMargin}; }
   * { box-sizing: border-box; }
   body { font-family: 'BIZ UDPGothic', 'Yu Gothic', 'Meiryo', sans-serif; color: #111; margin: 0; padding: 16px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .card { width: ${width}mm; height: ${height}mm; border: 0.3mm dashed #888; padding: 3.5mm; display: flex; gap: 3mm; overflow: hidden; background: #fff; }
@@ -384,10 +421,15 @@ function buildParentPortalCardCss(): string {
 `
 }
 
-function buildParentPortalPrintControlsHtml(): string {
+function buildParentPortalPrintControlsHtml(layout: ParentPortalQrBulkLayout = 'one-per-page'): string {
   const { width, height } = PARENT_PORTAL_CARD_SIZE_MM
+  const hint = layout === 'grid-8'
+    ? `A4 用紙 1 枚に名刺サイズ(${width}×${height}mm)を 8 人ずつ並べて印刷します。点線で切り取ってください。印刷の設定は「倍率 100%(実際のサイズ)」にしてください。`
+    : layout === 'grid-10'
+      ? `市販の A4 名刺用紙(10 面・${width}×${height}mm)の枠に合わせて 10 人ずつ印刷します。印刷の設定は「倍率 100%(実際のサイズ)」にしてください。`
+      : `A4 用紙の左上に名刺サイズ(${width}×${height}mm)で印刷します。点線で切り取ってください。印刷の設定は「倍率 100%(実際のサイズ)」にしてください。`
   return `<button class="print-button" onclick="window.print()">印刷</button>
-<p class="print-hint">A4 用紙の左上に名刺サイズ(${width}×${height}mm)で印刷します。点線で切り取ってください。印刷の設定は「倍率 100%(実際のサイズ)」にしてください。</p>`
+<p class="print-hint">${hint}</p>`
 }
 
 // 印刷 HTML(groupAttendanceHtml と同じ「印刷ボタン＋@media print で非表示」方式)。
@@ -421,13 +463,16 @@ ${buildParentPortalCardHtml(params)}
 </html>`
 }
 
-// 全員分印刷(spec-parent-portal §K-6「全員分印刷（オーナー指示 2026-11-14）」)。1 生徒 A4 1 枚。
+// 全員分印刷(spec-parent-portal §K-6「全員分印刷（オーナー指示 2026-11-14）」)。既定(one-per-page)は 1 生徒 A4 1 枚。
 // 各ページの名刺は 1 人分の印刷と同じ(CSS・ロゴ・連絡先・発行日を共有)。最後のページ以外だけ改ページする
 // (最後に改ページすると白紙が 1 枚出る)。
+// ★ layout(オーナー回答 2026-12-01)で A4 に 8 人／10 人を詰める形も選べる。one-per-page の出力は 2026-11-14 から変えない(テストで固定)。
 export function buildParentPortalQrBulkPrintHtml(params: ParentPortalCardBrandingParams & {
   cards: ReadonlyArray<{ studentName: string; svg: string }>
+  layout?: ParentPortalQrBulkLayout
 }): string {
-  const { cards, ...branding } = params
+  const { cards, layout = 'one-per-page', ...branding } = params
+  if (layout !== 'one-per-page') return buildParentPortalQrBulkGridPrintHtml({ ...branding, cards, layout })
   const pages = cards.map((card, index) => {
     const className = index < cards.length - 1 ? 'page page-break' : 'page'
     return `<section class="${className}">
@@ -448,6 +493,49 @@ ${buildParentPortalCardCss()}  .page + .page { margin-top: 16px; }
 <body>
 ${buildParentPortalPrintControlsHtml()}
 ${pages}
+</body>
+</html>`
+}
+
+// 詰めるレイアウト(grid-8 / grid-10)。@page の余白を 0 にし、紙 1 枚 = .sheet(210×297mm)の中に grid で名刺を並べる。
+// 並びは在籍一覧の順で左上→右→次の行。端数の紙は空いた枠に何も描かない。最後の紙以外だけ改ページする(白紙を出さない)。
+// 名刺の中身は buildParentPortalCardHtml を共有する(複製しない)。
+function buildParentPortalQrBulkGridPrintHtml(params: ParentPortalCardBrandingParams & {
+  cards: ReadonlyArray<{ studentName: string; svg: string }>
+  layout: Exclude<ParentPortalQrBulkLayout, 'one-per-page'>
+}): string {
+  const { cards, layout, ...branding } = params
+  const grid = PARENT_PORTAL_QR_GRID_LAYOUTS[layout]
+  const { width, height } = PARENT_PORTAL_CARD_SIZE_MM
+  const perSheet = resolveParentPortalQrBulkCardsPerSheet(layout)
+  const sheetCount = countParentPortalQrBulkSheets(cards.length, layout)
+  const sheets = Array.from({ length: sheetCount }, (_, sheetIndex) => {
+    const className = sheetIndex < sheetCount - 1 ? 'sheet sheet-break' : 'sheet'
+    const sheetCards = cards.slice(sheetIndex * perSheet, (sheetIndex + 1) * perSheet)
+      .map((card) => buildParentPortalCardHtml({ ...branding, studentName: card.studentName, svg: card.svg }))
+      .join('\n')
+    return `<section class="${className}">
+${sheetCards}
+</section>`
+  }).join('\n')
+  // grid-8 は今の破線(切り取り線)のまま。grid-10 は名刺用紙の境に薄い実線。
+  const cardBorderCss = layout === 'grid-10' ? '  .sheet .card { border: 0.1mm solid #d0d0d0; }\n' : ''
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>${PARENT_PORTAL_QR_TEXT.title} 全員分（${cards.length}人）</title>
+<style>
+${buildParentPortalCardCss('0')}  .sheet { width: 210mm; height: 297mm; overflow: hidden; display: grid; grid-template-columns: repeat(${grid.columns}, ${width}mm); grid-template-rows: repeat(${grid.rows}, ${height}mm); gap: ${grid.gapMm === 0 ? '0' : `${grid.gapMm}mm`}; padding: ${grid.paddingTopMm}mm ${grid.paddingLeftMm}mm; align-content: start; justify-content: start; background: #fff; }
+${cardBorderCss}  .sheet + .sheet { margin-top: 16px; }
+  .sheet-break { break-after: page; page-break-after: always; }
+  @media screen { .sheet { box-shadow: 0 0 0 1px #bbb; } }
+  @media print { .print-button, .print-hint { display: none; } body { padding: 0; } .sheet + .sheet { margin-top: 0; } }
+</style>
+</head>
+<body>
+${buildParentPortalPrintControlsHtml(layout)}
+${sheets}
 </body>
 </html>`
 }

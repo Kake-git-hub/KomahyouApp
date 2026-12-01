@@ -34,7 +34,7 @@ import { AppMenu } from '../navigation/AppMenu'
 import { buildParentPortalUrl } from '../../utils/scheduleQrConfig'
 import { generateQrSvg } from '../../utils/qrcode'
 import { isParentPortalTokenOwnedByClassroom } from '../../utils/developmentClassroom'
-import { PARENT_PORTAL_QR_TEXT, buildParentPortalQrBulkConfirmMessage, buildParentPortalQrBulkPrintHtml, buildParentPortalQrPrintHtml, openBlankParentPortalQrPrintWindow, openParentPortalQrPrint, readParentPortalCardBranding, resolveBulkParentPortalQrPlan, resolveParentPortalQrRowState, runParentPortalQrBulkPrint } from './parentPortalQr'
+import { DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT, PARENT_PORTAL_QR_TEXT, buildParentPortalQrBulkConfirmMessage, type ParentPortalQrBulkLayout, buildParentPortalQrBulkPrintHtml, buildParentPortalQrPrintHtml, openBlankParentPortalQrPrintWindow, openParentPortalQrPrint, readParentPortalCardBranding, resolveBulkParentPortalQrPlan, resolveParentPortalQrRowState, runParentPortalQrBulkPrint } from './parentPortalQr'
 import { resolveCompanyReportHooks } from '@company/profile'
 import { ParentPortalQrModal } from './ParentPortalQrModal'
 
@@ -935,6 +935,8 @@ export function BasicDataScreen({ classroomSettings, teachers, students, onUpdat
   const [parentQrModal, setParentQrModal] = useState<{ studentId: string; url: string; svg: string; isLoading: boolean; error: string | null; busy: boolean } | null>(null)
   // 全員分印刷(spec-parent-portal §K-6・オーナー指示 2026-11-14)の確認・進み具合・結果。モーダルを閉じると消す。
   const [parentQrBulk, setParentQrBulk] = useState<{ progress: { done: number; total: number } | null; message: string | null; confirmMessage: string | null }>({ progress: null, message: null, confirmMessage: null })
+  // 全員分印刷のレイアウト(オーナー回答 2026-12-01)。「全員分印刷」を押すたびに既定(1人1枚)へ戻す。前回の選択は覚えない。
+  const [parentQrBulkLayout, setParentQrBulkLayout] = useState<ParentPortalQrBulkLayout>(DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT)
   // 全員分印刷を走らせるたびの番号(INV-08)。モーダルを閉じた・画面を離れた・教室が変わったら上げ、走っている分の残りを投げない・写しも反映しない。
   const bulkRunIdRef = useRef(0)
   const classroomIdRef = useRef(classroomId)
@@ -1176,6 +1178,7 @@ export function BasicDataScreen({ classroomSettings, teachers, students, onUpdat
     if (!parentQrModal || parentQrModal.busy || parentQrModal.isLoading || parentQrBulk.progress) return
     const plan = resolveCurrentBulkParentPortalQrPlan()
     if (!plan.canPrint) return
+    setParentQrBulkLayout(DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT)
     setParentQrBulk({ progress: null, message: null, confirmMessage: buildParentPortalQrBulkConfirmMessage({ total: plan.targets.length, issueCount: plan.issueCount }) })
   }
 
@@ -1189,6 +1192,8 @@ export function BasicDataScreen({ classroomSettings, teachers, students, onUpdat
       return
     }
     const issue = onIssueParentPortalToken
+    // レイアウトは「印刷する」を押した時点の値を使う(HTML の組み立てにだけ効く・オーナー回答 2026-12-01)。
+    const layout = parentQrBulkLayout
     const plan = resolveCurrentBulkParentPortalQrPlan()
     if (!plan.canPrint) {
       setParentQrBulk((current) => ({ ...current, confirmMessage: null }))
@@ -1224,7 +1229,7 @@ export function BasicDataScreen({ classroomSettings, teachers, students, onUpdat
         let storage: Storage | null = null
         try { storage = window.localStorage } catch { storage = null }
         const branding = readParentPortalCardBranding({ storage, classroomId: runClassroomId, defaultLogoUrl: resolveCompanyReportHooks().logoDefaultUrl })
-        return buildParentPortalQrBulkPrintHtml({ classroomName, cards, logoSrc: branding.logoSrc, contactText: branding.contactText, issuedDateKey: getReferenceDateKey(new Date()) })
+        return buildParentPortalQrBulkPrintHtml({ classroomName, cards, logoSrc: branding.logoSrc, contactText: branding.contactText, issuedDateKey: getReferenceDateKey(new Date()), layout })
       },
       // 写しが違えば 1 人分(openParentPortalQr)と同じく写しへ反映する。保存は手動(保存アーキテクチャ)。
       applyToken: (studentId, token) => updateStudent(studentId, { parentPortalToken: token, parentPortalTokenClassroomId: runClassroomId }),
@@ -1915,6 +1920,9 @@ export function BasicDataScreen({ classroomSettings, teachers, students, onUpdat
             bulkConfirmMessage={parentQrBulk.confirmMessage}
             onConfirmPrintAll={confirmPrintAllParentPortalQr}
             onCancelPrintAll={cancelPrintAllParentPortalQr}
+            bulkLayout={parentQrBulkLayout}
+            onChangeBulkLayout={setParentQrBulkLayout}
+            bulkTotal={bulkPlan.targets.length}
             bulkPrintDisabled={!bulkPlan.canPrint}
             bulkPrintNote={bulkPrintNote}
             bulkProgress={parentQrBulk.progress}

@@ -9,7 +9,7 @@ import { assembleClassroomSnapshotPayload, splitClassroomSnapshotPayload } from 
 import type { AppSnapshot, ClassroomSettings } from '../../types/appState'
 import { createInitialBoardSnapshot } from '../schedule-board/ScheduleBoardScreen'
 import { mergeImportedBundle } from './BasicDataScreen'
-import { PARENT_PORTAL_QR_TEXT, buildParentPortalQrBulkConfirmMessage, buildParentPortalQrBulkPrintHtml, buildParentPortalQrBulkProgressLabel, buildParentPortalQrBulkResultMessage, buildParentPortalQrPrintHtml, buildScheduleSharedGlobalStorageKey, formatParentPortalCardIssuedDate, issueParentPortalTokensForBulkPrint, readParentPortalCardBranding, resolveBulkParentPortalQrPlan, resolveParentPortalQrRowState, resolveSavedStudentIds, runParentPortalQrBulkPrint, writeParentPortalQrPrintWindow } from './parentPortalQr'
+import { DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT, PARENT_PORTAL_QR_BULK_LAYOUTS, PARENT_PORTAL_QR_TEXT, buildParentPortalQrBulkConfirmMessage, buildParentPortalQrBulkSheetMessage, countParentPortalQrBulkSheets, resolveParentPortalQrBulkCardsPerSheet, buildParentPortalQrBulkPrintHtml, buildParentPortalQrBulkProgressLabel, buildParentPortalQrBulkResultMessage, buildParentPortalQrPrintHtml, buildScheduleSharedGlobalStorageKey, formatParentPortalCardIssuedDate, issueParentPortalTokensForBulkPrint, readParentPortalCardBranding, resolveBulkParentPortalQrPlan, resolveParentPortalQrRowState, resolveSavedStudentIds, runParentPortalQrBulkPrint, writeParentPortalQrPrintWindow } from './parentPortalQr'
 import { ParentPortalQrModal, type ParentPortalQrModalProps } from './ParentPortalQrModal'
 
 const DEV_CLASSROOM_ID = 'v8OZ7zH8vONNHjjYVcR1'
@@ -681,3 +681,149 @@ describe('1 人分の印刷 HTML は全員分印刷の追加で変わらない(�
 })
 
 const PINNED_SINGLE_PRINT_HTML = "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>保護者用QR 青木 &lt;太郎&gt;</title>\n<style>\n  @page { size: A4 portrait; margin: 15mm; }\n  * { box-sizing: border-box; }\n  body { font-family: 'BIZ UDPGothic', 'Yu Gothic', 'Meiryo', sans-serif; color: #111; margin: 0; padding: 16px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }\n  .card { width: 91mm; height: 55mm; border: 0.3mm dashed #888; padding: 3.5mm; display: flex; gap: 3mm; overflow: hidden; background: #fff; }\n  .info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1mm; }\n  .logo img { display: block; max-width: 40mm; max-height: 9mm; object-fit: contain; }\n  .contact { font-size: 6.5pt; line-height: 1.35; color: #333; }\n  .student { font-size: 11pt; font-weight: 700; margin-top: 0.5mm; }\n  .issued { font-size: 6pt; color: #555; }\n  .notes { margin-top: auto; font-size: 5.5pt; line-height: 1.4; color: #333; }\n  .notes p { margin: 0; }\n  .notes .caution { color: #7a2e2e; }\n  .qr-side { flex: 0 0 31mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1mm; }\n  .qr svg { display: block; width: 31mm; height: 31mm; }\n  .qr-label { font-size: 6pt; font-weight: 700; color: #1f5d96; }\n  .print-button { display: block; margin: 0 0 8px; padding: 8px 16px; font-size: 14px; cursor: pointer; }\n  .print-hint { margin: 0 0 12px; font-size: 13px; color: #555; }\n  @media print { .print-button, .print-hint { display: none; } body { padding: 0; } }\n</style>\n</head>\n<body>\n<button class=\"print-button\" onclick=\"window.print()\">印刷</button>\n<p class=\"print-hint\">A4 用紙の左上に名刺サイズ(91×55mm)で印刷します。点線で切り取ってください。印刷の設定は「倍率 100%(実際のサイズ)」にしてください。</p>\n<div class=\"card\">\n  <div class=\"info\">\n    <div class=\"logo\"><img src=\"/logo.png\" alt=\"\"></div>\n    <div class=\"contact\">開発用校<br>TEL 03-0000-0000</div>\n    <div class=\"student\">青木 &lt;太郎&gt; さん</div>\n    <div class=\"issued\">発行日 2026年11月14日</div>\n    <div class=\"notes\">\n      <p class=\"guidance\">このQRから、お子さまの授業予定の確認とお休みの連絡ができます。</p>\n      <p class=\"caution\">ほかの方に見せないでください。紛失したときは教室へご連絡ください（再発行します）。</p>\n    </div>\n  </div>\n  <div class=\"qr-side\">\n    <div class=\"qr\"><svg data-test=\"qr\"></svg></div>\n    <div class=\"qr-label\">保護者用QR</div>\n  </div>\n</div>\n</body>\n</html>"
+
+describe('全員分印刷のレイアウト(オーナー回答 2026-12-01・spec-parent-portal §K-6)', () => {
+  const svg = '<svg data-test="qr"></svg>'
+  const card = { svg, logoSrc: '/logo.png', contactText: '日大前校\nTEL 03-0000-0000', issuedDateKey: '2026-12-01' }
+  const cardsOf = (count: number) => Array.from({ length: count }, (_, index) => ({ studentName: `生徒${index + 1}`, svg }))
+  const sheetsOf = (html: string) => html.split('<section class="sheet').slice(1)
+
+  it('レイアウトは 3 つで、既定は「1 人 1 枚」', () => {
+    expect(PARENT_PORTAL_QR_BULK_LAYOUTS).toEqual(['one-per-page', 'grid-8', 'grid-10'])
+    expect(DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT).toBe('one-per-page')
+    expect(PARENT_PORTAL_QR_TEXT.bulkLayoutLabels).toEqual({ 'one-per-page': '1人1枚', 'grid-8': 'A4に8人（すき間あり）', 'grid-10': 'A4に10人（名刺用紙）' })
+    expect(PARENT_PORTAL_QR_TEXT.bulkScaleHint).toBe('倍率 100%（実際のサイズ）で印刷してください')
+  })
+
+  it('1 枚あたりの人数と紙の枚数', () => {
+    expect(resolveParentPortalQrBulkCardsPerSheet('one-per-page')).toBe(1)
+    expect(resolveParentPortalQrBulkCardsPerSheet('grid-8')).toBe(8)
+    expect(resolveParentPortalQrBulkCardsPerSheet('grid-10')).toBe(10)
+    expect(countParentPortalQrBulkSheets(23, 'one-per-page')).toBe(23)
+    expect(countParentPortalQrBulkSheets(23, 'grid-8')).toBe(3)
+    expect(countParentPortalQrBulkSheets(23, 'grid-10')).toBe(3)
+    expect(countParentPortalQrBulkSheets(16, 'grid-8')).toBe(2)
+    expect(countParentPortalQrBulkSheets(20, 'grid-10')).toBe(2)
+    expect(countParentPortalQrBulkSheets(1, 'grid-10')).toBe(1)
+    expect(countParentPortalQrBulkSheets(0, 'grid-8')).toBe(0)
+    expect(buildParentPortalQrBulkSheetMessage({ total: 23, layout: 'grid-8' })).toBe('紙は A4 3枚です')
+    expect(buildParentPortalQrBulkSheetMessage({ total: 23, layout: 'one-per-page' })).toBe('紙は A4 23枚です')
+  })
+
+  it('「1 人 1 枚」は今までと同じ HTML(layout を渡しても渡さなくても同じ)', () => {
+    const params = { ...card, classroomName: '開発用教室', cards: cardsOf(3) }
+    expect(buildParentPortalQrBulkPrintHtml({ ...params, layout: 'one-per-page' })).toBe(buildParentPortalQrBulkPrintHtml(params))
+    expect(buildParentPortalQrBulkPrintHtml(params)).not.toContain('class="sheet')
+    expect(buildParentPortalQrBulkPrintHtml(params)).toContain('@page { size: A4 portrait; margin: 15mm; }')
+  })
+
+  it('A4 に 8 人: 1 枚 8 人・紙の間だけ改ページ・@page 余白 0・すき間 8mm で中央・外周に破線', () => {
+    const html = buildParentPortalQrBulkPrintHtml({ ...card, classroomName: '開発用教室', cards: cardsOf(23), layout: 'grid-8' })
+    const sheets = sheetsOf(html)
+    expect(sheets).toHaveLength(3)
+    expect(sheets.map((sheet) => (sheet.match(/class="card"/g) ?? []).length)).toEqual([8, 8, 7])
+    expect(html.match(/<section class="sheet sheet-break"/g)).toHaveLength(2)
+    expect(html.lastIndexOf('<section class="sheet"')).toBeGreaterThan(html.lastIndexOf('sheet sheet-break"'))
+    expect(html).toMatch(/\.sheet-break \{[^}]*break-after: page;[^}]*page-break-after: always;/)
+    expect(html).toContain('@page { size: A4 portrait; margin: 0; }')
+    expect(html).not.toContain('margin: 15mm')
+    // 横 2 × 縦 4・すき間 8mm・中央(左右 (210-190)/2=10mm・上下 (297-244)/2=26.5mm)。
+    expect(html).toContain('grid-template-columns: repeat(2, 91mm)')
+    expect(html).toContain('grid-template-rows: repeat(4, 55mm)')
+    expect(html).toContain('gap: 8mm')
+    expect(html).toContain('padding: 26.5mm 10mm')
+    expect(html).toMatch(/\.card \{[^}]*border: 0\.3mm dashed/)
+    // 並びは在籍一覧の順。
+    expect(html.indexOf('生徒1 さん')).toBeLessThan(html.indexOf('生徒2 さん'))
+    expect(html.indexOf('生徒9 さん')).toBeGreaterThan(html.indexOf('sheet sheet-break'))
+  })
+
+  it('A4 に 10 人: 1 枚 10 人・すき間なし・上下 11mm 左右 14mm・境に薄い線', () => {
+    const html = buildParentPortalQrBulkPrintHtml({ ...card, classroomName: '開発用教室', cards: cardsOf(23), layout: 'grid-10' })
+    const sheets = sheetsOf(html)
+    expect(sheets).toHaveLength(3)
+    expect(sheets.map((sheet) => (sheet.match(/class="card"/g) ?? []).length)).toEqual([10, 10, 3])
+    expect(html.match(/<section class="sheet sheet-break"/g)).toHaveLength(2)
+    expect(html).toContain('@page { size: A4 portrait; margin: 0; }')
+    expect(html).toContain('grid-template-rows: repeat(5, 55mm)')
+    expect(html).toContain('gap: 0')
+    expect(html).toContain('padding: 11mm 14mm')
+    expect(html).toMatch(/\.sheet \.card \{[^}]*border: 0\.1mm solid/)
+  })
+
+  it('ちょうど割り切れても最後の紙のあとに改ページしない(白紙を出さない)', () => {
+    const html = buildParentPortalQrBulkPrintHtml({ ...card, classroomName: '開発用教室', cards: cardsOf(16), layout: 'grid-8' })
+    expect(sheetsOf(html)).toHaveLength(2)
+    expect(html.match(/<section class="sheet sheet-break"/g)).toHaveLength(1)
+  })
+
+  it('詰めるレイアウトでも名刺の中身は 1 人分と同じで、名前はエスケープする', () => {
+    const single = buildParentPortalQrPrintHtml({ ...card, classroomName: '開発用教室', studentName: '青木', url: 'https://example.test/p/x' })
+    const singleCard = single.slice(single.indexOf('<div class="card">'), single.indexOf('</body>')).replace(/\s+$/u, '')
+    for (const layout of ['grid-8', 'grid-10'] as const) {
+      expect(buildParentPortalQrBulkPrintHtml({ ...card, classroomName: '開発用教室', cards: [{ studentName: '青木', svg }], layout })).toContain(singleCard)
+      const escaped = buildParentPortalQrBulkPrintHtml({ ...card, classroomName: '<教室>', cards: [{ studentName: '<script>x</script>', svg }], layout })
+      expect(escaped).not.toContain('<script>x</script>')
+      expect(escaped).toContain('&lt;script&gt;x&lt;/script&gt; さん')
+    }
+  })
+})
+
+describe('全員分印刷のレイアウト: モーダルのラジオ', () => {
+  const baseProps = { classroomName: '開発用教室', studentName: '青木', url: 'https://example.test/p/x', svg: '<svg></svg>', isLoading: false, error: null, busy: false, onReissue: () => {}, onPrint: () => {}, onClose: () => {}, onPrintAll: () => {}, bulkConfirmMessage: '在籍23人分を印刷します', onConfirmPrintAll: () => {}, onCancelPrintAll: () => {}, bulkTotal: 23, onChangeBulkLayout: () => {} }
+  const render = (props: Partial<ParentPortalQrModalProps>) => renderToStaticMarkup(createElement(ParentPortalQrModal, { ...baseProps, ...props }))
+  const radioOf = (html: string, value: string) => {
+    const start = html.lastIndexOf('<input', html.indexOf(`value="${value}"`))
+    return html.slice(start, html.indexOf('>', start))
+  }
+
+  it('確認の所にラジオが 3 つ・既定は「1 人 1 枚」で倍率の案内は出さない', () => {
+    const html = render({})
+    expect(html.match(/type="radio"/g)).toHaveLength(3)
+    expect(html).toContain('1人1枚')
+    expect(html).toContain('A4に8人（すき間あり）')
+    expect(html).toContain('A4に10人（名刺用紙）')
+    expect(radioOf(html, 'one-per-page')).toContain('checked')
+    expect(radioOf(html, 'grid-8')).not.toContain('checked')
+    expect(html).toContain('紙は A4 23枚です')
+    expect(html).not.toContain('倍率 100%')
+    // ラジオは確認文の下。
+    expect(html.indexOf('在籍23人分を印刷します')).toBeLessThan(html.indexOf('type="radio"'))
+  })
+
+  it('詰めるレイアウトを選ぶと倍率の案内と枚数が変わる', () => {
+    for (const [layout, sheets] of [['grid-8', 3], ['grid-10', 3]] as const) {
+      const html = render({ bulkLayout: layout })
+      expect(radioOf(html, layout)).toContain('checked')
+      expect(html).toContain('倍率 100%（実際のサイズ）で印刷してください')
+      expect(html).toContain(`紙は A4 ${sheets}枚です`)
+    }
+  })
+
+  it('確認を出していないときはラジオを出さない', () => {
+    expect(render({ bulkConfirmMessage: null })).not.toContain('type="radio"')
+  })
+})
+
+describe('全員分印刷のレイアウト: 画面側の配線(BasicDataScreen)', () => {
+  const screen = readFileSync(fileURLToPath(new URL('./BasicDataScreen.tsx', import.meta.url)), 'utf8')
+  const requestBody = screen.slice(screen.indexOf('const requestPrintAllParentPortalQr = ('), screen.indexOf('const cancelPrintAllParentPortalQr'))
+  const confirmBody = screen.slice(screen.indexOf('const confirmPrintAllParentPortalQr = ('), screen.indexOf('const teacherEditorModalConfig'))
+
+  it('レイアウトは画面の state で持ち(localStorage は使わない)、「全員分印刷」を押すたびに既定へ戻す', () => {
+    expect(screen).toContain('useState<ParentPortalQrBulkLayout>(DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT)')
+    expect(requestBody).toContain('setParentQrBulkLayout(DEFAULT_PARENT_PORTAL_QR_BULK_LAYOUT)')
+    expect(screen).not.toMatch(/localStorage[^\n]*BulkLayout|BulkLayout[^\n]*localStorage/)
+  })
+
+  it('「印刷する」を押した時点の値を握って HTML の組み立てに渡す', () => {
+    expect(confirmBody).toContain('const layout = parentQrBulkLayout')
+    expect(confirmBody).toMatch(/buildParentPortalQrBulkPrintHtml\(\{[^}]*layout[,\s}]/)
+  })
+
+  it('モーダルへ選んだ値・変更の受け口・人数を渡す', () => {
+    expect(screen).toContain('bulkLayout={parentQrBulkLayout}')
+    expect(screen).toContain('onChangeBulkLayout={setParentQrBulkLayout}')
+    expect(screen).toContain('bulkTotal={bulkPlan.targets.length}')
+  })
+})

@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- feat: 保護者用QRの「全員分印刷」で並べ方を 3 択から選べるようにした（1人1枚／A4に8人（すき間あり・切り取り線・中央寄せ）／A4に10人（市販の A4 名刺用紙 10 面と同じ位置・上下 11mm 左右 14mm））。確認の所のラジオで毎回選び、押すたびに「1人1枚」へ戻す（覚えない）。紙の枚数と、詰める形のときだけ「倍率 100%」の案内を出す。1人1枚の出力・発行の流れ・INV-08 の中止は不変で、並べ方は最後の HTML 組み立てにだけ効く（オーナー回答 2026-12-01・spec-parent-portal §K-6・全教室・フラグなし・確認リスト pc-3）(parentPortalQr.ts・ParentPortalQrModal.tsx・BasicDataScreen.tsx・App.css)
+
 ## v1.5.739 (2026-12-01)
 
 - feat: QR で開くページ(保護者QR `/p/{token}` と講師日程共有)に「ホーム画面に追加すると、次から QR を読まずに開けます」の帯を出し、ホーム画面のアイコンから開くと全画面になるようにした(アイコンの有効範囲 manifest scope はそのページだけ＝`/p/`・`/board-share/`。教室アプリ本体・講習の提出 QR `/s/` は範囲の外。共有 QR の `/share.html?token=…` は share.html で開いたときだけ `history.replaceState` で `/board-share/{token}/` へ付け替え・resolveBoardShareCanonicalPath・useInstallGuide のテスト追加)(オーナー選択 案 1・計画 docs/plan-2026-11-30-qr-page-install-guide.md・全教室・フラグなし)。Service Worker は入れない(main.tsx の登録解除・キャッシュ掃除はそのまま)。manifest はトークン入りの URL(`/p/{token}/manifest.webmanifest`・`/board-share/{token}/manifest.webmanifest`)で差し込み、firebase.json の rewrite で静的な public/parent-portal.webmanifest・board-share.webmanifest へ回す(start_url "." でアイコンがトークン付きの URL を覚える)。帯は日程・共有データが出たときだけ(無効・失効の画面では出さない)・閉じたら出さない・全画面で開いたら出さない。保護者ページの起動 URL `/p/{token}/` は resolveParentPortalLaunchRedirect で `/p/{token}` へ付け替える(経路判定の前後固定は緩めない)。共有のアイコンの起動 URL `/board-share/{token}/` は share.html へ rewrite(index.html だと共有ページの CSS が無く崩れるため・計画からの調整)。仕様 spec-parent-portal §0-9・spec-schedule-pdf §O・確認リスト ig-1〜ig-3(版は v1.5.711 据え置き)(installGuide.ts・useInstallGuide.ts・InstallGuideBanner.tsx・ParentPortalPage.tsx・BoardShareScreen.tsx・main.tsx・parentPortalRoute.ts・firebase.json)
