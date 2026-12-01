@@ -30,11 +30,13 @@ QR を読み直さなくてよくするのが狙い。
   **manifest の URL にトークンを含め、`start_url: "."` の相対解決でトークン付き URL にする**。
   - `public/parent-portal.webmanifest` … name「保護者ページ」/ short_name「保護者ページ」
   - `public/board-share.webmanifest` … name「講師日程」/ short_name「講師日程」
-  - 共通: `start_url: "."`, `scope: "/"`, `display: "standalone"`, `lang: "ja"`, icons = `/pwa-192x192.png`, `/pwa-512x512.png`(絶対パス)、
+  - 共通: `start_url: "."`, `scope` はそのページだけ(保護者 `/p/`・共有 `/board-share/`。教室アプリ本体・講習の提出 QR `/s/` は範囲の外・オーナー指示「メイン画面などは PWA にしたくない」), `display: "standalone"`, `lang: "ja"`, icons = `/pwa-192x192.png`, `/pwa-512x512.png`(絶対パス)、
     theme_color / background_color は各ページの色に合わせる。`id` は書かない(既定 = start_url → トークンごとに別アプリ。兄弟 2 人なら 2 アイコン)。
 - `firebase.json` の rewrites(`**` より前)に追加:
   - `/p/*/manifest.webmanifest` → `/parent-portal.webmanifest`
   - `/board-share/*/manifest.webmanifest` → `/board-share.webmanifest`
+  - `/board-share/**` → `/share.html`(index.html 経由だと共有ページの CSS が無く崩れるため)。
+  - 共有 QR の `/share.html?token=…` は scope の外なので、share.html で開いたときだけ `history.replaceState` で `/board-share/{token}/` へ付け替える(`resolveBoardShareCanonicalPath`)。
   - `/board-share/**` と `/p/**` は既に no-store。静的 2 ファイルにも no-store ヘッダを付ける。
 - ページ側は実行時に `<link rel="manifest" href="/p/{token}/manifest.webmanifest">`(共有は `/board-share/{encodeURIComponent(token)}/manifest.webmanifest`)を head に差し込む。
   アンマウント時に外す。

@@ -2,7 +2,7 @@
   "name": "講師日程",
   "short_name": "講師日程",
   "start_url": ".",
-  "scope": "/",
+  "scope": "/board-share/",
   "display": "standalone",
   "lang": "ja",
   "theme_color": "#1f3552",

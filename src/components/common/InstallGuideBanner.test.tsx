@@ -71,3 +71,13 @@ describe('ページへの配線', () => {
     expect(main).toContain('window.history.replaceState(')
   })
 })
+
+describe('share-main.tsx の配線', () => {
+  it('トークン抽出のあと描画の前に、resolveBoardShareCanonicalPath で replaceState する(try/catch)', () => {
+    const source = read('../../share-main.tsx')
+    expect(source).toContain('resolveBoardShareCanonicalPath')
+    expect(source).toContain('history.replaceState')
+    expect(source.indexOf('resolveBoardShareCanonicalPath(')).toBeLessThan(source.indexOf('createRoot('))
+    expect(source).toMatch(/try\s*\{[\s\S]*replaceState[\s\S]*\}\s*catch/u)
+  })
+})

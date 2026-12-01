@@ -301,9 +301,10 @@
 - 採った案 = **案内の帯＋manifest（全画面・Android は追加ボタン）。Service Worker は入れない**（オフライン対応は見送り＝更新が届かない事故を再び抱えるため）。
 - **守ること**: Service Worker を登録しない（`src/main.tsx` 冒頭の登録解除・キャッシュ掃除は残す）。教室アプリ本体（`/`）には manifest を付けない。
   共有ページのデータ・並び（§N・§N-1）には触れない（見た目に帯が 1 つ増えるだけ）。機能フラグは付けない。
-- **manifest**: `public/board-share.webmanifest`（name / short_name「講師日程」・`start_url: "."`・`scope: "/"`・`display: "standalone"`・`lang: "ja"`・
+- **manifest**: `public/board-share.webmanifest`（name / short_name「講師日程」・`start_url: "."`・`scope: "/board-share/"`（範囲はそのページだけ。教室アプリ本体・講習の提出 QR `/s/` は範囲の外）・`display: "standalone"`・`lang: "ja"`・
   アイコン `/pwa-192x192.png` `/pwa-512x512.png`・`id` は書かない）。`firebase.json` の rewrite `/board-share/*/manifest.webmanifest` → `/board-share.webmanifest`（`**` より前）・
   静的ファイルは no-store。ページは共有データを読めたときだけ `<link rel="manifest" href="/board-share/{encodeURIComponent(token)}/manifest.webmanifest">` を差し込む。
+- **QR の URL `/share.html?token=…` は範囲の外**なので、`share-main.tsx` が share.html で開いたときだけアドレスを `/board-share/{token}/` へ `history.replaceState` で付け替える（再読み込みなし・純関数 `resolveBoardShareCanonicalPath`・開発サーバーの経路は従来どおり）。
 - **起動 URL** は `/board-share/{token}/`。`firebase.json` で **`/board-share/**` → `/share.html`**（manifest の rewrite より後・`**` より前）にし、QR と同じ
   `share.html`（`share-main.tsx`・パスの末尾スラッシュも拾う）で開く。★`index.html`（`main.tsx`）で開くと共有ページの CSS（`App.css`）が無く、
   教室アプリ用の幅（`index.css` の min-width 1280px）が当たって崩れるため（計画からの調整・2026-11-30）。

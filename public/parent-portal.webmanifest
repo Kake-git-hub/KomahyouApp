@@ -2,7 +2,7 @@
   "name": "保護者ページ",
   "short_name": "保護者ページ",
   "start_url": ".",
-  "scope": "/",
+  "scope": "/p/",
   "display": "standalone",
   "lang": "ja",
   "theme_color": "#ffffff",

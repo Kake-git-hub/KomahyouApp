@@ -32,11 +32,11 @@ function readManifest(fileName: string): Manifest {
 }
 
 const MANIFESTS = [
-  { fileName: 'parent-portal.webmanifest', name: '保護者ページ', rewriteSource: '/p/*/manifest.webmanifest' },
-  { fileName: 'board-share.webmanifest', name: '講師日程', rewriteSource: '/board-share/*/manifest.webmanifest' },
+  { fileName: 'parent-portal.webmanifest', name: '保護者ページ', rewriteSource: '/p/*/manifest.webmanifest', scope: '/p/', manifestUrl: 'https://example.test/p/TOKEN/manifest.webmanifest' },
+  { fileName: 'board-share.webmanifest', name: '講師日程', rewriteSource: '/board-share/*/manifest.webmanifest', scope: '/board-share/', manifestUrl: 'https://example.test/board-share/TOKEN/manifest.webmanifest' },
 ] as const
 
-describe.each(MANIFESTS)('public/$fileName', ({ fileName, name }) => {
+describe.each(MANIFESTS)('public/$fileName', ({ fileName, name, scope, manifestUrl }) => {
   it('ファイルがあり JSON として読める', () => {
     expect(existsSync(resolve(publicDir, fileName))).toBe(true)
     expect(() => readManifest(fileName)).not.toThrow()
@@ -52,11 +52,20 @@ describe.each(MANIFESTS)('public/$fileName', ({ fileName, name }) => {
     expect(manifest.background_color).toMatch(/^#[0-9a-fA-F]{6}$/u)
   })
 
-  it('start_url は "."(manifest の URL からの相対でトークン付きの URL になる)・scope は "/"・id は書かない(トークンごとに別アイコン)', () => {
+  it('start_url は "."(manifest の URL からの相対でトークン付きの URL になる)・scope はそのページだけ・id は書かない(トークンごとに別アイコン)', () => {
     const manifest = readManifest(fileName)
     expect(manifest.start_url).toBe('.')
-    expect(manifest.scope).toBe('/')
+    expect(manifest.scope).toBe(scope)
     expect(manifest).not.toHaveProperty('id')
+  })
+
+  it('start_url を manifest の URL で解決した先が scope の中にある(範囲の外だとアイコンが効かない)', () => {
+    const manifest = readManifest(fileName)
+    const resolved = new URL(manifest.start_url ?? '', manifestUrl)
+    const scopeUrl = new URL(manifest.scope ?? '', manifestUrl)
+    expect(resolved.origin).toBe(scopeUrl.origin)
+    expect(resolved.pathname.startsWith(scopeUrl.pathname)).toBe(true)
+    expect(scopeUrl.pathname).not.toBe('/')
   })
 
   it('アイコンは絶対パスの 192 / 512 で、public に実在する', () => {

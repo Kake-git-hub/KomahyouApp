@@ -48,6 +48,17 @@ export function buildInstallManifestHref(kind: InstallGuideKind, token: string):
   return `/board-share/${encodeURIComponent(token)}/manifest.webmanifest`
 }
 
+/**
+ * 共有 QR の URL は `/share.html?token=…` で、ホーム画面アイコンの範囲(scope `/board-share/`)の外。
+ * share.html で開いたときだけ、アドレスを範囲の中の `/board-share/{token}/` へ付け替える(history.replaceState・再読み込みなし)。
+ * 本番は `/board-share/**` が share.html へ rewrite 済みなので、付け替え後に再読み込みしても同じページが開く。
+ * それ以外(/board-share/...・/・開発サーバーのハッシュ経路など)は null。
+ */
+export function resolveBoardShareCanonicalPath(pathname: string, token: string): string | null {
+  if (pathname !== '/share.html' || !token) return null
+  return `/board-share/${encodeURIComponent(token)}/`
+}
+
 /** 「閉じた」を覚える localStorage のキー。ページの種類ごと(トークンは入れない)。 */
 export function installGuideDismissKey(kind: InstallGuideKind): string {
   return `install-guide-dismissed:${kind}`

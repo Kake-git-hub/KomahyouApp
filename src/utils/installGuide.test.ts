@@ -4,6 +4,7 @@ import {
   buildInstallManifestHref,
   detectInstallPlatform,
   installGuideDismissKey,
+  resolveBoardShareCanonicalPath,
   resolveInstallGuideMode,
 } from './installGuide'
 
@@ -99,5 +100,26 @@ describe('INSTALL_GUIDE_MESSAGES', () => {
     for (const text of Object.values(INSTALL_GUIDE_MESSAGES)) {
       expect(text).not.toMatch(/PWA|インストール|manifest|マニフェスト/iu)
     }
+  })
+})
+
+describe('resolveBoardShareCanonicalPath(共有 QR の /share.html?token=… をアイコンの範囲 /board-share/ の中へ付け替える)', () => {
+  it('/share.html ちょうどで token があるときだけ /board-share/{token}/ を返す', () => {
+    expect(resolveBoardShareCanonicalPath('/share.html', 'abc123')).toBe('/board-share/abc123/')
+  })
+
+  it('token は encodeURIComponent する', () => {
+    expect(resolveBoardShareCanonicalPath('/share.html', 'a b/c')).toBe('/board-share/a%20b%2Fc/')
+  })
+
+  it('token が空なら null', () => {
+    expect(resolveBoardShareCanonicalPath('/share.html', '')).toBeNull()
+  })
+
+  it('他の経路(/board-share/...・/・/share.html/x・開発サーバー)は null', () => {
+    expect(resolveBoardShareCanonicalPath('/board-share/abc/', 'abc')).toBeNull()
+    expect(resolveBoardShareCanonicalPath('/', 'abc')).toBeNull()
+    expect(resolveBoardShareCanonicalPath('/index.html', 'abc')).toBeNull()
+    expect(resolveBoardShareCanonicalPath('/share.html/x', 'abc')).toBeNull()
   })
 })

@@ -253,7 +253,7 @@ Functions が緑になってから実機確認する。Firestore ルールの変
 - **守ること**: Service Worker を登録しない（`src/main.tsx` 冒頭の「残存 SW の登録解除＋CacheStorage 掃除」は消さない・薄めない）。
   教室アプリ本体（`/`）には manifest を付けない。API・トークン検証・日程計算には触れない（見た目に帯が 1 つ増えるだけ）。
   経路判定 `extractParentPortalToken` の前後固定は緩めない。機能フラグは付けない（教室を知る前に描画される・帯は閉じられる・データに触れない）。
-- **manifest**: `public/parent-portal.webmanifest`（name / short_name「保護者ページ」・`start_url: "."`・`scope: "/"`・`display: "standalone"`・`lang: "ja"`・
+- **manifest**: `public/parent-portal.webmanifest`（name / short_name「保護者ページ」・`start_url: "."`・`scope: "/p/"`（範囲はそのページだけ。教室アプリ本体・講習の提出 QR `/s/` は範囲の外）・`display: "standalone"`・`lang: "ja"`・
   アイコン `/pwa-192x192.png` `/pwa-512x512.png`・`id` は書かない＝トークンごとに別アイコン）。`firebase.json` の rewrite
   `/p/*/manifest.webmanifest` → `/parent-portal.webmanifest`（`**` より前）・静的ファイルは no-store。ページは日程が出た状態のときだけ
   `<link rel="manifest" href="/p/{token}/manifest.webmanifest">` を head に差し込み、アンマウントで外す。
