@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   buildBoardSharePublishSignature,
@@ -144,5 +145,28 @@ describe('配布用盤面の公開署名(buildBoardSharePublishSignature)', () =
   it('数 MB のセルでも署名は 1,000 文字未満', () => {
     const cells = buildLargeStudents(2_000)
     expect(buildBoardSharePublishSignature({ ...base(), compactedCells: cells }).length).toBeLessThan(1_000)
+  })
+})
+
+// 回帰防止(2026-12-03・レビュー指摘): モジュールだけ直っていても、App.tsx が教室データ全体の JSON 文字列を
+// 署名として持つ形へ戻ると、メモリの使いすぎが再発する。App.tsx の配線を字面で固定する。
+describe('App.tsx の配線(全文の署名を戻さない)', () => {
+  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8')
+
+  it('署名の部品は dataSignatureDigest から読み、App.tsx に自前の stringifySignaturePart を持たない', () => {
+    expect(appSource).toMatch(/import \{[^}]*\bstringifySignaturePart\b[^}]*\} from '\.\/utils\/dataSignatureDigest'/)
+    expect(appSource).toMatch(/import \{[^}]*\bcombineDataSignature\b[^}]*\} from '\.\/utils\/dataSignatureDigest'/)
+    expect(appSource).not.toMatch(/function stringifySignaturePart\b/)
+    expect(appSource).not.toMatch(/function combineDataSignature\b/)
+  })
+
+  it('盤面の署名は stringifySignaturePart を通る(JSON.stringify の全文を直接持たない)', () => {
+    expect(appSource).toContain('stringifySignaturePart(buildBoardDataForSignature(boardState))')
+    expect(appSource).not.toMatch(/JSON\.stringify\(buildBoardDataForSignature\(/)
+  })
+
+  it('配布用盤面の公開署名は buildBoardSharePublishSignature を通る', () => {
+    expect(appSource).toContain('buildBoardSharePublishSignature(')
+    expect(appSource).not.toContain('JSON.stringify(compactedCells)')
   })
 })
