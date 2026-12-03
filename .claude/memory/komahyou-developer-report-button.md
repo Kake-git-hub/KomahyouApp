@@ -41,7 +41,7 @@ metadata:
   許可後に dev-fix(CLAUDE.md 標準フロー冒頭・Issue 本文・仕様 §A/§E に明記)。
 - LINE 通知: LINE Notify は 2025-03 終了のため Messaging API push。secrets `LINE_CHANNEL_ACCESS_TOKEN` /
   `LINE_NOTIFY_TO` をオーナーが設定したら有効(未設定なら Issue のみ)。手順は docs/runbooks/monitoring.md。
-- App.tsx は git が -text(バイナリ)扱いの巨大ファイルで改行の自動正規化が効かない。python 等で書き戻すと LF 化して
+- App.tsx は改行が CRLF の巨大ファイル(2026-12-03 v1.5.741 まではファイル内の NUL バイトのせいで git がバイナリ扱いだった。以降はテキスト扱いだが CRLF のまま・`.gitattributes` は無い)で改行の自動正規化が効かない。python 等で書き戻すと LF 化して
   全行差分になる(v1.5.492 で発生→v1.5.493 で CRLF 復旧)。**App.tsx を書き換えたら CRLF に戻してからコミット**。
 
 **v1.5.494 の追加確定(2026-09-04)**:
