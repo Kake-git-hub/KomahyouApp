@@ -75,6 +75,7 @@ import { SAVE_PROGRESS_LABELS, SAVE_RESULT_MESSAGES, SNAPSHOT_TOO_LARGE_GUIDANCE
 import { buildStudentLessonLedger, clearStudentLessonLedgerSyncState, markStudentLessonLedgerSent, resolveStudentLessonLedgerFingerprint, shouldSendStudentLessonLedger, toJstDateKey } from './utils/studentLessonLedger'
 import { trimBoardWeeksForMemory } from './components/schedule-board/boardWeekTrim'
 import { collectTemplatePendingCellIds, templatePendingDesksForSignature } from './components/schedule-board/templatePendingDesks'
+import { DATA_SIGNATURE_SEPARATOR, buildBoardSharePublishSignature, combineDataSignature, stringifySignaturePart } from './utils/dataSignatureDigest'
 import { resolveRegisteredGroupClassSubjects } from './components/schedule-board/groupClass'
 import './App.css'
 
@@ -1415,7 +1416,7 @@ function resolveBoardShareToken(classroomId: string, classroomSettings: Classroo
 // こうすることで dataSignature をスライス単位でメモ化でき、生徒1人の編集で盤面全体を
 // 再 stringify する無駄を避けられる。3つの生成器（dataSignature / buildCurrentDataSignature /
 // buildClassroomDataSignature）が必ず同一フォーマットになるよう共通化する（ズレるとダーティ判定が壊れる）。
-const DATA_SIGNATURE_SEPARATOR = ''
+// 区切り・部分の作り方・つなぎ方は src/utils/dataSignatureDigest.ts に一本化した。
 
 function buildBoardDataForSignature(boardState: PersistedBoardState | null | undefined) {
   if (!boardState) return null
@@ -1435,43 +1436,6 @@ function buildBoardDataForSignature(boardState: PersistedBoardState | null | und
     // spec-template-behavior Q24-3: テンプレ差分反映の保留マップ（空と未設定は同一視＝読込直後に未保存扱いにしない）。
     templatePendingDesks: templatePendingDesksForSignature(boardState.templatePendingDesks),
   }
-}
-
-function stringifySignaturePart(value: unknown): string {
-  try {
-    const serialized = JSON.stringify(value)
-    return typeof serialized === 'string' ? serialized : 'null'
-  } catch {
-    return ' '
-  }
-}
-
-type DataSignatureSlices = {
-  regularLessons: unknown
-  students: unknown
-  teachers: unknown
-  specialSessions: unknown
-  autoAssignRules: unknown
-  pairConstraints: unknown
-  classroomSettings: unknown
-  managers: unknown
-  groupLessons: unknown
-}
-
-// boardSignaturePart は事前に stringify 済み（メモ再利用のため）、残りは生値を受け取る。
-function combineDataSignature(boardSignaturePart: string, slices: DataSignatureSlices): string {
-  return [
-    boardSignaturePart,
-    stringifySignaturePart(slices.regularLessons),
-    stringifySignaturePart(slices.students),
-    stringifySignaturePart(slices.teachers),
-    stringifySignaturePart(slices.specialSessions),
-    stringifySignaturePart(slices.autoAssignRules),
-    stringifySignaturePart(slices.pairConstraints),
-    stringifySignaturePart(slices.classroomSettings),
-    stringifySignaturePart(slices.managers),
-    stringifySignaturePart(slices.groupLessons),
-  ].join(DATA_SIGNATURE_SEPARATOR)
 }
 
 function AuthenticatedApp() {
@@ -3140,7 +3104,14 @@ function AuthenticatedApp() {
     // 集団・外部生の変更だけでも再公開されるよう署名に含める。
     // ⚠️ externalStudentIds を署名から外すと、外部生チェックを付け外ししても署名が変わらず
     //    publish がスキップされ、配布用盤面だけ 通)/振)/講) のまま取り残される。
-    const signature = `${token}|${actingClassroom.name}|${JSON.stringify(compactedCells)}|${JSON.stringify(sharedGroupClassEntries)}|${boardShareExternalStudentIds.join(',')}`
+    // 大きいセル・集団の割当は要約(digest)にして ref に何 MB も持ち続けない(2026-12-03・Out of Memory)。
+    const signature = buildBoardSharePublishSignature({
+      token,
+      classroomName: actingClassroom.name,
+      compactedCells,
+      groupClassEntries: sharedGroupClassEntries,
+      externalStudentIds: boardShareExternalStudentIds,
+    })
     if (signature === lastPublishedBoardShareSignatureRef.current) return
 
     // 公開中に新たな変更が来たら最新内容だけを保留し、完了後に1回だけ追い公開する
