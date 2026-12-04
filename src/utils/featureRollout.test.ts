@@ -322,3 +322,22 @@ describe('compareFeatureRolloutScope(範囲の広さの順序・2026-11-08 戻�
     }
   })
 })
+
+describe('featureRollout: weeklySplitDeltaSave（分割保存 段階 C・端末が変わった部品だけ送る）', () => {
+  // 2026-12-04 計画(docs/plan-2026-12-04-weekly-split-delta-save.md)・オーナー了承「開発用教室から始める」。
+  // 本番の教室は従来の形(payload 全体)のまま 1 つも変えない。昇格はオーナー判断(確認リストと保存の記録を見てから)。
+  it('開発用教室・テスト教室だけで有効(development-only)。本番の教室・別会社では無効', () => {
+    expect(featureRolloutRegistry.weeklySplitDeltaSave.scope).toBe('development-only')
+    expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'main')).toBe(true)
+    expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id: 'test_classroom_20260507_dai' }, 'main')).toBe(true)
+    for (const id of ['5w5OMueETerSKrSf14HC', 'KzFnOQoTFLsCxwUp1tvh']) {
+      expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id }, 'main'), id).toBe(false)
+    }
+    expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'other-company')).toBe(false)
+  })
+
+  it('進行中テーマ台帳の「保存をもっと速くする」の行に紐づく', () => {
+    const entry = DEVELOPMENT_STATUS_LEDGER.find((row) => row.id === 'classroom-snapshot-capacity')
+    expect(entry?.featureKeys).toContain('weeklySplitDeltaSave')
+  })
+})

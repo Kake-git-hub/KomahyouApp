@@ -84,7 +84,20 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
   // 2026-11-08: 確認リストが全部 OK になり、オーナー指示「開発・テスト教室だけで動いている機能の 4 件を全教室展開して」で
   // テンプレ差分反映(templateDiffApply)・保護者向けQR(parentPortalQr)・講習の日程公開(lectureSchedulePublishToggle)・
   // 講師専用の特別講習(teacherOnlySpecialSession)を全教室へ昇格(v1.5.711・サーバーの PARENT_PORTAL_BASE_SCOPE も同じ push)。
-  // この欄は今は空(消した 4 行は git 履歴の v1.5.710 時点を参照)。次の先行機能はここへ足す。
+  // 消した 4 行は git 履歴の v1.5.710 時点を参照。次の先行機能はここへ足す。
+  // 2026-12-04: 分割保存の段階 C(変わった所だけ送る・weeklySplitDeltaSave)を開発用教室・テスト教室で先行。
+  {
+    id: 'classroom-snapshot-capacity',
+    title: '保存をもっと速くする(変わった所だけ送る)',
+    stage: 'development-only',
+    who: 'owner',
+    summary: '保存のとき変わった所だけ送り、保存時間を約 18 秒から数秒にする。開発用教室とテスト教室だけで試している。',
+    nextAction: 'オーナーが開発用教室で 4 回保存する → Claude が保存の記録を読む → 問題が無ければ全教室へ出す。',
+    notes: '週単位の分割保存は段階 B まで全教室(v1.5.656)。2026-12-04: 段階 C の保留を解除(docs/plan-2026-12-04-weekly-split-delta-save.md)。サーバーの受け口は v1.5.742 で全教室、端末の差分送信はフラグ weeklySplitDeltaSave(開発用教室・テスト教室だけ・v1.5.743)。確認は確認リスト ds-1(操作だけ)と、Claude が tools/save-attempts-report.mjs --workspace main --classroom v8OZ7zH8vONNHjjYVcR1 で saveAttempts を読む判定(普段の差分の保存〔週の部品 2 個以下〕の送った量 300KB 以下・保存の通信の合計(端末)の中央値 5 秒以内・食い違いのあと同じ saveId で成功・失敗の残りなし)。段階 D(古い週の整理)は別の行 snapshot-old-weeks-archive。spec-save-restore §9・INV-14。',
+    featureKeys: ['weeklySplitDeltaSave'],
+    references: ['docs/plan-2026-12-04-weekly-split-delta-save.md', 'docs/spec-save-restore.md §9', 'docs/spec-invariants.md INV-14', 'tools/save-attempts-report.mjs'],
+    updatedOn: '2026-12-04',
+  },
   {
     id: 'template-conflict-v2',
     title: 'テンプレ反映の古い説明を畳み、机の対応付けを 1 か所にまとめる',
@@ -248,15 +261,15 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
 
   // ── まだ作っていないもの(保留・再開条件つき) ─────────────────────────────────
   {
-    id: 'classroom-snapshot-capacity',
-    title: '保存をもっと速くする(変わった所だけ送る)',
+    id: 'snapshot-old-weeks-archive',
+    title: '古い週のデータを読み込まないようにする',
     stage: 'on-hold',
-    who: 'owner',
-    summary: '保存できなくなる事故(データの大きさの上限)は分割保存で解決済み。残りは保存時間を約 18 秒から数秒にする改善と、古い週の整理。',
-    nextAction: '室長から「保存が遅い」と声が出たら着手する。古い週の整理は来年の講習期に測ってから決める。',
-    notes: '週単位の分割保存は段階 B まで全教室(v1.5.656)。保留は段階 C(端末も変わった部品だけ送る)と段階 D(過去週のアーカイブ・第 2 段の部品分割)。容量 50% 通知 split-capacity-notice が来たら前倒し。docs/plan-2026-10-27-weekly-split-snapshot-handoff.md・spec-save-restore §9・INV-14。',
-    references: ['docs/plan-2026-10-27-weekly-split-snapshot-handoff.md', 'docs/spec-save-restore.md §9', 'docs/spec-invariants.md INV-14'],
-    updatedOn: '2026-10-30',
+    who: 'claude',
+    summary: '教室データは週ごとに分けて保存しているが、開くときは過去の週も全部読む。古い週を読まずに済ませる仕組みはまだ作っていない。',
+    nextAction: '変わった所だけ送る保存が全教室に出たあと、Claude が案(気になる点と妥協案)を出してオーナーと相談する。',
+    notes: '週単位の分割保存の段階 D(過去週のアーカイブ・第 2 段の部品分割)。2026-12-04 に段階 C の行から分けた。容量 50% 通知 split-capacity-notice が来たら前倒し。測る時期の目安は来年の講習期。docs/plan-2026-10-27-weekly-split-snapshot-handoff.md・spec-save-restore §9・INV-14。',
+    references: ['docs/plan-2026-10-27-weekly-split-snapshot-handoff.md', 'docs/spec-save-restore.md §9'],
+    updatedOn: '2026-12-04',
   },
   {
     id: 'backup-per-workspace',

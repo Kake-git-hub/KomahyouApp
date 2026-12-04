@@ -27,6 +27,7 @@ import { buildManagerSelfRestoreConfirmation, isRestoreSourceForClassroom, listM
 import { canApplyUndoSnapshotToClassroom } from './utils/classroomScopedUndo'
 import { createFirebaseAuthUser, getFirebaseCurrentUser, reauthenticateFirebaseUser, sendFirebasePasswordResetEmail, signInToFirebaseWithPassword, signOutFromFirebase, subscribeToFirebaseAuthChanges } from './integrations/firebase/client'
 import { getFirebaseBackendConfig, isFirebaseAdminFunctionsEnabled, isFirebaseBackendEnabled } from './integrations/firebase/config'
+import { clearClassroomSnapshotPartsLedger } from './integrations/firebase/classroomSnapshotPartsLedger'
 import { buildSnapshotPartsLoadFailedClassroomsNotice } from './integrations/firebase/snapshotPartsClientRead'
 import { loadFirebaseWorkspaceSnapshot } from './integrations/firebase/workspaceStore'
 import { resolveWorkspaceBackupImportTarget } from './utils/workspaceBackupImport'
@@ -2895,6 +2896,8 @@ function AuthenticatedApp() {
     // 前の教室・前のセッションのものを次の教室で実行しないよう同じ 3 経路で捨てる。画面の行き来(navigateClassroomScreen)では捨てない(qs-2)。
     setStudentScheduleRequestQueue([])
     setTeacherAutoAssignRequestQueue([])
+    // INV-08(段階 C・§9-4-2): 開いた教室の部品の台帳を消す(次の保存は全量・他教室の台帳と比べない)。
+    clearClassroomSnapshotPartsLedger(classroomId)
     applyClassroomPayloadToState(nextClassroom.data, {
       setScreen: () => setScreen(resolvedNextScreen),
       setManagers,
@@ -3722,6 +3725,8 @@ function AuthenticatedApp() {
       return
     }
     saveUndoSnapshot('開発者バックアップ復元')
+    // INV-08(段階 C・§9-4-3): 復元の直後は全量で送る(部品の台帳を消す)。
+    clearClassroomSnapshotPartsLedger()
     applyWorkspaceSnapshot(mergeResult.snapshot, `選択した教室だけ${developerRestoreModalState.sourceLabel}から復元しました。`)
     setDeveloperRestoreModalState(null)
 
@@ -3819,6 +3824,8 @@ function AuthenticatedApp() {
     clearOperationEvents()
     clearOperationTraceMemory()
     clearStudentLessonLedgerSyncState()
+    // INV-08(段階 C・§9-4-2): 部品の台帳も前のセッションのものを残さない。
+    clearClassroomSnapshotPartsLedger()
 
     if (shouldReturnDeveloperOnLogout(screenRef.current, currentUser?.role)) {
       setScreen('developer')
@@ -5578,6 +5585,8 @@ function AuthenticatedApp() {
       // Google Drive のミラー(.json.gz)をそのまま取り込める(2026-09-04)。バックアップ読み込みは必ず readBackupFileText を通す。
       const text = await readBackupFileText(file)
       const snapshot = parseWorkspaceSnapshot(text)
+      // INV-08(段階 C・§9-4-3): JSON 読込の後は全量で送る(部品の台帳を消す)。
+      clearClassroomSnapshotPartsLedger()
       openDeveloperRestoreModal(snapshot, '開発者バックアップ')
       setPersistenceMessage('復元する教室をモーダルで選択してください。')
     } catch {
@@ -5622,6 +5631,8 @@ function AuthenticatedApp() {
         return
       }
       saveUndoSnapshot('バックアップ復元')
+      // INV-08(段階 C・§9-4-3): JSON 読込の後は全量で送る(開いている教室の部品の台帳を消す)。
+      if (actingClassroomId) clearClassroomSnapshotPartsLedger(actingClassroomId)
       applySnapshot(snapshot, 'バックアップを読み込みました。')
       recordOperationTrace('navigation', `バックアップを読み込んだ file=${file.name} savedAt=${snapshot.savedAt}`)
     } catch (error) {
@@ -5718,6 +5729,8 @@ function AuthenticatedApp() {
         onProgress: (done, total) => setPersistenceMessage(`サーバーバックアップをダウンロードしています…(教室 ${done}/${total})`),
       })
       const snapshot = parseWorkspaceSnapshot(snapshotJson)
+      // INV-08(段階 C・§9-4-3): 復元の後は全量で送る(部品の台帳を消す)。
+      clearClassroomSnapshotPartsLedger()
       openDeveloperRestoreModal(
         snapshot,
         `サーバーバックアップ (${summary?.displayLabel ?? backupDateKey})`,
@@ -5807,6 +5820,8 @@ function AuthenticatedApp() {
       // buildDevelopmentClassroomCopyPayload はディープクローン+共有トークン除去を行う(参照共有なし)。
       const loadedPayload = buildDevelopmentClassroomCopyPayload(source.data)
       saveUndoSnapshot(`他教室バックアップ読込 (${source.classroomName || sourceClassroomId})`)
+      // INV-08(段階 C・§9-4-3): 他教室のデータを読み込んだ後は全量で送る(開いている教室の部品の台帳を消す)。
+      clearClassroomSnapshotPartsLedger(actingClassroomId)
       // 書き込みは【開発用教室(acting)のみ】。他教室の workspaceClassrooms スロットは触らない。
       setWorkspaceClassrooms((current) => current.map((classroom) =>
         classroom.id === actingClassroomId
@@ -5952,6 +5967,8 @@ function AuthenticatedApp() {
     const restoreClassroomId = pending.classroomId
     const restoredPayload = pending.payload
     saveUndoSnapshot(`サーバーバックアップ復元 (${pending.backupLabel})`)
+    // INV-08(段階 C・§9-4-3): 復元の後は全量で送る(自教室の部品の台帳を消す)。
+    clearClassroomSnapshotPartsLedger(restoreClassroomId)
     // 書き込むのは【いま開いている自教室】のスロットだけ。他教室の workspaceClassrooms スロットは触らない。
     setWorkspaceClassrooms((current) => replaceClassroomData(current, restoreClassroomId, restoredPayload))
     applyClassroomPayloadToState(restoredPayload, {
@@ -6172,9 +6189,11 @@ function AuthenticatedApp() {
       students,
       regularLessons: displayRegularLessons,
     }))
+    // INV-08(段階 C・§9-4-3): 初期設定のリセットの後は全量で送る(開いている教室の部品の台帳を消す)。
+    if (actingClassroomId) clearClassroomSnapshotPartsLedger(actingClassroomId)
     setPersistenceMessage('初期設定を完了し、管理データと開始時点ストックを反映したコマ表にリセットしました。')
     setScreen('board')
-  }, [classroomSettings, displayRegularLessons, students, teachers])
+  }, [actingClassroomId, classroomSettings, displayRegularLessons, students, teachers])
 
   const { blocked: isDuplicateTab } = useClassroomTabLock({
     enabled: hasHydratedSnapshot && currentUser?.role === 'manager',

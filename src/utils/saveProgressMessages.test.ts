@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import * as serverSnapshotStorageFormat from '../../functions/src/snapshotStorageFormat'
 import {
   SAVE_PROGRESS_LABELS,
   SAVE_RESULT_MESSAGES,
@@ -10,6 +11,10 @@ import {
   formatSaveProgressStatus,
   isSnapshotTooLargeError,
   isTransientFirebaseSyncError,
+  PARTS_BASE_MISMATCH_ERROR_MARKER,
+  PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER,
+  PARTS_INVALID_ERROR_MESSAGE,
+  PARTS_SAVE_GAVE_UP_MESSAGE,
   SNAPSHOT_TOO_LARGE_ERROR_MARKER,
   SNAPSHOT_TOO_LARGE_GUIDANCE_MESSAGE,
   SNAPSHOT_TOO_LARGE_STATUS_MESSAGE,
@@ -130,5 +135,33 @@ describe('容量超過で保存できないときの表示(2026-10-27 日大前�
     expect(isTransientFirebaseSyncError(new Error(`${SNAPSHOT_TOO_LARGE_ERROR_MARKER}:教室のデータが保存できる大きさの上限を超えたため、保存できませんでした。`))).toBe(false)
     expect(isTransientFirebaseSyncError(new Error(`${SNAPSHOT_TOO_LARGE_ERROR_MARKER}:INTERNAL`))).toBe(false)
     expect(isTransientFirebaseSyncError(new Error('STALE_SNAPSHOT:別の端末で更新'))).toBe(false)
+  })
+})
+
+describe('分割保存 段階 C の印(PARTS_*)は一時エラーでも版数衝突でもない(2026-12-04)', () => {
+  it('印と文言はサーバー(functions/src/snapshotStorageFormat.ts)と一致する', () => {
+    expect(PARTS_BASE_MISMATCH_ERROR_MARKER).toBe(serverSnapshotStorageFormat.PARTS_BASE_MISMATCH_ERROR_MARKER)
+    expect(PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER).toBe(serverSnapshotStorageFormat.PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER)
+    expect(PARTS_INVALID_ERROR_MESSAGE).toBe(serverSnapshotStorageFormat.PARTS_INVALID_ERROR_MESSAGE)
+  })
+
+  it('PARTS_* の失敗は App の 3 回の自動再試行に入れない(送り直しは保存の関数の中で別に数える)', () => {
+    expect(isTransientFirebaseSyncError(new Error(serverSnapshotStorageFormat.buildPartsBaseMismatchMessage()))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error(serverSnapshotStorageFormat.buildPartsFormatUnsupportedMessage()))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error(`${PARTS_BASE_MISMATCH_ERROR_MARKER}: INTERNAL`))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error(`${PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER}: UNAVAILABLE`))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error(PARTS_INVALID_ERROR_MESSAGE))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error(PARTS_SAVE_GAVE_UP_MESSAGE))).toBe(false)
+    // 一時エラーの判定そのものは変えない。
+    expect(isTransientFirebaseSyncError(new Error('INTERNAL'))).toBe(true)
+  })
+
+  it('送り直しをあきらめたときの文言は開発用語・内部の印を含まず、版数衝突(STALE_SNAPSHOT)とも取り違えない', () => {
+    expect(PARTS_SAVE_GAVE_UP_MESSAGE).not.toMatch(DEVELOPER_TERMS)
+    expect(PARTS_SAVE_GAVE_UP_MESSAGE).not.toMatch(/PARTS_|STALE_SNAPSHOT|saveId|partsSave/u)
+    expect(formatCloudSaveNotFinishedMessage(PARTS_SAVE_GAVE_UP_MESSAGE)).toContain(PARTS_SAVE_GAVE_UP_MESSAGE)
+    for (const message of [PARTS_BASE_MISMATCH_ERROR_MARKER, PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER, PARTS_INVALID_ERROR_MESSAGE]) {
+      expect(message).not.toContain('STALE_SNAPSHOT')
+    }
   })
 })

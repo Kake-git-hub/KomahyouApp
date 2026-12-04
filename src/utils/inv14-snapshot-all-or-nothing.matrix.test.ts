@@ -25,11 +25,13 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { assembleSnapshotPartsManifest } from '../../functions/src/snapshotPartsReader'
 import { buildSnapshotParts, buildSnapshotPartsFromPartsSave, planSnapshotPartsCommit, toSnapshotPartsToWrite } from '../../functions/src/snapshotPartsWriter'
-import { readSnapshotPartsPayloadInBrowser } from '../integrations/firebase/snapshotPartsClientRead'
+import { hashSnapshotPartInputInBrowser, readSnapshotPartsPayloadInBrowser } from '../integrations/firebase/snapshotPartsClientRead'
+import { buildPartsSaveBody, gzipTextToBase64InBrowser, prepareSnapshotPartsForSave } from '../integrations/firebase/snapshotPartsSaveRequest'
 import {
   buildSnapshotCompositeHashInputFromManifest,
   buildSnapshotPartDocId,
   buildSnapshotPartHashInput,
+  buildSnapshotPartHashMapFromManifest,
   isSnapshotPartsManifest,
   listSnapshotPartContents,
   SNAPSHOT_PART_ENCODING,
@@ -42,6 +44,7 @@ import {
 
 const indexTs = readFileSync(fileURLToPath(new URL('../../functions/src/index.ts', import.meta.url)), 'utf8')
 const workspaceStoreTs = readFileSync(fileURLToPath(new URL('../integrations/firebase/workspaceStore.ts', import.meta.url)), 'utf8')
+const partsSaveRequestTs = readFileSync(fileURLToPath(new URL('../integrations/firebase/snapshotPartsSaveRequest.ts', import.meta.url)), 'utf8')
 
 function sha256(input: string) {
   return createHash('sha256').update(input, 'utf8').digest('hex')
@@ -523,3 +526,48 @@ describe('INV-14 行（書き手・段階 C partsSave）: 照合と書き込み�
     expect(writer).toContain('const replayManifest = resolveReplayManifestHashes(params.previousSnapshotData, saveId)')
   })
 })
+
+// ---------------------------------------------------------------------------
+// 保存する側の約束（段階 C・端末・2026-12-04）: 端末が送る部品を決めるのは毎回手元の中身から（分割＋全部品のハッシュ）。
+// 参照の同一性（WeakMap・前回のオブジェクトとの ===）で計算を省くと、中で書き換えた週を「変わっていない」と申告し、
+// サーバーは目次の古い部品を再利用する（保存したつもりの編集が消える）。端末のハッシュはサーバーの計算と一致し、
+// 差分で送った保存の目次は全量で送った保存と同じ一式（全体ハッシュが同じ）になる。
+// ---------------------------------------------------------------------------
+describe('INV-14 行（書き手・段階 C 端末）: 送る部品は毎回中身から決め、差分で送った保存の目次は全量の保存と同じ一式になる', () => {
+  const deps = { hash: hashSnapshotPartInputInBrowser, gzipBase64: gzipTextToBase64InBrowser }
+  const commitBase = { classroomId: 'c1', snapshotPath: 'workspaces/main/classroomSnapshots/c1', savedAt: '2026-12-04T00:00:00.000Z', updatedBy: 'uid', createdAt: '2026-12-04T00:00:01.000Z' }
+
+  it('行: 端末の送る判定は毎回 splitClassroomSnapshotPayload と全部品のハッシュ計算を通る（WeakMap・参照比較で省かない）。同じ参照のまま中を書き換えた週も送る', async () => {
+    const prepare = slice(partsSaveRequestTs, 'export async function prepareSnapshotPartsForSave(', '\n}\n')
+    expect(prepare).toContain('const split = splitClassroomSnapshotPayload(payload)')
+    expect(prepare).toContain('for (const entry of listSnapshotPartContents(split)) {')
+    expect(prepare).toContain('const hash = await deps.hash(buildSnapshotPartHashInput(JSON.parse(json)))')
+    expect(partsSaveRequestTs).not.toContain('WeakMap')
+    expect(partsSaveRequestTs).not.toMatch(/=== *(?:previous|last|cached)Payload/u)
+    const payload = buildPayload()
+    const ledger = (await prepareSnapshotPartsForSave(payload, deps)).partHashes
+    ;(payload.boardState.weeks[2][0].desks[0].students[0] as { status: string }).status = 'absent'
+    const result = await buildPartsSaveBody({ payload, ledgerHashes: ledger }, deps)
+    expect(result.sentKeys).toEqual(['week:2026-05-25'])
+  })
+
+  it('行: 差分で送った保存の目次は全量の保存と同じ一式 — 端末の部品ハッシュはサーバーの計算と一致し、目次は全部品を指し、全体ハッシュは従来の形と同じ', async () => {
+    const original = buildPayload()
+    const first = planSnapshotPartsCommit({ ...commitBase, currentDoc: null, saveId: 'save-1', incomingBaseVersion: 0, toWrite: toSnapshotPartsToWrite(buildSnapshotParts(original), 2) })
+    if (first.outcome !== 'commit') throw new Error(first.outcome)
+    const edited = buildPayload('生徒A(改名)')
+    ;(edited.boardState.weeks[1][1].desks[0].students[0] as { status: string }).status = 'absent'
+    const ledger = Object.fromEntries(listSnapshotPartContents(splitClassroomSnapshotPayload(original)).map((entry) => [entry.partKey, sha256(buildSnapshotPartHashInput(entry.content))]))
+    const result = await buildPartsSaveBody({ payload: edited, ledgerHashes: ledger }, deps)
+    expect(result.sentKeys).toEqual(['core', 'week:2026-05-18'])
+    const decoded = buildSnapshotPartsFromPartsSave(result.body, { gunzipBase64: (data: string) => gunzipSync(Buffer.from(data, 'base64')).toString('utf8') })
+    if (!decoded.ok) throw new Error(decoded.reason)
+    const plan = planSnapshotPartsCommit({ ...commitBase, currentDoc: first.manifest, saveId: 'save-2', incomingBaseVersion: 1, toWrite: decoded.value })
+    if (plan.outcome !== 'commit') throw new Error(plan.outcome)
+    const legacy = buildSnapshotParts(edited)
+    expect(plan.writtenPartKeys).toEqual(['core', 'week:2026-05-18'])
+    expect(plan.manifest.compositeHash).toBe(legacy.compositeHash)
+    expect(buildSnapshotPartHashMapFromManifest(plan.manifest)).toEqual(legacy.partHashes)
+  })
+})
+

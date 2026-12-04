@@ -80,5 +80,29 @@ export const SNAPSHOT_TOO_LARGE_GUIDANCE_WITHOUT_BACKUP_MESSAGE = [
 export function isTransientFirebaseSyncError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? '')
   if (message.includes(SNAPSHOT_TOO_LARGE_ERROR_MARKER)) return false
+  // 分割保存 段階 C(2026-12-04): 差分の食い違い・非対応・形の不正・送り直しのあきらめは、保存の関数
+  // (saveClassroomSnapshotViaFunction → snapshotPartsSaveRequest.ts)の中で別に数えて扱う。App の 3 回の自動再試行には入れない。
+  if (isPartsSaveErrorMessage(message)) return false
   return /INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|timeout|timed out/i.test(message)
+}
+
+/**
+ * 分割保存 段階 C(差分の保存 partsSave)のサーバーの印と文言。functions/src/snapshotStorageFormat.ts と一致させること
+ * (saveProgressMessages.test.ts で突合)。版数衝突(STALE_SNAPSHOT)とは別の印。
+ */
+export const PARTS_BASE_MISMATCH_ERROR_MARKER = 'PARTS_BASE_MISMATCH'
+export const PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER = 'PARTS_FORMAT_UNSUPPORTED'
+export const PARTS_INVALID_ERROR_MESSAGE = '保存する内容の形が正しくないため、保存を中止しました。画面を再読み込みしてから、もう一度保存してください。'
+
+/**
+ * 差分の食い違いの送り直しを決まった回数でやめたときに投げる文(画面の「保存が終わっていません: 〜」の理由に出る)。
+ * 開発用語・内部の印を入れない。
+ */
+export const PARTS_SAVE_GAVE_UP_MESSAGE = '保存の途中で教室のデータが続けて更新されたため、保存を終えられませんでした。もう一度保存してください。'
+
+function isPartsSaveErrorMessage(message: string) {
+  return message.includes(PARTS_BASE_MISMATCH_ERROR_MARKER)
+    || message.includes(PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER)
+    || message.includes(PARTS_INVALID_ERROR_MESSAGE)
+    || message.includes(PARTS_SAVE_GAVE_UP_MESSAGE)
 }

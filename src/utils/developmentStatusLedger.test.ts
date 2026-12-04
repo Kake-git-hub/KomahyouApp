@@ -74,3 +74,32 @@ describe('進行中テーマ台帳(developmentStatusLedger)', () => {
     }
   })
 })
+
+// 2026-12-04: 週単位の分割保存 段階 C(変わった所だけ送る)は開発用教室・テスト教室で先行(フラグ weeklySplitDeltaSave)。
+// 段階 D(古い週の整理)は別の行の保留(段階 C が全教室へ出たあとに案を出して相談)。
+describe('分割保存の段階 C と段階 D の行(2026-12-04)', () => {
+  const ids = DEVELOPMENT_STATUS_LEDGER.map((entry) => entry.id)
+  const capacity = DEVELOPMENT_STATUS_LEDGER.find((entry) => entry.id === 'classroom-snapshot-capacity')!
+  const archive = DEVELOPMENT_STATUS_LEDGER.find((entry) => entry.id === 'snapshot-old-weeks-archive')!
+
+  it('段階 C の行は「開発・テスト教室だけの機能」(保留の見出しより前)・次の一手はオーナーの 4 回の保存(確認リスト ds-1)', () => {
+    expect(capacity.stage).toBe('development-only')
+    expect(capacity.featureKeys).toEqual(['weeklySplitDeltaSave'])
+    expect(capacity.who).toBe('owner')
+    expect(capacity.nextAction).toMatch(/4 回保存/u)
+    expect(capacity.nextAction).toMatch(/全教室/u)
+    expect(capacity.summary).not.toMatch(/古い週/u)
+    const firstOnHold = DEVELOPMENT_STATUS_LEDGER.findIndex((entry) => entry.stage === 'on-hold')
+    expect(ids.indexOf('classroom-snapshot-capacity')).toBeLessThan(ids.indexOf('template-conflict-v2'))
+    expect(ids.indexOf('classroom-snapshot-capacity')).toBeLessThan(firstOnHold)
+  })
+
+  it('段階 D(古い週の整理)は保留の別の行・次の一手は段階 C が全教室へ出たあと Claude が案を出して相談', () => {
+    expect(archive).toBeDefined()
+    expect(archive.stage).toBe('on-hold')
+    expect(archive.who).toBe('claude')
+    expect(archive.featureKeys ?? []).toEqual([])
+    expect(archive.nextAction).toMatch(/全教室/u)
+    expect(archive.nextAction).toMatch(/相談/u)
+  })
+})
