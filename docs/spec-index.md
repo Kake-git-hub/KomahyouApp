@@ -15,7 +15,7 @@
 | 4 | 振替ストック | `spec-makeup-stock.md` |
 | 5 | 講習・講習ストック | `spec-lecture-stock.md` |
 | 6 | 基本データ画面 | `spec-basic-data.md` |
-| 7 | 特別講習データ・提出ページ | `spec-special-session-submission.md` |
+| 7 | 特別講習データ・提出ページ（**学年ごとの講習期間＝§A-2・2026-12-04 オーナー確定・未実装・計画 `plan-2026-12-04-lecture-grade-periods.md`**） | `spec-special-session-submission.md` |
 | 8 | 自動割振ルール | `spec-auto-assign-rules.md` |
 | 9 | 日程表・PDF | `spec-schedule-pdf.md` |
 | 10 | **対話用日程表の React 化＋ドック/ポップアウト（2026-07-08 確定・未実装・下記⑪⑫の土台）** | `spec-schedule-interactive-view.md` |

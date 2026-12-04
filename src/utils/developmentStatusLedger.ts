@@ -226,6 +226,29 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
   },
 
   // ── まだ作っていないもの(計画あり) ──────────────────────────────────────────
+  // 2026-12-04: 学年ごとの講習期間をオーナー確定(Q1〜Q5 すべておすすめ)。フラグ lectureGradePeriods は実装時に足し、この行の featureKeys へ入れる。
+  {
+    id: 'lecture-grade-periods',
+    title: '学年ごとの講習期間(作成中)',
+    stage: 'planned',
+    who: 'claude',
+    summary: '1 つの講習の中で、学年ごとに期間を伸ばしたり縮めたりできるようにする。中3 だけ延ばす、など。QR は 1 人 1 枚のまま。仕様は決まり、これから作る。',
+    nextAction: 'Claude が開発用教室とテスト教室向けに作る。春期講習を作る前(2 月中旬まで)に全教室へ出す。',
+    notes: '2026-12-04 オーナー確定(Q1 案 A=標準の期間＋学年ごとの行・Q2 講習の開始日の学年・Q3 伸ばすときは確認と一覧だけ・Q4 講師は全体の期間・Q5 つなぎ機能は 2 段で撤去)。仕様 spec-special-session-submission §A-2、計画 docs/plan-2026-12-04-lecture-grade-periods.md。フラグ lectureGradePeriods(作成欄だけ・読む側はデータで決まる)は実装時に featureRollout.ts へ足し、この行を development-only にして featureKeys に入れる。Functions・ルールの変更なし。INV-09/07/06/02/04/08。',
+    references: ['docs/spec-special-session-submission.md §A-2', 'docs/plan-2026-12-04-lecture-grade-periods.md'],
+    updatedOn: '2026-12-04',
+  },
+  {
+    id: 'lecture-cross-session-retire',
+    title: '講習をまたぐ割振のチェックを撤去する',
+    stage: 'planned',
+    who: 'claude',
+    summary: '冬期講習を 2 本に分けたときのつなぎの機能。学年ごとの講習期間ができたら要らなくなるので、2 回に分けて撤去する。',
+    nextAction: '2/1 以降、学年ごとの講習期間が全教室に出たら、Claude がチェックを外す。赤い警告を出さない例外は春期講習の後に外す。',
+    notes: 'つなぎ機能 = lectureCrossSessionAutoAssign(全教室・v1.5.745)・lectureCrossSessionAssign.ts・spec-auto-assign-rules §D-2。2026-12-04 オーナー確定 Q5: 第 1 段(2/1 以降・冬期講習 2 の終了後かつ学年ごとの期間が全教室)でチェック・フラグ・extendToOtherSessions・extraRanges を撤去、第 2 段(春期講習の終了後)で警告の例外と lectureCrossSessionAssign.ts を撤去。撤去前に本番 2 校で「冬期講習 2 の期間に置いた冬期講習 1 のコマ」の数を読み取りだけで数える。',
+    references: ['docs/spec-auto-assign-rules.md §D-2', 'src/components/schedule-board/lectureCrossSessionAssign.ts'],
+    updatedOn: '2026-12-04',
+  },
   {
     id: 'issue-backlog-2026-07',
     title: '小さな改善の積み残し(8 件)',

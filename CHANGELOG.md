@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- docs: 学年ごとの講習期間をオーナー確定(2026-12-04・Q1〜Q5 すべておすすめ)。正本 spec-special-session-submission §A-2 を新設し、実装計画 docs/plan-2026-12-04-lecture-grade-periods.md を作成。設計案の写しは削除。spec-auto-assign-rules §D-2 につなぎ機能の 2 段の撤去予定を追記、spec-index と進行中テーマ台帳(2 行)を追随(コードの動作は変えない)
+
 ## v1.5.745 (2026-12-04)
 
 - feat: 講習の自動割振の「ほかの講習期間にも割り振る」チェック(lectureCrossSessionAutoAssign)を開発用教室・テスト教室だけから全教室へ昇格(確認リスト lx-1 OK のため・動作コードは変えずフラグの scope だけ・台帳の行を消し確認リストは lx-1 を外して lx-3 を追加)
