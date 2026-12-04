@@ -2,6 +2,7 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, on
 import { getFirebaseFirestoreInstance } from './client'
 import { getFirebaseBackendConfig } from './config'
 import { isTeacherOnlySpecialSession, type SpecialSessionRow } from '../../components/special-data/specialSessionModel'
+import type { LecturePeriod } from '../../components/special-data/lectureGradePeriods'
 
 function generateSubmissionToken() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -69,7 +70,8 @@ export type LectureSubmissionDoc = {
 
 export async function ensureSubmissionTokens(
   session: SpecialSessionRow,
-  students: Array<{ id: string; name: string; availableSubjects: string[]; availableGroupClassSubjects?: string[]; occupiedSlots?: Record<string, string>; groupClassSlots?: Record<string, string>; optionLabels?: string[] }>,
+  // period: その生徒の講習期間(学年ごとの講習期間 §A-2-4・resolveStudentLecturePeriod の値)。無ければ講習の期間(今と同じ)。
+  students: Array<{ id: string; name: string; availableSubjects: string[]; availableGroupClassSubjects?: string[]; occupiedSlots?: Record<string, string>; groupClassSlots?: Record<string, string>; optionLabels?: string[]; period?: LecturePeriod }>,
   teachers: Array<{ id: string; name: string; occupiedSlots?: Record<string, string> }>,
   classroomSettings: { closedWeekdays: number[]; holidayDates?: string[]; forceOpenDates: string[] },
   slotNumbers: number[],
@@ -141,8 +143,8 @@ export async function ensureSubmissionTokens(
         personId: student.id,
         personName: student.name,
         sessionLabel: session.label,
-        sessionStartDate: session.startDate,
-        sessionEndDate: session.endDate,
+        sessionStartDate: student.period?.startDate ?? session.startDate,
+        sessionEndDate: student.period?.endDate ?? session.endDate,
         closedWeekdays: [...classroomSettings.closedWeekdays],
         holidayDates: [...(classroomSettings.holidayDates ?? [])],
         forceOpenDates: [...classroomSettings.forceOpenDates],
@@ -486,6 +488,10 @@ export type SubmissionDistributionUpdate = {
   availableSubjects?: string[]
   reopenedSlots?: string[]
   schedulePublished?: boolean
+  // 講習の期間(学年ごとの講習期間 §A-2-5・2026-12-04)。生徒はその生徒の期間、講師は全体の期間。
+  // 期間を後から変えたときに発行済みQRの期間を書き直す(提出済みの文書も期間だけは書き直す)。
+  sessionStartDate?: string
+  sessionEndDate?: string
 }
 
 /**
@@ -512,6 +518,10 @@ export function buildSubmissionDistributionPatch(entry: SubmissionDistributionUp
     ...(entry.reopenedSlots ? { reopenedSlots: [...entry.reopenedSlots] } : {}),
     // 日程公開(2026-11-03)。公開/非公開の切り替えを既発行QRへ伝える(提出後の画面で組まれたコマを出すかどうか)。
     ...(typeof entry.schedulePublished === 'boolean' ? { schedulePublished: entry.schedulePublished } : {}),
+    // 講習の期間(2026-12-04)。以前は発行時に凍結され、期間を後から変えても発行済みQRの期間が変わらなかった。
+    // 期間は配布情報(提出ページが出す日の範囲)。提出内容(不可コマ等)は書かない(INV-07)。空の値は書かない(作りかけの期間で上書きしない)。
+    ...(entry.sessionStartDate ? { sessionStartDate: entry.sessionStartDate } : {}),
+    ...(entry.sessionEndDate ? { sessionEndDate: entry.sessionEndDate } : {}),
   }
 }
 

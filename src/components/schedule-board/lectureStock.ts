@@ -2,6 +2,7 @@ import { formatStudentSelectionLabel, resolveScheduledStatus, type StudentRow } 
 import type { SubjectLabel } from './types'
 import { resolveEffectiveUnavailableSlots, selectStudentFacingSpecialSessions, type SpecialSessionRow } from '../special-data/specialSessionModel'
 import type { LectureStockCountMap, ManualLectureStockOrigin } from '../../types/appState'
+import { resolveStudentLecturePeriod } from '../special-data/lectureGradePeriods'
 
 export type LectureStockEntry = {
   key: string
@@ -103,6 +104,10 @@ export function buildLecturePendingItemsByEntryKey(params: {
   manualLectureStockCounts: LectureStockCountMap
   manualLectureStockOrigins: Record<string, ManualLectureStockOrigin[]>
   fallbackLectureStockStudents: Record<string, { displayName: string; subject?: string }>
+  // 学年ごとの講習期間(2026-12-04・spec-special-session-submission §A-2-4・INV-09)。渡すと項目の期間(startDate / endDate)を
+  // その生徒の期間(resolveStudentLecturePeriod)にする。省略時は今と同じ＝講習の startDate / endDate。
+  // 項目の期間は自動割振の候補日・週の用意が使う。残数(項目の数と消化順)はこの値で変わらない。
+  students?: ReadonlyArray<{ id: string; birthDate?: string }>
 }): Map<string, LecturePendingScopedEntry> {
   const {
     rawLectureStockEntries,
@@ -110,7 +115,22 @@ export function buildLecturePendingItemsByEntryKey(params: {
     manualLectureStockCounts,
     manualLectureStockOrigins,
     fallbackLectureStockStudents,
+    students,
   } = params
+
+  const studentById = students ? new Map(students.map((student) => [student.id, student])) : null
+  // 生徒×講習で使い回す(同じ生徒の項目は希望数ぶん並ぶ)。
+  const periodCache = new Map<string, { startDate?: string; endDate?: string }>()
+  const resolveItemPeriod = (session: SpecialSessionRow | null | undefined, studentKey: string): { startDate?: string; endDate?: string } => {
+    if (!session) return { startDate: undefined, endDate: undefined }
+    if (!studentById) return { startDate: session.startDate, endDate: session.endDate }
+    const cacheKey = `${session.id}\u0000${studentKey}`
+    const cached = periodCache.get(cacheKey)
+    if (cached) return cached
+    const period = resolveStudentLecturePeriod(session, studentById.get(studentKey))
+    periodCache.set(cacheKey, period)
+    return period
+  }
 
   const expandedRawItemsByStockKey = new Map<string, Array<{
     studentKey: string
@@ -125,6 +145,7 @@ export function buildLecturePendingItemsByEntryKey(params: {
     // 実効不可(unavailableSlots − reopenedSlots)。「出席可能に変更」済みコマは自動割振の候補に含める。
     const unavailableSlots = resolveEffectiveUnavailableSlots(session?.studentInputs[stockEntry.studentId])
     const stockKey = buildLectureStockKey(stockEntry.studentId, stockEntry.subject, stockEntry.sessionId)
+    const period = resolveItemPeriod(session, stockEntry.studentId)
     const currentItems = expandedRawItemsByStockKey.get(stockKey) ?? []
     for (let index = 0; index < stockEntry.requestedCount; index += 1) {
       currentItems.push({
@@ -137,8 +158,8 @@ export function buildLecturePendingItemsByEntryKey(params: {
           source: 'session',
           sessionId: stockEntry.sessionId,
           sessionLabel: stockEntry.sessionLabel,
-          startDate: session?.startDate,
-          endDate: session?.endDate,
+          startDate: period.startDate,
+          endDate: period.endDate,
           unavailableSlots,
         },
       })
@@ -187,6 +208,7 @@ export function buildLecturePendingItemsByEntryKey(params: {
         ? specialSessions.find((currentSession) => currentSession.id === resolvedSessionId) ?? null
         : null
       const scopeKey = buildLectureStockScopeKey(studentKey, resolvedSessionId)
+      const period = resolveItemPeriod(session, studentKey)
       const currentItems = scopedItems.get(scopeKey) ?? []
       currentItems.push({
         studentKey,
@@ -200,8 +222,8 @@ export function buildLecturePendingItemsByEntryKey(params: {
           originDateKey: metadata?.originDateKey,
           originSlotNumber: metadata?.originSlotNumber,
           sessionLabel: session?.label,
-          startDate: session?.startDate,
-          endDate: session?.endDate,
+          startDate: period.startDate,
+          endDate: period.endDate,
           unavailableSlots: session && !studentKey.startsWith('name:')
             ? resolveEffectiveUnavailableSlots(session.studentInputs[studentKey])
             : [],

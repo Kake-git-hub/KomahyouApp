@@ -1,6 +1,17 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { AppMenu } from '../navigation/AppMenu'
 import { getStudentDisplayName, getTeacherDisplayName, type StudentRow, type TeacherRow } from '../basic-data/basicDataModel'
+import {
+  applyLectureGradePeriods,
+  computeLectureOverallPeriod,
+  describeNewSchoolYearGrades,
+  formatLectureGradePeriodNote,
+  hasLectureGradePeriods,
+  LECTURE_GRADE_PERIOD_GRADES,
+  validateLectureGradePeriodRows,
+  type LectureGradePeriodRow,
+  type LecturePeriod,
+} from './lectureGradePeriods'
 import { isSpecialSessionSchedulePublished, isTeacherOnlySpecialSession, resolveNewSpecialSessionScheduleFields, resolveNewSpecialSessionTeacherOnlyFields, setSpecialSessionSchedulePublished, sortSpecialSessionsForList, type SpecialSessionRow } from './specialSessionModel'
 
 type SpecialSessionScreenProps = {
@@ -17,6 +28,17 @@ type SpecialSessionScreenProps = {
   schedulePublishToggleEnabled?: boolean
   /** 機能フラグ teacherOnlySpecialSession。ON のときだけ作成欄に「講師専用」チェックを出す(付けられるのは作成時だけ)。 */
   teacherOnlyEnabled?: boolean
+  /**
+   * 機能フラグ lectureGradePeriods(学年ごとの講習期間・spec-special-session-submission §A-2)。ON のときだけ作成・編集欄に
+   * 折りたたみ「学年ごとに期間を変える」を出す(講師専用の講習には出さない)。★一覧・Excel・保存した講習の形はフラグに依らずデータで決まる
+   * (フラグ OFF の教室でも、項目のある講習を編集保存して項目を落とさない)。
+   */
+  gradePeriodsEnabled?: boolean
+  /**
+   * 編集の保存(「編集完了」)の直前に呼ぶ確認の差し込み口(作業 4 で期間を伸ばしたときの確認に使う)。
+   * false なら保存せず、編集前の値へ戻す。省略時は確認なしで保存(今と同じ)。
+   */
+  confirmStudentPeriodChange?: (before: SpecialSessionRow, after: SpecialSessionRow) => boolean
 }
 
 type SessionDraft = {
@@ -25,6 +47,8 @@ type SessionDraft = {
   endDate: string
   // 講師専用(2026-11-03)。作成欄のチェック。フラグ OFF の教室では使わない(resolveNewSpecialSessionTeacherOnlyFields)。
   teacherOnly?: boolean
+  // 学年ごとの講習期間の行(2026-12-04)。startDate / endDate は標準の期間。フラグ OFF・講師専用では使わない。
+  gradeRows?: LectureGradePeriodRow[]
 }
 
 type DateCalendarProps = {
@@ -86,10 +110,63 @@ function normalizeSessionLabel(value: string) {
   return value.trim().replace(/\s+/g, ' ')
 }
 
-function hasSessionEditorChanges(previous: Pick<SpecialSessionRow, 'label' | 'startDate' | 'endDate'>, next: Pick<SpecialSessionRow, 'label' | 'startDate' | 'endDate'>) {
+type SessionEditorFields = Pick<SpecialSessionRow, 'label' | 'startDate' | 'endDate' | 'studentBasePeriod' | 'gradePeriods'>
+
+function hasSessionEditorChanges(previous: SessionEditorFields, next: SessionEditorFields) {
   return previous.label !== next.label
     || previous.startDate !== next.startDate
     || previous.endDate !== next.endDate
+    // 学年ごとの講習期間(2026-12-04)。項目の無い講習どうしは両方 null で同じ(今と同じ判定)。
+    || JSON.stringify(previous.studentBasePeriod ?? null) !== JSON.stringify(next.studentBasePeriod ?? null)
+    || JSON.stringify(previous.gradePeriods ?? null) !== JSON.stringify(next.gradePeriods ?? null)
+}
+
+/**
+ * 編集を取り消すときに、編集した項目(講習名・期間・学年ごとの期間)だけを編集前の値へ戻す。
+ * 提出内容(studentInputs / teacherInputs)など編集欄で触らない項目は今の値のまま(編集中に QR の提出が届いても消さない)。
+ */
+function restoreSessionEditorFields<T extends SpecialSessionRow>(row: T, previous: SessionEditorFields): T {
+  const { studentBasePeriod: _studentBasePeriod, gradePeriods: _gradePeriods, ...rest } = row
+  void _studentBasePeriod
+  void _gradePeriods
+  return {
+    ...rest,
+    label: previous.label,
+    startDate: previous.startDate,
+    endDate: previous.endDate,
+    ...(previous.studentBasePeriod ? { studentBasePeriod: previous.studentBasePeriod } : {}),
+    ...(previous.gradePeriods ? { gradePeriods: previous.gradePeriods } : {}),
+  } as T
+}
+
+/** 講習の標準の期間(学年ごとの行が無い講習は startDate〜endDate)。期間のカレンダーはこれを変える。 */
+function resolveSessionBasePeriod(row: Pick<SpecialSessionRow, 'startDate' | 'endDate' | 'studentBasePeriod' | 'gradePeriods'>): LecturePeriod {
+  if (hasLectureGradePeriods(row) && row.studentBasePeriod) return { startDate: row.studentBasePeriod.startDate, endDate: row.studentBasePeriod.endDate }
+  return { startDate: row.startDate, endDate: row.endDate }
+}
+
+/** カレンダーで期間を選ぶ(1 回目で開始日・2 回目で終了日。前後が逆なら入れ替える)。 */
+export function selectPeriodRangeDate(current: LecturePeriod, date: string): LecturePeriod {
+  if (!current.startDate || current.endDate) return { startDate: date, endDate: '' }
+  return compareDateString(date, current.startDate) < 0
+    ? { startDate: date, endDate: current.startDate }
+    : { startDate: current.startDate, endDate: date }
+}
+
+/** 学年ごとの期間の欄を出すか(フラグ ON かつ講師専用でない講習だけ)。 */
+export function shouldShowLectureGradePeriodsEditor(gradePeriodsEnabled: boolean, teacherOnly: boolean) {
+  return gradePeriodsEnabled && !teacherOnly
+}
+
+/**
+ * 一覧の「講習期間」の欄。学年ごとの行がある講習は標準の期間＋学年ごとの期間の添え書き(例 '2026-03-20 〜 2026-04-07（中3: 〜4/14）')。
+ * 行の無い講習は今と同じ表示。
+ */
+export function formatSpecialSessionPeriodCell(row: Pick<SpecialSessionRow, 'startDate' | 'endDate' | 'studentBasePeriod' | 'gradePeriods'>) {
+  if (!row.startDate || !row.endDate) return '未設定'
+  if (!hasLectureGradePeriods(row)) return `${row.startDate} 〜 ${row.endDate}`
+  const base = resolveSessionBasePeriod(row)
+  return `${base.startDate} 〜 ${base.endDate}${formatLectureGradePeriodNote(row)}`
 }
 
 type SpecialSessionIdentity = Pick<SpecialSessionRow, 'id' | 'label' | 'startDate' | 'endDate'>
@@ -113,6 +190,27 @@ export function findSessionDateRangeConflict(sessions: SpecialSessionIdentity[],
     && compareDateString(candidate.startDate, session.endDate) <= 0
     && compareDateString(session.startDate, candidate.endDate) <= 0
   )) ?? null
+}
+
+/**
+ * 講習の期間を保存する前の検査と組み立て(作成・編集の共通・2026-12-04)。順番は
+ * 学年ごとの行の検査(validateLectureGradePeriodRows) → 全体の期間の計算(applyLectureGradePeriods) → 既存の検査(同じ講習名・全体の期間の重なり)。
+ * rows が空なら学年ごとの項目を消し、startDate / endDate = base(項目の無い講習と同じ形)。
+ */
+export function resolveSpecialSessionPeriodSave<T extends SpecialSessionRow>(
+  sessions: SpecialSessionIdentity[],
+  session: T,
+  base: LecturePeriod,
+  rows: readonly LectureGradePeriodRow[],
+): { ok: true; session: T } | { ok: false; message: string } {
+  if (rows.length > 0) {
+    if (!base.startDate || !base.endDate) return { ok: false, message: '講習期間はカレンダーで開始日と終了日を選択してください。' }
+    const rowsMessage = validateLectureGradePeriodRows(rows)
+    if (rowsMessage) return { ok: false, message: rowsMessage }
+  }
+  const next = applyLectureGradePeriods(session, base, rows)
+  const message = validateSessionDraftAgainstSessions(sessions, next)
+  return message ? { ok: false, message } : { ok: true, session: next }
 }
 
 function validateSessionDraftAgainstSessions(sessions: SpecialSessionIdentity[], candidate: SpecialSessionIdentity) {
@@ -355,8 +453,9 @@ export function buildSpecialSessionWorkbook(xlsx: XlsxModule, sessions: SpecialS
   xlsx.utils.book_append_sheet(workbook, createWorkbookSheet(xlsx, sessions.map((row) => ({
     講習ID: row.id,
     講習名: row.label,
-    開始日: row.startDate,
-    終了日: row.endDate,
+    // 学年ごとの期間がある講習は標準の期間を書く(取り込みでは開始日・終了日を標準の期間として読むので、往復しても全体へ広がらない・2026-12-04)。
+    開始日: resolveSessionBasePeriod(row).startDate,
+    終了日: resolveSessionBasePeriod(row).endDate,
     作成日時: formatSlashTimestamp(row.createdAt),
     更新日時: formatSlashTimestamp(row.updatedAt),
   })), ['開始日', '終了日'], specialSessionHeaders), '特別講習')
@@ -405,8 +504,11 @@ export function parseSpecialSessionWorkbook(xlsx: XlsxModule, workbook: import('
       if (!label || !startDate || !endDate) return null
 
       const existing = existingByLabel.get(label)
+      // 学年ごとの講習期間(2026-12-04)も Excel に列を持たない。講師専用と同じく講習 ID で照合し(ID の列が空の行だけ名前で照合)、
+      // 既存講習の行を残す。開始日・終了日の列は標準の期間として読み、全体の期間を計算し直す。Excel で新しく増えた講習には付けない。
+      const existingForGradePeriods = normalizeText(row['講習ID']) ? existingById.get(normalizeText(row['講習ID'])) : existing
 
-      return {
+      const importedRow = {
         id: normalizeText(row['講習ID']) || existing?.id || createSessionId(),
         label,
         startDate,
@@ -426,6 +528,9 @@ export function parseSpecialSessionWorkbook(xlsx: XlsxModule, workbook: import('
         //   講習 ID の列が空の行だけ名前で照合する。
         ...(isTeacherOnlySpecialSession(normalizeText(row['講習ID']) ? existingById.get(normalizeText(row['講習ID'])) : existing) ? { teacherOnly: true } : {}),
       } as SpecialSessionRow
+      return existingForGradePeriods && hasLectureGradePeriods(existingForGradePeriods)
+        ? applyLectureGradePeriods(importedRow, { startDate, endDate }, existingForGradePeriods.gradePeriods ?? [])
+        : importedRow
     })
     .filter((row): row is SpecialSessionRow => Boolean(row))
 
@@ -581,12 +686,107 @@ function DateCalendar({ visibleStartMonth, selectedDates, onDateClick, rangeStar
   )
 }
 
-export function SpecialSessionScreen({ sessions, students: _students, teachers: _teachers, onUpdateSessions, onBackToBoard, onOpenBasicData, onOpenAutoAssignRules, onOpenBackupRestore, onLogout, schedulePublishToggleEnabled = false, teacherOnlyEnabled = false }: SpecialSessionScreenProps) {
+function formatMonthDayLabel(value: string) {
+  const date = parseDateString(value)
+  return `${date.getMonth() + 1}/${date.getDate()}`
+}
+
+type LectureGradePeriodsEditorProps = {
+  /** 'special-data-draft'(作成欄) / `special-data-session-${id}`(編集欄)。 */
+  testIdPrefix: string
+  open: boolean
+  onToggle: () => void
+  rows: LectureGradePeriodRow[]
+  onChangeRows: (rows: LectureGradePeriodRow[]) => void
+  /** 標準の期間(期間のカレンダーで選んだもの)。 */
+  base: LecturePeriod
+  visibleStartMonth: string
+}
+
+/** 学年ごとに期間を変える欄(spec-special-session-submission §A-2-3・2026-12-04)。 */
+function LectureGradePeriodsEditor({ testIdPrefix, open, onToggle, rows, onChangeRows, base, visibleStartMonth }: LectureGradePeriodsEditorProps) {
+  const baseComplete = Boolean(base.startDate && base.endDate)
+  const overall = baseComplete ? computeLectureOverallPeriod(base, rows) : null
+  const newSchoolYearText = overall ? describeNewSchoolYearGrades(overall, rows.flatMap((row) => row.grades)) : ''
+  const updateRow = (index: number, nextRow: LectureGradePeriodRow) => onChangeRows(rows.map((row, rowIndex) => (rowIndex === index ? nextRow : row)))
+
+  return (
+    <section className="special-session-grade-periods" data-testid={`${testIdPrefix}-grade-periods`}>
+      <button
+        className="secondary-button slim special-session-grade-periods-toggle"
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        data-testid={`${testIdPrefix}-grade-periods-toggle`}
+      >
+        {open ? '▼' : '▶'} 学年ごとに期間を変える（指定しない学年は標準の期間）
+      </button>
+      {open ? (
+        <div className="special-session-grade-periods-body" data-testid={`${testIdPrefix}-grade-periods-body`}>
+          {rows.map((row, index) => (
+            <div key={index} className="special-session-grade-period-row" data-testid={`${testIdPrefix}-grade-period-${index}`}>
+              <div className="special-session-grade-buttons">
+                {LECTURE_GRADE_PERIOD_GRADES.map((grade) => {
+                  const selected = row.grades.includes(grade)
+                  return (
+                    <button
+                      key={grade}
+                      type="button"
+                      className={`secondary-button slim special-session-grade-button${selected ? ' is-selected' : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => updateRow(index, {
+                        ...row,
+                        grades: selected
+                          ? row.grades.filter((entry) => entry !== grade)
+                          : LECTURE_GRADE_PERIOD_GRADES.filter((entry) => entry === grade || row.grades.includes(entry)),
+                      })}
+                      data-testid={`${testIdPrefix}-grade-period-${index}-grade-${grade}`}
+                    >
+                      {grade}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="special-session-picker-head">
+                <p>{row.startDate && row.endDate ? `${formatDateLabel(row.startDate)} 〜 ${formatDateLabel(row.endDate)}` : row.startDate ? `${formatDateLabel(row.startDate)} を開始日にしました。終了日を選択してください。` : 'この行の開始日と終了日を順にクリックしてください。'}</p>
+                <button className="secondary-button slim" type="button" onClick={() => onChangeRows(rows.filter((_, rowIndex) => rowIndex !== index))} data-testid={`${testIdPrefix}-grade-period-${index}-remove`}>この行を消す</button>
+              </div>
+              <DateCalendar
+                visibleStartMonth={visibleStartMonth}
+                selectedDates={[row.startDate, row.endDate].filter(Boolean)}
+                onDateClick={(date) => updateRow(index, { ...row, ...selectPeriodRangeDate(row, date) })}
+                rangeStart={row.startDate}
+                rangeEnd={row.endDate}
+                testIdPrefix={`${testIdPrefix}-grade-period-${index}-date`}
+                showRange
+              />
+            </div>
+          ))}
+          <div className="basic-data-row-actions">
+            <button className="secondary-button slim" type="button" onClick={() => onChangeRows([...rows, { grades: [], startDate: '', endDate: '' }])} data-testid={`${testIdPrefix}-grade-period-add`}>＋ 別の期間を足す</button>
+          </div>
+          {newSchoolYearText ? <p className="special-session-grade-periods-note" data-testid={`${testIdPrefix}-grade-periods-new-school-year`}>{newSchoolYearText}</p> : null}
+          {overall ? (
+            <p className="special-session-grade-periods-note" data-testid={`${testIdPrefix}-grade-periods-teacher-period`}>
+              {`講師の期間: ${formatMonthDayLabel(overall.startDate)} 〜 ${formatMonthDayLabel(overall.endDate)}（全学年を合わせた期間）`}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+export function SpecialSessionScreen({ sessions, students: _students, teachers: _teachers, onUpdateSessions, onBackToBoard, onOpenBasicData, onOpenAutoAssignRules, onOpenBackupRestore, onLogout, schedulePublishToggleEnabled = false, teacherOnlyEnabled = false, gradePeriodsEnabled = false, confirmStudentPeriodChange }: SpecialSessionScreenProps) {
   const [draft, setDraft] = useState<SessionDraft>(() => createDraft())
   const [statusMessage, setStatusMessage] = useState('')
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
-  const [editingSessionSnapshots, setEditingSessionSnapshots] = useState<Record<string, Pick<SpecialSessionRow, 'label' | 'startDate' | 'endDate'>>>({})
+  const [editingSessionSnapshots, setEditingSessionSnapshots] = useState<Record<string, SessionEditorFields>>({})
+  // 学年ごとの講習期間(2026-12-04)。編集中の行は「編集完了」まで画面の中だけに持つ(途中の空の行を講習へ書かない)。
+  const [editingGradeRows, setEditingGradeRows] = useState<Record<string, LectureGradePeriodRow[]>>({})
+  const [editingGradeOpen, setEditingGradeOpen] = useState<Record<string, boolean>>({})
+  const [draftGradeOpen, setDraftGradeOpen] = useState(false)
   const [draftVisibleStartMonth, setDraftVisibleStartMonth] = useState(() => toMonthKey(createDraft().startDate))
   const [editingVisibleStartMonths, setEditingVisibleStartMonths] = useState<Record<string, string>>({})
   const sortedSessions = useMemo(() => sortSpecialSessionsForList(sessions), [sessions])
@@ -598,6 +798,11 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
   const updateSessionRange = (id: string, date: string) => {
     onUpdateSessions((current) => current.map((row) => {
       if (row.id !== id) return row
+      // 学年ごとの期間がある講習は、カレンダーで標準の期間を変え、全体の期間を計算し直す(2026-12-04)。行の無い講習は下の今までどおり。
+      if (hasLectureGradePeriods(row)) {
+        const nextBase = selectPeriodRangeDate(resolveSessionBasePeriod(row), date)
+        return { ...applyLectureGradePeriods(row, nextBase, row.gradePeriods ?? []), updatedAt: editingSessionId === id ? row.updatedAt : updateTimestamp() }
+      }
       if (!row.startDate || row.endDate) {
         return { ...row, startDate: date, endDate: '', updatedAt: editingSessionId === id ? row.updatedAt : updateTimestamp() }
       }
@@ -617,32 +822,71 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
         label: session.label,
         startDate: session.startDate,
         endDate: session.endDate,
+        ...(session.studentBasePeriod ? { studentBasePeriod: session.studentBasePeriod } : {}),
+        ...(session.gradePeriods ? { gradePeriods: session.gradePeriods } : {}),
       },
     }))
+    setEditingGradeRows((current) => ({ ...current, [id]: (session.gradePeriods ?? []).map((row) => ({ ...row, grades: [...row.grades] })) }))
+    // 行のある講習は開いた状態で出す(行が隠れたまま保存されないように)。行の無い講習は閉じて出す(既定)。
+    setEditingGradeOpen((current) => ({ ...current, [id]: hasLectureGradePeriods(session) }))
     setEditingSessionId(id)
+  }
+
+  const clearSessionEditorState = (id: string) => {
+    const dropKey = <T,>(current: Record<string, T>) => {
+      if (!(id in current)) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    }
+    setEditingSessionSnapshots(dropKey)
+    setEditingGradeRows(dropKey)
+    setEditingGradeOpen(dropKey)
   }
 
   const closeSessionEditor = (id: string) => {
     const previous = editingSessionSnapshots[id]
     const session = sessions.find((row) => row.id === id)
+    // 学年ごとの行(編集欄の行。フラグ OFF・講師専用では欄を出さないので保存済みの行のまま)。
+    const gradeRows = editingGradeRows[id] ?? session?.gradePeriods ?? []
+    const usesGradePeriods = Boolean(session && (gradeRows.length > 0 || hasLectureGradePeriods(session)))
 
-    if (previous && session && hasSessionEditorChanges(previous, session)) {
-      const validationMessage = validateSessionDraftAgainstSessions(sessions, session)
-      if (validationMessage) {
-        onUpdateSessions((current) => current.map((row) => (row.id === id ? { ...row, ...previous } : row)))
-        setStatusMessage(validationMessage)
-        return
-      }
-      onUpdateSessions((current) => current.map((row) => (row.id === id ? { ...row, updatedAt: updateTimestamp() } : row)))
-      setStatusMessage('特別講習データを更新しました。')
+    const revertEditor = (message: string) => {
+      if (!previous) return
+      onUpdateSessions((current) => current.map((row) => (row.id === id ? restoreSessionEditorFields(row, previous) : row)))
+      setEditingGradeRows((current) => ({ ...current, [id]: (previous.gradePeriods ?? []).map((row) => ({ ...row, grades: [...row.grades] })) }))
+      setStatusMessage(message)
     }
 
-    setEditingSessionSnapshots((current) => {
-      if (!current[id]) return current
-      const next = { ...current }
-      delete next[id]
-      return next
-    })
+    if (previous && session) {
+      const base = resolveSessionBasePeriod(session)
+      const candidate = usesGradePeriods ? applyLectureGradePeriods(session, base, gradeRows) : session
+      if (hasSessionEditorChanges(previous, candidate)) {
+        // 学年ごとの期間を使う講習は、行の検査 → 全体の期間の計算 → 同じ講習名・全体の期間の重なりの検査(resolveSpecialSessionPeriodSave)。
+        // 使わない講習は今までどおり(講習をそのまま既存の検査へ)。
+        const resolved = usesGradePeriods ? resolveSpecialSessionPeriodSave(sessions, session, base, gradeRows) : null
+        const validationMessage = resolved
+          ? (resolved.ok ? '' : resolved.message)
+          : validateSessionDraftAgainstSessions(sessions, session)
+        if (validationMessage) {
+          revertEditor(validationMessage)
+          return
+        }
+        if (confirmStudentPeriodChange && !confirmStudentPeriodChange(restoreSessionEditorFields(session, previous), candidate)) {
+          revertEditor('特別講習データの変更を取り消しました。')
+          return
+        }
+        onUpdateSessions((current) => current.map((row) => {
+          if (row.id !== id) return row
+          return usesGradePeriods
+            ? { ...applyLectureGradePeriods(row, base, gradeRows), updatedAt: updateTimestamp() }
+            : { ...row, updatedAt: updateTimestamp() }
+        }))
+        setStatusMessage('特別講習データを更新しました。')
+      }
+    }
+
+    clearSessionEditorState(id)
     setEditingSessionId((current) => (current === id ? null : current))
   }
 
@@ -663,12 +907,7 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
       return
     }
     onUpdateSessions((current) => current.filter((row) => row.id !== id))
-    setEditingSessionSnapshots((current) => {
-      if (!current[id]) return current
-      const next = { ...current }
-      delete next[id]
-      return next
-    })
+    clearSessionEditorState(id)
     setEditingSessionId((current) => (current === id ? null : current))
     setStatusMessage('特別講習データを削除しました。')
   }
@@ -694,6 +933,7 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
     const nextDraft = createDraft()
     setDraft(nextDraft)
     setDraftVisibleStartMonth(toMonthKey(nextDraft.startDate))
+    setDraftGradeOpen(false)
     setShowCreateForm(true)
   }
 
@@ -714,19 +954,12 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
       setStatusMessage('講習期間はカレンダーで開始日と終了日を選択してください。')
       return
     }
-    const validationMessage = validateSessionDraftAgainstSessions(sessions, {
-      id: '__draft__',
-      label: normalizedLabel,
-      startDate: draft.startDate,
-      endDate: draft.endDate,
-    })
-    if (validationMessage) {
-      setStatusMessage(validationMessage)
-      return
-    }
-
+    // 学年ごとの行は欄を出しているとき(フラグ ON かつ講師専用でない)だけ付ける(2026-12-04)。
+    const draftGradeRows = shouldShowLectureGradePeriodsEditor(gradePeriodsEnabled, teacherOnlyEnabled && draft.teacherOnly === true)
+      ? draft.gradeRows ?? []
+      : []
     const timestamp = updateTimestamp()
-    onUpdateSessions((current) => [{
+    const newSessionBase: SpecialSessionRow = {
       id: createSessionId(),
       label: normalizedLabel,
       startDate: draft.startDate,
@@ -738,7 +971,14 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
       // 講師専用の講習は公開トグルを出さないので非公開で始めない(項目を付けない=公開扱い・レビュー指摘 M-2)。
       ...resolveNewSpecialSessionScheduleFields(schedulePublishToggleEnabled && !(teacherOnlyEnabled && draft.teacherOnly === true)),
       ...resolveNewSpecialSessionTeacherOnlyFields(teacherOnlyEnabled, draft.teacherOnly === true),
-    }, ...current])
+    }
+    const resolved = resolveSpecialSessionPeriodSave(sessions, newSessionBase, { startDate: draft.startDate, endDate: draft.endDate }, draftGradeRows)
+    if (!resolved.ok) {
+      setStatusMessage(resolved.message)
+      return
+    }
+    const newSession = resolved.session
+    onUpdateSessions((current) => [newSession, ...current])
     const nextDraft = createDraft()
     setDraft(nextDraft)
     setDraftVisibleStartMonth(toMonthKey(nextDraft.startDate))
@@ -829,6 +1069,17 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
                     showRange
                   />
                 </section>
+                {shouldShowLectureGradePeriodsEditor(gradePeriodsEnabled, teacherOnlyEnabled && draft.teacherOnly === true) ? (
+                  <LectureGradePeriodsEditor
+                    testIdPrefix="special-data-draft"
+                    open={draftGradeOpen}
+                    onToggle={() => setDraftGradeOpen((current) => !current)}
+                    rows={draft.gradeRows ?? []}
+                    onChangeRows={(rows) => setDraft((current) => ({ ...current, gradeRows: rows }))}
+                    base={{ startDate: draft.startDate, endDate: draft.endDate }}
+                    visibleStartMonth={draftVisibleStartMonth}
+                  />
+                ) : null}
                 {teacherOnlyEnabled ? (
                   <label className="special-session-teacher-only-field" data-testid="special-data-draft-teacher-only-field">
                     <input
@@ -855,6 +1106,8 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
                 {sortedSessions.flatMap((row) => {
                   const visibleStartMonth = editingVisibleStartMonths[row.id] ?? toMonthKey(row.startDate || toDateString(new Date()))
                   const isEditing = editingSessionId === row.id
+                  // 期間のカレンダーは標準の期間を見せる・変える(学年ごとの行が無い講習は startDate〜endDate のまま)。
+                  const basePeriod = resolveSessionBasePeriod(row)
 
                   return [
                     <tr key={row.id}>
@@ -864,7 +1117,7 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
                           {isTeacherOnlySpecialSession(row) ? <span className="special-session-teacher-only-badge" data-testid={`special-data-teacher-only-badge-${row.id}`}>講師専用</span> : null}
                         </div>
                       </td>
-                      <td>{row.startDate && row.endDate ? `${row.startDate} 〜 ${row.endDate}` : '未設定'}</td>
+                      <td>{formatSpecialSessionPeriodCell(row)}</td>
                       {schedulePublishToggleEnabled ? (
                         <td>
                           {/* 講師専用の講習は保護者QRに出さないので公開トグルを出さない(保存された公開の値はいじらない・オーナー確定 2026-11-03)。 */}
@@ -906,7 +1159,7 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
                               <div className="special-session-picker-head">
                                 <div>
                                   <strong>講習期間</strong>
-                                  <p>{row.startDate && row.endDate ? `${formatDateLabel(row.startDate)} 〜 ${formatDateLabel(row.endDate)}` : row.startDate ? `${formatDateLabel(row.startDate)} を開始日にしました。終了日を選択してください。` : '開始日と終了日を順にクリックしてください。'}</p>
+                                  <p>{basePeriod.startDate && basePeriod.endDate ? `${formatDateLabel(basePeriod.startDate)} 〜 ${formatDateLabel(basePeriod.endDate)}` : basePeriod.startDate ? `${formatDateLabel(basePeriod.startDate)} を開始日にしました。終了日を選択してください。` : '開始日と終了日を順にクリックしてください。'}</p>
                                 </div>
                                 <div className="basic-data-row-actions">
                                   <button className="secondary-button slim" type="button" onClick={() => shiftEditingVisibleMonth(row.id, -1, row.startDate)}>前月</button>
@@ -915,14 +1168,25 @@ export function SpecialSessionScreen({ sessions, students: _students, teachers: 
                               </div>
                               <DateCalendar
                                 visibleStartMonth={visibleStartMonth}
-                                selectedDates={[row.startDate, row.endDate].filter(Boolean)}
+                                selectedDates={[basePeriod.startDate, basePeriod.endDate].filter(Boolean)}
                                 onDateClick={(date) => updateSessionRange(row.id, date)}
-                                rangeStart={row.startDate}
-                                rangeEnd={row.endDate}
+                                rangeStart={basePeriod.startDate}
+                                rangeEnd={basePeriod.endDate}
                                 testIdPrefix={`special-data-session-period-${row.id}`}
                                 showRange
                               />
                             </section>
+                            {shouldShowLectureGradePeriodsEditor(gradePeriodsEnabled, isTeacherOnlySpecialSession(row)) ? (
+                              <LectureGradePeriodsEditor
+                                testIdPrefix={`special-data-session-${row.id}`}
+                                open={editingGradeOpen[row.id] === true}
+                                onToggle={() => setEditingGradeOpen((current) => ({ ...current, [row.id]: !current[row.id] }))}
+                                rows={editingGradeRows[row.id] ?? []}
+                                onChangeRows={(rows) => setEditingGradeRows((current) => ({ ...current, [row.id]: rows }))}
+                                base={basePeriod}
+                                visibleStartMonth={visibleStartMonth}
+                              />
+                            ) : null}
                           </div>
                         </td>
                       </tr>

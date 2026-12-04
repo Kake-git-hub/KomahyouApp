@@ -109,6 +109,20 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
     references: ['docs/spec-template-conflict-v2.md', 'docs/spec-template-behavior.md §H(旧仕様)', 'src/components/schedule-board/templateDiffApply.ts', 'src/components/schedule-board/templateDeskOrderRestore.ts'],
     updatedOn: '2026-11-08',
   },
+  // 2026-12-04: 学年ごとの講習期間(オーナー確定 Q1〜Q5)。作業 1〜6 を実装し、フラグ lectureGradePeriods(development-only)で開発用教室・テスト教室に先行。
+  {
+    id: 'lecture-grade-periods',
+    title: '学年ごとの講習期間',
+    stage: 'development-only',
+    who: 'owner',
+    summary: '1 つの講習の中で、学年ごとに期間を変えられる。中3 だけ延ばす、など。開発用教室とテスト教室で先に使える。',
+    nextAction: 'オーナーが確認リストの学年ごとの期間の項目を見る。OK なら春期講習を作る前(2 月中旬まで)に全教室へ出す。',
+    notes: '2026-12-04 オーナー確定(Q1 案 A=標準の期間＋学年ごとの行・Q2 講習の開始日の学年・Q3 伸ばすときは確認と一覧だけ・Q4 講師は全体の期間・Q5 つなぎ機能は 2 段で撤去)。仕様 spec-special-session-submission §A-2、計画 docs/plan-2026-12-04-lecture-grade-periods.md(全 6 作業・実装済み)。作業 1: 型と純関数 lectureGradePeriods.ts。作業 2: 作成・編集欄・一覧の添え書き・Excel(列は増やさず開始日・終了日=標準の期間)・フラグ lectureGradePeriods(作成・編集欄だけ・読む側はデータで決まる)。作業 3: 未消化講習・自動割振・警告・振替も同時に。作業 4: 提出用QR(期間の書き直し・伸ばすときの確認)。作業 5: 生徒日程表。作業 6: 発行済みQRの書き直しの前回の記録を教室ごとに・休校日の色・確認リスト gp-1〜gp-5。全教室へ出すときはフラグの scope を all-classrooms にするだけ(読む側はデータで決まる)。Functions・ルールの変更なし。INV-09/07/06/02/04/08。',
+    featureKeys: ['lectureGradePeriods'],
+    references: ['docs/spec-special-session-submission.md §A-2', 'docs/plan-2026-12-04-lecture-grade-periods.md', 'src/components/special-data/lectureGradePeriods.ts'],
+    updatedOn: '2026-12-04',
+  },
+
   // ── オーナー判断待ち ───────────────────────────────────────────────────────
   {
     id: 'checklist-auto-prep',
@@ -226,6 +240,17 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
   },
 
   // ── まだ作っていないもの(計画あり) ──────────────────────────────────────────
+  {
+    id: 'lecture-cross-session-retire',
+    title: '講習をまたぐ割振のチェックを撤去する',
+    stage: 'planned',
+    who: 'claude',
+    summary: '冬期講習を 2 本に分けたときのつなぎの機能。学年ごとの講習期間ができたら要らなくなるので、2 回に分けて撤去する。',
+    nextAction: '2/1 以降、学年ごとの講習期間が全教室に出たら、Claude がチェックを外す。赤い警告を出さない例外は春期講習の後に外す。',
+    notes: 'つなぎ機能 = lectureCrossSessionAutoAssign(全教室・v1.5.745)・lectureCrossSessionAssign.ts・spec-auto-assign-rules §D-2。2026-12-04 オーナー確定 Q5: 第 1 段(2/1 以降・冬期講習 2 の終了後かつ学年ごとの期間が全教室)でチェック・フラグ・extendToOtherSessions・extraRanges を撤去、第 2 段(春期講習の終了後)で警告の例外と lectureCrossSessionAssign.ts を撤去。撤去前に本番 2 校で「冬期講習 2 の期間に置いた冬期講習 1 のコマ」の数を読み取りだけで数える。',
+    references: ['docs/spec-auto-assign-rules.md §D-2', 'src/components/schedule-board/lectureCrossSessionAssign.ts'],
+    updatedOn: '2026-12-04',
+  },
   {
     id: 'issue-backlog-2026-07',
     title: '小さな改善の積み残し(8 件)',

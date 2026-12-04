@@ -152,7 +152,9 @@ describe('日程公開の配線(SpecialSessionScreen / App)', () => {
 
   it('Excel 取り込みにもフラグを渡す(M1)・公開状態が変わった講習は講習自身の期間で提出用QRを書き直す(M2)', () => {
     expect(APP).toContain("parseSpecialSessionWorkbook(xlsx, workbook, specialSessions, { schedulePublishToggleEnabled: isFeatureEnabledForClassroom('lectureSchedulePublishToggle', actingClassroom) })")
-    expect(APP).toContain('const changedIds = selectSchedulePublishChangedSessionIds(previousSchedulePublishedRef.current, specialSessions)')
+    // 2026-12-04: 日程公開と期間の判定は selectLectureSubmissionRewriteSessionIds(lecturePeriodChange.ts)へまとめ、前回の記録を教室ごとにした
+    // (日程公開の変更を選ぶ判定は selectSchedulePublishChangedSessionIds のまま・lecturePeriodChange.test.ts で固定)。
+    expect(APP).toContain('selectLectureSubmissionRewriteSessionIds(previousLectureSubmissionRewriteRef.current, actingClassroomId, specialSessions)')
     expect(APP).toContain('void ensureScheduleSubmissionTokens(session.startDate, session.endDate)')
   })
 

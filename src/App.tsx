@@ -9,7 +9,9 @@ import { initialPairConstraints } from './types/pairConstraint'
 import { deriveManagedDisplayName, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, initialStudents, initialTeachers, isActiveOnDate, isExternalStudentRow, resolveCurrentStudentGradeLabel, type ManagerRow, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from './components/basic-data/basicDataModel'
 import { createInitialRegularLessons, packSortRegularLessonRows, type RegularLessonRow } from './components/basic-data/regularLessonModel'
 import { buildSpecialSessionWorkbook, buildTemplateSpecialSessions, parseSpecialSessionWorkbook, SpecialSessionScreen } from './components/special-data/SpecialSessionScreen'
-import { appendReopenedSlots, buildSchedulePublishedMap, groupClassSubmissionSubjects, initialSpecialSessions, isTeacherOnlySpecialSession, removedDefaultSpecialSessionIds, resolveSubmissionSchedulePublished, selectSchedulePublishChangedSessionIds, resolveSavedGroupClassParticipation, type ReopenSlotTarget, type SpecialSessionRow } from './components/special-data/specialSessionModel'
+import { resolveStudentLecturePeriod } from './components/special-data/lectureGradePeriods'
+import { confirmLecturePeriodExtension, isStudentEnrolledForLecturePeriod, selectLectureSubmissionRewriteSessionIds, type LectureSubmissionRewriteMemo } from './components/special-data/lecturePeriodChange'
+import { appendReopenedSlots, groupClassSubmissionSubjects, initialSpecialSessions, isTeacherOnlySpecialSession, removedDefaultSpecialSessionIds, resolveSubmissionSchedulePublished, resolveSavedGroupClassParticipation, type ReopenSlotTarget, type SpecialSessionRow } from './components/special-data/specialSessionModel'
 import { buildSubmissionOccupiedSlotMaps } from './utils/submissionOccupiedSlots'
 import { ScheduleBoardScreen, buildScheduleCellsForRange, closeOpenSchedulePopupWindows, consumeStudentScheduleRequestQueue, enqueueStudentScheduleRequest, createPackedInitialBoardState, ensureWeeksCoverDateRange, normalizeScheduleRange, readStoredScheduleRange, type ScheduleRangePreference } from './components/schedule-board/ScheduleBoardScreen'
 import { parseScheduleViewMoveMessage, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from './components/schedule-view/scheduleViewMove'
@@ -3967,7 +3969,8 @@ function AuthenticatedApp() {
     for (const session of resolveSubmissionTokenTargetSessions(specialSessions, scheduleStartDate, scheduleEndDate)) {
       // 生徒は退塾日の当日から非在籍(2026-09-15 改定)なので、講習開始日が退塾日以降なら対象外(>)。講師は当日在籍のまま(>=)。
       // 講師専用の講習(2026-11-03)は生徒の提出用QRを作らず、生徒の文書も書き直さない(生徒は 0 人として扱う・講師は従来どおり)。
-      const activeStudents = isTeacherOnlySpecialSession(session) ? [] : students.filter((s) => s.entryDate <= session.endDate && (!s.withdrawDate || s.withdrawDate === '未定' || s.withdrawDate > session.startDate))
+      // 学年ごとの講習期間(2026-12-04・§A-2-4・INV-09): 生徒の在籍はその生徒の期間で見る(項目の無い講習は講習の期間=今と同じ)。
+      const activeStudents = isTeacherOnlySpecialSession(session) ? [] : students.filter((s) => isStudentEnrolledForLecturePeriod(session, s))
       const activeTeachers = teachers.filter((t) => t.entryDate <= session.endDate && (!t.withdrawDate || t.withdrawDate === '未定' || t.withdrawDate >= session.startDate))
 
       // 混入防止(2026-07-09): 検証用教室(開発用教室・テスト教室)では、自教室が発行したものでない(他教室由来/タグ未設定)トークンを
@@ -4070,6 +4073,8 @@ function AuthenticatedApp() {
           // spec-group-lesson §E: 集団列は中3のみ。生徒日程表と同じく盤面の集団コマをそのまま反映する。
           groupClassSlots: isThirdGrade ? sessionGroupClassSlots : {},
           optionLabels: resolveStudentOptionLabels(s),
+          // 学年ごとの講習期間(§A-2-4・INV-09): 新規文書の期間はその生徒の期間。
+          period: resolveStudentLecturePeriod(session, s),
         }
       })
       const teacherList = activeTeachers.map((t) => ({ id: t.id, name: getTeacherDisplayName(t), occupiedSlots: teacherOccupiedMap.get(t.id) ?? {} }))
@@ -4092,7 +4097,9 @@ function AuthenticatedApp() {
       }
 
       // Update occupiedSlots on existing pending submission docs so phone shows current board state
-      const existingTokenEntries: Array<{ token: string; occupiedSlots: Record<string, string>; slotNumbers: number[]; holidayDates: string[]; groupClassSlots?: Record<string, string>; optionLabels?: string[]; availableSubjects?: string[]; reopenedSlots?: string[]; schedulePublished: boolean }> = []
+      // 期間(sessionStartDate / sessionEndDate・2026-12-04 §A-2-5): 生徒はその生徒の期間、講師は全体の期間。期間を後から変えたときに
+      // 発行済みQRの期間を書き直す(以前は発行時に凍結され変わらなかった)。書くのは配布情報だけ(INV-07)。
+      const existingTokenEntries: Array<{ token: string; occupiedSlots: Record<string, string>; slotNumbers: number[]; holidayDates: string[]; groupClassSlots?: Record<string, string>; optionLabels?: string[]; availableSubjects?: string[]; sessionStartDate: string; sessionEndDate: string; reopenedSlots?: string[]; schedulePublished: boolean }> = []
       const newTokenSet = new Set(newTokens.map((t) => t.token))
       const tokenHolidayDates = [...classroomSettings.holidayDates]
       for (const s of activeStudents) {
@@ -4101,7 +4108,8 @@ function AuthenticatedApp() {
         if (token && !newTokenSet.has(token)) {
           const gradeLabel = resolveCurrentStudentGradeLabel(s, referenceDate)
           const isThirdGrade = gradeLabel === '中3'
-          existingTokenEntries.push({ token, occupiedSlots: studentOccupiedMap.get(s.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, groupClassSlots: isThirdGrade ? sessionGroupClassSlots : {}, optionLabels: resolveStudentOptionLabels(s), availableSubjects: getSelectableStudentSubjectsForGrade(gradeLabel), reopenedSlots: studentInput?.reopenedSlots ?? [], schedulePublished })
+          const studentPeriod = resolveStudentLecturePeriod(session, s)
+          existingTokenEntries.push({ token, occupiedSlots: studentOccupiedMap.get(s.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, groupClassSlots: isThirdGrade ? sessionGroupClassSlots : {}, optionLabels: resolveStudentOptionLabels(s), availableSubjects: getSelectableStudentSubjectsForGrade(gradeLabel), sessionStartDate: studentPeriod.startDate, sessionEndDate: studentPeriod.endDate, reopenedSlots: studentInput?.reopenedSlots ?? [], schedulePublished })
           // spec-group-lesson §C: 既配布QR(集団欄なし)でも中3が集団を選べるよう、未提出なら集団科目を後埋め。
           // 盤面に登録された集団科目のみ。空(集団未設定の講習)なら集団欄を出さないよう [] で後埋めする。
           if (!studentInput?.countSubmitted && resolveCurrentStudentGradeLabel(s, referenceDate) === '中3') {
@@ -4113,7 +4121,7 @@ function AuthenticatedApp() {
         const teacherInput = updatedSession.teacherInputs[t.id]
         const token = teacherInput?.submissionToken
         if (token && !newTokenSet.has(token)) {
-          existingTokenEntries.push({ token, occupiedSlots: teacherOccupiedMap.get(t.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, reopenedSlots: teacherInput?.reopenedSlots ?? [], schedulePublished })
+          existingTokenEntries.push({ token, occupiedSlots: teacherOccupiedMap.get(t.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, sessionStartDate: session.startDate, sessionEndDate: session.endDate, reopenedSlots: teacherInput?.reopenedSlots ?? [], schedulePublished })
         }
       }
       if (existingTokenEntries.length > 0) {
@@ -4127,16 +4135,21 @@ function AuthenticatedApp() {
   // 上の ensureScheduleSubmissionTokens は「日程表の表示期間に重なる講習」だけを書き直すので、表示期間が別の講習だと
   // 非公開に戻しても講習コマが提出文書に残る・公開にしても提出後の画面が「準備中」のままになる。講習自身の期間を渡せば
   // resolveDisplayedOverlappingSession がその講習を選ぶ。初回と教室の切り替え(前回に無い講習)では動かない。
-  const previousSchedulePublishedRef = useRef<Map<string, boolean> | null>(null)
+  // 学年ごとの講習期間(2026-12-04・§A-2-5): 期間(全体・標準・学年ごとの行)を変えた講習も同じ所で、その講習の期間で書き直す
+  // (発行済みQRの sessionStartDate / sessionEndDate。学年の期間を使わない講習にも効く)。編集を取り消して戻した方向の変更も書き直す。
+  // 日程公開と期間を同時に変えた講習は 1 回だけ書き直す(書き込み回数を増やさない)。
+  // INV-08(2026-12-04 レビュー指摘): 前回の記録は開いている教室ごと。別の教室へ切り替えたら初回と同じ扱いにする
+  // (開発用教室へコピーした教室のように同じ講習 ID を持つ教室へ切り替えただけで、期間・日程公開の違いで書き直さない)。
+  const previousLectureSubmissionRewriteRef = useRef<LectureSubmissionRewriteMemo | null>(null)
   useEffect(() => {
-    const changedIds = selectSchedulePublishChangedSessionIds(previousSchedulePublishedRef.current, specialSessions)
-    previousSchedulePublishedRef.current = buildSchedulePublishedMap(specialSessions)
-    for (const sessionId of changedIds) {
+    const { sessionIds, memo } = selectLectureSubmissionRewriteSessionIds(previousLectureSubmissionRewriteRef.current, actingClassroomId, specialSessions)
+    previousLectureSubmissionRewriteRef.current = memo
+    for (const sessionId of sessionIds) {
       const session = specialSessions.find((row) => row.id === sessionId)
       if (!session?.startDate || !session.endDate) continue
       void ensureScheduleSubmissionTokens(session.startDate, session.endDate).catch(() => { /* non-fatal: 日程表を開いたときの書き直しで収束 */ })
     }
-  }, [ensureScheduleSubmissionTokens, specialSessions])
+  }, [actingClassroomId, ensureScheduleSubmissionTokens, specialSessions])
 
   const buildPopupBoardWeeksForRange = useCallback((range: ScheduleRangePreference) => {
     const runtimeWindow = getSchedulePopupRuntimeWindow()
@@ -6467,6 +6480,9 @@ function AuthenticatedApp() {
         onLogout={logout}
         schedulePublishToggleEnabled={isFeatureEnabledForClassroom('lectureSchedulePublishToggle', actingClassroom)}
         teacherOnlyEnabled={isFeatureEnabledForClassroom('teacherOnlySpecialSession', actingClassroom)}
+        gradePeriodsEnabled={isFeatureEnabledForClassroom('lectureGradePeriods', actingClassroom)}
+        // 期間を伸ばすときの確認(§A-2-5): 提出済みで期間が伸びる生徒が 1 人以上のときだけ出し、人数と表示名の一覧を見せる。断ると編集を始めた時点へ戻る(画面側)。
+        confirmStudentPeriodChange={(before, after) => confirmLecturePeriodExtension(before, after, students, (text) => window.confirm(text), (studentId) => { const student = students.find((row) => row.id === studentId); return student ? getStudentDisplayName(student) : '' })}
       />
     )
   }
