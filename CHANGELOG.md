@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- feat: 学年ごとの講習期間(§A-2)の作業 2。フラグ lectureGradePeriods(開発用・テスト教室)の教室だけ、特別講習の作成・編集欄に折りたたみ「学年ごとに期間を変える」(学年ボタン＋期間＋行の追加/削除・新学年の注記・講師の期間)を出す。保存は行の検査→全体の期間の計算→全体の期間で重なり検査。一覧に学年ごとの期間を添え、Excel は列を増やさず開始日・終了日=標準の期間として往復し既存講習の行を残す。フラグ OFF の教室でも項目のある講習の編集保存で項目を落とさない。編集保存の直前の確認の差し込み口 confirmStudentPeriodChange を用意(SpecialSessionScreen.tsx・INV-09)
 - feat: 学年ごとの講習期間(§A-2)の作業 1。講習に任意項目 studentBasePeriod / gradePeriods の型を足し、生徒の期間を決める 1 本の関数 resolveStudentLecturePeriod(開始日の学年を生年月日だけで引く)・全体の期間の計算・行の検査・一覧の添え書き・新学年の注記を純関数で用意(lectureGradePeriods.ts＋テスト)。まだどこからも呼ばないので動作は変わらない(INV-09)
 - docs: 学年ごとの講習期間をオーナー確定(2026-12-04・Q1〜Q5 すべておすすめ)。正本 spec-special-session-submission §A-2 を新設し、実装計画 docs/plan-2026-12-04-lecture-grade-periods.md を作成。設計案の写しは削除。spec-auto-assign-rules §D-2 につなぎ機能の 2 段の撤去予定を追記、spec-index と進行中テーマ台帳(2 行)を追随(コードの動作は変えない)
 

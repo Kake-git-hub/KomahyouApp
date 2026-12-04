@@ -109,6 +109,20 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
     references: ['docs/spec-template-conflict-v2.md', 'docs/spec-template-behavior.md §H(旧仕様)', 'src/components/schedule-board/templateDiffApply.ts', 'src/components/schedule-board/templateDeskOrderRestore.ts'],
     updatedOn: '2026-11-08',
   },
+  // 2026-12-04: 学年ごとの講習期間(オーナー確定 Q1〜Q5)。作業 2 で作成・編集欄とフラグ lectureGradePeriods(development-only)を入れた。
+  {
+    id: 'lecture-grade-periods',
+    title: '学年ごとの講習期間(作成中)',
+    stage: 'development-only',
+    who: 'claude',
+    summary: '1 つの講習の中で、学年ごとに期間を伸ばしたり縮めたりできるようにする。中3 だけ延ばす、など。開発用教室とテスト教室で作っている途中。',
+    nextAction: 'Claude が残りを作り、開発用教室で確かめる。春期講習を作る前(2 月中旬まで)に全教室へ出す。',
+    notes: '2026-12-04 オーナー確定(Q1 案 A=標準の期間＋学年ごとの行・Q2 講習の開始日の学年・Q3 伸ばすときは確認と一覧だけ・Q4 講師は全体の期間・Q5 つなぎ機能は 2 段で撤去)。仕様 spec-special-session-submission §A-2、計画 docs/plan-2026-12-04-lecture-grade-periods.md(全 6 作業)。作業 1: 型と純関数 lectureGradePeriods.ts。作業 2: 作成・編集欄・一覧の添え書き・Excel(列は増やさず開始日・終了日=標準の期間)・フラグ lectureGradePeriods(作成・編集欄だけ・読む側はデータで決まる)。残り: 未消化講習・警告・QR・日程表・確認リスト。Functions・ルールの変更なし。INV-09/07/06/02/04/08。',
+    featureKeys: ['lectureGradePeriods'],
+    references: ['docs/spec-special-session-submission.md §A-2', 'docs/plan-2026-12-04-lecture-grade-periods.md', 'src/components/special-data/lectureGradePeriods.ts'],
+    updatedOn: '2026-12-04',
+  },
+
   // ── オーナー判断待ち ───────────────────────────────────────────────────────
   {
     id: 'checklist-auto-prep',
@@ -226,18 +240,6 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
   },
 
   // ── まだ作っていないもの(計画あり) ──────────────────────────────────────────
-  // 2026-12-04: 学年ごとの講習期間をオーナー確定(Q1〜Q5 すべておすすめ)。フラグ lectureGradePeriods は実装時に足し、この行の featureKeys へ入れる。
-  {
-    id: 'lecture-grade-periods',
-    title: '学年ごとの講習期間(作成中)',
-    stage: 'planned',
-    who: 'claude',
-    summary: '1 つの講習の中で、学年ごとに期間を伸ばしたり縮めたりできるようにする。中3 だけ延ばす、など。QR は 1 人 1 枚のまま。仕様は決まり、これから作る。',
-    nextAction: 'Claude が開発用教室とテスト教室向けに作る。春期講習を作る前(2 月中旬まで)に全教室へ出す。',
-    notes: '2026-12-04 オーナー確定(Q1 案 A=標準の期間＋学年ごとの行・Q2 講習の開始日の学年・Q3 伸ばすときは確認と一覧だけ・Q4 講師は全体の期間・Q5 つなぎ機能は 2 段で撤去)。仕様 spec-special-session-submission §A-2、計画 docs/plan-2026-12-04-lecture-grade-periods.md。フラグ lectureGradePeriods(作成欄だけ・読む側はデータで決まる)は実装時に featureRollout.ts へ足し、この行を development-only にして featureKeys に入れる。Functions・ルールの変更なし。INV-09/07/06/02/04/08。',
-    references: ['docs/spec-special-session-submission.md §A-2', 'docs/plan-2026-12-04-lecture-grade-periods.md'],
-    updatedOn: '2026-12-04',
-  },
   {
     id: 'lecture-cross-session-retire',
     title: '講習をまたぐ割振のチェックを撤去する',

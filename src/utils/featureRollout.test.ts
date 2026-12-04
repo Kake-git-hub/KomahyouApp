@@ -341,3 +341,28 @@ describe('featureRollout: weeklySplitDeltaSave（分割保存 段階 C・端末�
     expect(entry?.featureKeys).toContain('weeklySplitDeltaSave')
   })
 })
+
+describe('featureRollout: lectureGradePeriods（学年ごとの講習期間・作成・編集欄）', () => {
+  // 2026-12-04 オーナー確定(spec-special-session-submission §A-2・docs/plan-2026-12-04-lecture-grade-periods.md)。
+  // フラグは作成・編集欄だけを出し分ける(読む側はデータで決まる)。開発用教室・テスト教室で先行し、春期講習を作る前に全教室へ。
+  it('開発用教室・テスト教室だけで有効(development-only)。本番の教室・別会社では無効', () => {
+    expect(featureRolloutRegistry.lectureGradePeriods.scope).toBe('development-only')
+    expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'main')).toBe(true)
+    expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id: 'test_classroom_20260507_dai' }, 'main')).toBe(true)
+    for (const id of ['5w5OMueETerSKrSf14HC', 'KzFnOQoTFLsCxwUp1tvh']) {
+      expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id }, 'main'), id).toBe(false)
+    }
+    expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'other-company')).toBe(false)
+  })
+
+  it('進行中テーマ台帳の「学年ごとの講習期間」の行に紐づき、段階は開発用教室で先行中', () => {
+    const entry = DEVELOPMENT_STATUS_LEDGER.find((row) => row.id === 'lecture-grade-periods')
+    expect(entry?.featureKeys).toEqual(['lectureGradePeriods'])
+    expect(entry?.stage).toBe('development-only')
+  })
+
+  it('App が特別講習データの画面へフラグを渡している', () => {
+    const app = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8')
+    expect(app).toContain("gradePeriodsEnabled={isFeatureEnabledForClassroom('lectureGradePeriods', actingClassroom)}")
+  })
+})

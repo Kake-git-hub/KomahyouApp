@@ -277,6 +277,15 @@ export const featureRolloutRegistry = {
     scope: 'all-classrooms',
     description: 'Special-session data: "teacher only" checkbox at creation (hide the session from student schedule, student QR, parent portal and lecture counts).',
   },
+  // 学年ごとの講習期間(docs/spec-special-session-submission.md §A-2・docs/plan-2026-12-04-lecture-grade-periods.md・オーナー確定 2026-12-04)。
+  // ON: 特別講習の作成・編集欄に折りたたみ「学年ごとに期間を変える」を出す(講師専用の講習には出さない)。
+  // OFF: 欄を出さない。★読む側(一覧・Excel・未消化講習・警告・QR・日程表)はフラグを読まずデータ(studentBasePeriod / gradePeriods)で決まる
+  //   (フラグ OFF の教室でも、項目のある講習を編集保存して項目を落とさない)。
+  // 開発用教室・テスト教室で先行 → 確認リスト OK → 春期講習を作る前(目安 2 月中旬)に全教室。
+  lectureGradePeriods: {
+    scope: 'development-only',
+    description: 'Special-session data: optional per-grade lecture periods in the create/edit form (readers follow the session data, not this flag).',
+  },
 } as const satisfies Record<string, FeatureRolloutDefinition>
 
 export type FeatureRolloutKey = keyof typeof featureRolloutRegistry

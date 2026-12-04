@@ -6467,6 +6467,7 @@ function AuthenticatedApp() {
         onLogout={logout}
         schedulePublishToggleEnabled={isFeatureEnabledForClassroom('lectureSchedulePublishToggle', actingClassroom)}
         teacherOnlyEnabled={isFeatureEnabledForClassroom('teacherOnlySpecialSession', actingClassroom)}
+        gradePeriodsEnabled={isFeatureEnabledForClassroom('lectureGradePeriods', actingClassroom)}
       />
     )
   }
