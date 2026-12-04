@@ -109,15 +109,15 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
     references: ['docs/spec-template-conflict-v2.md', 'docs/spec-template-behavior.md §H(旧仕様)', 'src/components/schedule-board/templateDiffApply.ts', 'src/components/schedule-board/templateDeskOrderRestore.ts'],
     updatedOn: '2026-11-08',
   },
-  // 2026-12-04: 学年ごとの講習期間(オーナー確定 Q1〜Q5)。作業 2 で作成・編集欄とフラグ lectureGradePeriods(development-only)を入れた。
+  // 2026-12-04: 学年ごとの講習期間(オーナー確定 Q1〜Q5)。作業 1〜6 を実装し、フラグ lectureGradePeriods(development-only)で開発用教室・テスト教室に先行。
   {
     id: 'lecture-grade-periods',
-    title: '学年ごとの講習期間(作成中)',
+    title: '学年ごとの講習期間',
     stage: 'development-only',
-    who: 'claude',
-    summary: '1 つの講習の中で、学年ごとに期間を伸ばしたり縮めたりできるようにする。中3 だけ延ばす、など。開発用教室とテスト教室で作っている途中。',
-    nextAction: 'Claude が残りを作り、開発用教室で確かめる。春期講習を作る前(2 月中旬まで)に全教室へ出す。',
-    notes: '2026-12-04 オーナー確定(Q1 案 A=標準の期間＋学年ごとの行・Q2 講習の開始日の学年・Q3 伸ばすときは確認と一覧だけ・Q4 講師は全体の期間・Q5 つなぎ機能は 2 段で撤去)。仕様 spec-special-session-submission §A-2、計画 docs/plan-2026-12-04-lecture-grade-periods.md(全 6 作業)。作業 1: 型と純関数 lectureGradePeriods.ts。作業 2: 作成・編集欄・一覧の添え書き・Excel(列は増やさず開始日・終了日=標準の期間)・フラグ lectureGradePeriods(作成・編集欄だけ・読む側はデータで決まる)。残り: 未消化講習・警告・QR・日程表・確認リスト。Functions・ルールの変更なし。INV-09/07/06/02/04/08。',
+    who: 'owner',
+    summary: '1 つの講習の中で、学年ごとに期間を変えられる。中3 だけ延ばす、など。開発用教室とテスト教室で先に使える。',
+    nextAction: 'オーナーが確認リストの学年ごとの期間の項目を見る。OK なら春期講習を作る前(2 月中旬まで)に全教室へ出す。',
+    notes: '2026-12-04 オーナー確定(Q1 案 A=標準の期間＋学年ごとの行・Q2 講習の開始日の学年・Q3 伸ばすときは確認と一覧だけ・Q4 講師は全体の期間・Q5 つなぎ機能は 2 段で撤去)。仕様 spec-special-session-submission §A-2、計画 docs/plan-2026-12-04-lecture-grade-periods.md(全 6 作業・実装済み)。作業 1: 型と純関数 lectureGradePeriods.ts。作業 2: 作成・編集欄・一覧の添え書き・Excel(列は増やさず開始日・終了日=標準の期間)・フラグ lectureGradePeriods(作成・編集欄だけ・読む側はデータで決まる)。作業 3: 未消化講習・自動割振・警告・振替も同時に。作業 4: 提出用QR(期間の書き直し・伸ばすときの確認)。作業 5: 生徒日程表。作業 6: 発行済みQRの書き直しの前回の記録を教室ごとに・休校日の色・確認リスト gp-1〜gp-5。全教室へ出すときはフラグの scope を all-classrooms にするだけ(読む側はデータで決まる)。Functions・ルールの変更なし。INV-09/07/06/02/04/08。',
     featureKeys: ['lectureGradePeriods'],
     references: ['docs/spec-special-session-submission.md §A-2', 'docs/plan-2026-12-04-lecture-grade-periods.md', 'src/components/special-data/lectureGradePeriods.ts'],
     updatedOn: '2026-12-04',
