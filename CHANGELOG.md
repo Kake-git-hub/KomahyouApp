@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+## v1.5.744 (2026-12-04)
+
 - test/chore: 他講習期間への割振のテストを 2 件足した(戻した在庫も extraRanges で B の期間の日に置ける・B に科目数を出し直すと対象から外れ警告が戻る＝データで決まる)。確認リストに lx-2(非公開の講習のコマが別の公開中の講習の提出ページに出ない)を足した(動作コードは変えない)
 - feat: 講習の自動割振をほかの講習期間へも広げる。未消化講習のモーダルにチェック「ほかの講習期間にも割り振る（講習名）」(既定 OFF・開くたび OFF・新フラグ lectureCrossSessionAutoAssign=開発用教室・テスト教室だけ)。入れたときだけ、その生徒が出席不可日だけ(希望コマ 0・提出済み・講師専用でない)を出した別の講習の期間も候補にし、週も用意する。コマは元の講習の分のまま(台帳・戻し先・登録解除は元の講習に閉じる＝INV-06 に触らない)。盤面の警告「講習期間内割振」も同じ判定 1 本で、その期間のコマには出さない(フラグに関係なくデータで決まる・INV-09)。チェック OFF なら今と同じ(lectureCrossSessionAssign.ts・ScheduleBoardScreen.tsx・featureRollout.ts・確認リスト lx-1・spec-auto-assign-rules §D-2・オーナー決定 2026-12-04) INV-06 / INV-09
 - fix: 提出用QRの「組まれたコマ」に、公開中の講習の期間へ置いた非公開の講習のコマが載っていた穴を塞ぐ。講習コマはコマ自身の講習(specialSessionId)も公開のときだけ載せる(保護者QR の isLectureEntrySessionPublished と同じ)。ID の無い古いコマ・フラグ OFF の教室は今どおり(submissionOccupiedSlots.ts・App.tsx・spec-special-session-submission B-2)
