@@ -1,0 +1,132 @@
+import { LECTURE_GRADE_PERIOD_GRADES, hasLectureGradePeriods, resolveLectureStudentGrade, resolveStudentLecturePeriod } from './lectureGradePeriods'
+import type { SpecialSessionRow } from './specialSessionModel'
+
+/**
+ * 講習の期間を後から変えたとき(spec-special-session-submission §A-2-5・2026-12-04)の純関数。
+ * - 発行済みQRの期間の書き直し: 期間の署名(全体・標準・学年ごとの行)が変わった講習を選ぶ(App.tsx が日程公開の切り替えと同じ所で書き直す)。
+ *   学年の期間を使わない講習でも、全体の期間が変われば選ぶ(期間を変えても発行済みQRの期間が変わらなかった穴の修正・全講習に効く)。
+ * - 伸ばすときの確認: 提出済み(countSubmitted)で、その生徒の期間が伸びる生徒を挙げる。
+ * 生徒の期間は必ず resolveStudentLecturePeriod を通す(INV-09)。書き直すのは期間だけで提出内容は変えない(INV-07)。
+ */
+
+type PeriodStudent = { id: string; birthDate?: string }
+
+function studentPeriodSignature(session: SpecialSessionRow): string {
+  const rows = (session.gradePeriods ?? [])
+    .map((row) => `${[...row.grades].sort().join(',')}:${row.startDate}~${row.endDate}`)
+    .sort()
+  const base = session.studentBasePeriod ? `${session.studentBasePeriod.startDate}~${session.studentBasePeriod.endDate}` : ''
+  return JSON.stringify([session.startDate, session.endDate, base, rows])
+}
+
+/** 講習 ID → 期間の署名(全体・標準・行)。行の並び順・行の中の学年の並び順には依らない。 */
+export function buildStudentPeriodSignatureMap(sessions: readonly SpecialSessionRow[]): Map<string, string> {
+  return new Map(sessions.map((session) => [session.id, studentPeriodSignature(session)]))
+}
+
+/**
+ * 前回から期間の署名が変わった講習の ID。初回(previous が null)と前回に無い講習(新しく作った・教室の切り替え)は選ばない
+ * (selectSchedulePublishChangedSessionIds と同じ作り)。編集前へ戻す方向の変更も選ぶ。
+ */
+export function selectStudentPeriodChangedSessionIds(previous: ReadonlyMap<string, string> | null, sessions: readonly SpecialSessionRow[]): string[] {
+  if (!previous) return []
+  return sessions
+    .filter((session) => previous.has(session.id) && previous.get(session.id) !== studentPeriodSignature(session))
+    .map((session) => session.id)
+}
+
+/**
+ * 提出用QRを出す生徒か(在籍判定)を、その生徒の期間で見る(§A-2-4)。
+ * 判定の形は今と同じ: 入塾日 <= 終了日、かつ退塾日が空・未定・開始日より後(退塾日の当日から非在籍・2026-09-15 改定)。
+ * 学年の期間を使わない講習では、生徒の期間 = 講習の期間なので今と同じ結果。
+ */
+export function isStudentEnrolledForLecturePeriod(session: SpecialSessionRow, student: { birthDate?: string; entryDate: string; withdrawDate: string }): boolean {
+  const period = resolveStudentLecturePeriod(session, student)
+  return student.entryDate <= period.endDate && (!student.withdrawDate || student.withdrawDate === '未定' || student.withdrawDate > period.startDate)
+}
+
+export type ExtendedSubmittedStudent = {
+  studentId: string
+  /** 講習(after)の開始日で引いた学年(§A-2-2)。引けない生徒は ''。 */
+  grade: string
+  startDate: string
+  endDate: string
+  startExtended: boolean
+  endExtended: boolean
+}
+
+/**
+ * 提出済み(countSubmitted)で、その生徒の期間が伸びる(終了日が後ろへ・開始日が前へ)生徒。縮めただけ・変えないときは空。
+ * 提出の状態は after(編集後の講習)の studentInputs で見る。
+ */
+export function listExtendedSubmittedStudents(before: SpecialSessionRow, after: SpecialSessionRow, students: readonly PeriodStudent[]): ExtendedSubmittedStudent[] {
+  const result: ExtendedSubmittedStudent[] = []
+  for (const student of students) {
+    if (!after.studentInputs[student.id]?.countSubmitted) continue
+    const beforePeriod = resolveStudentLecturePeriod(before, student)
+    const afterPeriod = resolveStudentLecturePeriod(after, student)
+    const endExtended = Boolean(afterPeriod.endDate && beforePeriod.endDate && afterPeriod.endDate > beforePeriod.endDate)
+    const startExtended = Boolean(afterPeriod.startDate && beforePeriod.startDate && afterPeriod.startDate < beforePeriod.startDate)
+    if (!endExtended && !startExtended) continue
+    result.push({
+      studentId: student.id,
+      grade: resolveLectureStudentGrade(after, student.birthDate),
+      startDate: afterPeriod.startDate,
+      endDate: afterPeriod.endDate,
+      startExtended,
+      endExtended,
+    })
+  }
+  return result
+}
+
+function formatMonthDay(dateKey: string): string {
+  const [, month, day] = dateKey.split('-')
+  return `${Number(month)}/${Number(day)}`
+}
+
+function resolveGroupLabel(after: SpecialSessionRow, grade: string): string {
+  if (!hasLectureGradePeriods(after)) return ''
+  const row = grade ? (after.gradePeriods ?? []).find((candidate) => candidate.grades.includes(grade)) : undefined
+  if (!row) return '標準'
+  return [...row.grades]
+    .sort((left, right) => LECTURE_GRADE_PERIOD_GRADES.indexOf(left) - LECTURE_GRADE_PERIOD_GRADES.indexOf(right))
+    .join('・')
+}
+
+/**
+ * 伸ばすときの確認文。例「中3 の期間を 4/21 まで伸ばします。提出済みの 2 人は、伸ばした日を出られる日として扱います。」
+ * 学年の期間を使わない講習は学年を付けない(「期間を 4/21 まで伸ばします。…」)。行に入らない学年は「標準」。
+ * 開始日を早めたときは「3/15 から」、両方なら「3/15 から 4/21 まで」。行が複数なら「、」でつなぐ。
+ */
+export function buildPeriodExtensionConfirmText(extended: readonly ExtendedSubmittedStudent[], after: SpecialSessionRow): string {
+  const phrases: string[] = []
+  const seen = new Set<string>()
+  for (const entry of extended) {
+    const label = resolveGroupLabel(after, entry.grade)
+    const range = [
+      entry.startExtended ? `${formatMonthDay(entry.startDate)} から` : '',
+      entry.endExtended ? `${formatMonthDay(entry.endDate)} まで` : '',
+    ].filter(Boolean).join(' ')
+    const phrase = `${label ? `${label} の` : ''}期間を ${range}`
+    if (seen.has(phrase)) continue
+    seen.add(phrase)
+    phrases.push(phrase)
+  }
+  return `${phrases.join('、')}伸ばします。提出済みの ${extended.length} 人は、伸ばした日を出られる日として扱います。`
+}
+
+/**
+ * 特別講習画面の「編集完了」の確認の差し込み口(confirmStudentPeriodChange)の中身。
+ * 提出済みで期間が伸びる生徒が 1 人以上のときだけ confirm を呼び、その答えを返す。いなければ確認なしで true。
+ */
+export function confirmLecturePeriodExtension(
+  before: SpecialSessionRow,
+  after: SpecialSessionRow,
+  students: readonly PeriodStudent[],
+  confirm: (text: string) => boolean,
+): boolean {
+  const extended = listExtendedSubmittedStudents(before, after, students)
+  if (extended.length === 0) return true
+  return confirm(buildPeriodExtensionConfirmText(extended, after))
+}

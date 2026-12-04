@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRecentlyResetGuard, guardAndResetLectureSubmissionDoc, markLectureSubmissionDocAsSubmitted, markLectureSubmissionsNotified, resetLectureSubmissionDoc, subscribeLectureSubmissions, updateSubmissionGroupClassEligibility, updateSubmissionOccupiedSlots, updateSubmissionReopenedSlots, type SubmissionChangeEntry } from './lectureSubmission'
+import { buildSubmissionDistributionPatch, createRecentlyResetGuard, ensureSubmissionTokens, guardAndResetLectureSubmissionDoc, markLectureSubmissionDocAsSubmitted, markLectureSubmissionsNotified, resetLectureSubmissionDoc, subscribeLectureSubmissions, updateSubmissionGroupClassEligibility, updateSubmissionOccupiedSlots, updateSubmissionReopenedSlots, type SubmissionChangeEntry } from './lectureSubmission'
 
 const existingData = vi.fn()
 const setDoc = vi.fn()
@@ -11,7 +11,7 @@ vi.mock('./client', () => ({
 }))
 
 vi.mock('./config', () => ({
-  getFirebaseBackendConfig: () => ({ workspaceKey: 'main' }),
+  getFirebaseBackendConfig: () => ({ workspaceKey: 'main', enabled: true }),
 }))
 
 vi.mock('firebase/firestore', () => ({
@@ -597,5 +597,66 @@ describe('updateSubmissionGroupClassEligibility', () => {
     existingData.mockReturnValue({ status: 'pending', classroomId: 'prod-classroom', availableGroupClassSubjects: [] })
     await updateSubmissionGroupClassEligibility('t3', ['集団理科'], 'dev-classroom')
     expect(updateDoc).not.toHaveBeenCalled()
+  })
+})
+
+// 学年ごとの講習期間(2026-12-04・spec-special-session-submission §A-2-4 / §A-2-5・INV-07 / INV-09)
+describe('提出用QRの期間(生徒ごとの期間・期間の書き直し)', () => {
+  const session = {
+    id: 'session_spring',
+    label: '2027 春期講習',
+    startDate: '2027-03-20',
+    endDate: '2027-04-14',
+    studentBasePeriod: { startDate: '2027-03-20', endDate: '2027-04-07' },
+    gradePeriods: [{ grades: ['中3'], startDate: '2027-03-20', endDate: '2027-04-14' }],
+    teacherInputs: {},
+    studentInputs: {},
+    createdAt: '2026-12-04T00:00:00.000Z',
+    updatedAt: '2026-12-04T00:00:00.000Z',
+  }
+  const settings = { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] }
+
+  it('period を渡した生徒の新規文書はその期間、渡さない生徒・講師は講習の期間', async () => {
+    const { newTokens } = await ensureSubmissionTokens(
+      session,
+      [
+        { id: 's_period', name: '生徒A', availableSubjects: ['英'], period: { startDate: '2027-03-20', endDate: '2027-04-07' } },
+        { id: 's_plain', name: '生徒B', availableSubjects: ['英'] },
+      ],
+      [{ id: 't1', name: '講師A' }],
+      settings,
+      [1, 2, 3],
+    )
+    const byPerson = new Map(newTokens.map((entry) => [entry.doc.personId, entry.doc]))
+    expect(byPerson.get('s_period')).toMatchObject({ sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-07' })
+    expect(byPerson.get('s_plain')).toMatchObject({ sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-14' })
+    expect(byPerson.get('t1')).toMatchObject({ sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-14' })
+  })
+
+  it('後追い反映に期間を渡すと sessionStartDate / sessionEndDate が入り、提出内容のキーは入らない(INV-07)', () => {
+    const patch = buildSubmissionDistributionPatch({ token: 'tk', occupiedSlots: {}, sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-21' })
+    expect(patch).toMatchObject({ sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-21' })
+    for (const key of ['status', 'unavailableSlots', 'subjectSlots', 'subjectDurations', 'groupClassParticipation', 'optionChecks', 'regularOnly', 'submittedAt', 'notifiedAt']) {
+      expect(patch, key).not.toHaveProperty(key)
+    }
+  })
+
+  it('期間を渡さない後追い反映は期間のキーを作らない(今と同じ)', () => {
+    const patch = buildSubmissionDistributionPatch({ token: 'tk', occupiedSlots: {} })
+    expect(patch).not.toHaveProperty('sessionStartDate')
+    expect(patch).not.toHaveProperty('sessionEndDate')
+  })
+
+  it('提出済みの文書にも期間だけは書き直す(提出内容は書かない・INV-07)', async () => {
+    existingData.mockReset()
+    updateDoc.mockReset()
+    existingData.mockReturnValue({ classroomId: 'room-1', status: 'submitted', unavailableSlots: ['2027-03-21_1'], subjectSlots: { 英: 2 }, sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-14' })
+    await updateSubmissionOccupiedSlots([{ token: 'tk', occupiedSlots: {}, sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-21' }], 'room-1')
+    expect(updateDoc).toHaveBeenCalledTimes(1)
+    const written = updateDoc.mock.calls[0][1] as Record<string, unknown>
+    expect(written).toMatchObject({ sessionStartDate: '2027-03-20', sessionEndDate: '2027-04-21' })
+    expect(written).not.toHaveProperty('status')
+    expect(written).not.toHaveProperty('unavailableSlots')
+    expect(written).not.toHaveProperty('subjectSlots')
   })
 })

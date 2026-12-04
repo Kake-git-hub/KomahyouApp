@@ -32,4 +32,27 @@ describe('配布情報の後追い反映(App.tsx → lectureSubmission.ts)', () 
       expect(body, name).not.toContain('...data')
     }
   })
+
+  it('後追い反映の生徒の項目にその生徒の期間、講師の項目に全体の期間が入る(学年ごとの講習期間 §A-2・INV-09)', () => {
+    expect(APP).toContain('const studentPeriod = resolveStudentLecturePeriod(session, s)')
+    expect(APP).toContain('sessionStartDate: studentPeriod.startDate, sessionEndDate: studentPeriod.endDate, reopenedSlots: studentInput?.reopenedSlots ?? [], schedulePublished })')
+    expect(APP).toContain('sessionStartDate: session.startDate, sessionEndDate: session.endDate, reopenedSlots: teacherInput?.reopenedSlots ?? [], schedulePublished })')
+    // 新規発行の生徒にもその生徒の期間を渡す・QR を出す生徒の在籍判定もその生徒の期間で見る
+    expect(APP).toContain('period: resolveStudentLecturePeriod(session, s),')
+    expect(APP).toContain('students.filter((s) => isStudentEnrolledForLecturePeriod(session, s))')
+  })
+
+  it('期間が変わった講習は日程公開の切り替えと同じ所で、その講習の期間で書き直す(updateSubmissionOccupiedSlots 経由・操作中の教室 ID つき)', () => {
+    expect(APP).toContain('selectStudentPeriodChangedSessionIds(previousStudentPeriodSignatureRef.current, specialSessions)')
+    expect(APP).toContain('previousStudentPeriodSignatureRef.current = buildStudentPeriodSignatureMap(specialSessions)')
+    const effectStart = APP.indexOf('selectStudentPeriodChangedSessionIds(previousStudentPeriodSignatureRef.current, specialSessions)')
+    const effect = APP.slice(effectStart, APP.indexOf('}, [ensureScheduleSubmissionTokens, specialSessions])', effectStart))
+    expect(effect).toContain('void ensureScheduleSubmissionTokens(session.startDate, session.endDate)')
+    // 書き直しは ensureScheduleSubmissionTokens の後追い反映 1 本(別の書き込み経路を作らない)
+    expect(APP.match(/updateSubmissionOccupiedSlots\(/g)?.length).toBe(1)
+  })
+
+  it('特別講習画面へ「伸ばすときの確認」を渡す(提出済みで期間が伸びる生徒がいるときだけ window.confirm)', () => {
+    expect(APP).toContain('confirmStudentPeriodChange={(before, after) => confirmLecturePeriodExtension(before, after, students, (text) => window.confirm(text))}')
+  })
 })
