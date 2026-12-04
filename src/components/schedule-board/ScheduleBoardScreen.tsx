@@ -9533,7 +9533,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   // N-1(2026-11-08): ここはフラグの値だけ。盤面の判定 templateDiffApplyEnabled は保留マップの state の後ろで
   // resolveTemplateDiffApplyActive から求める(保留が 1 件でも残る教室はフラグ OFF でも第 2 版の経路)。
   const templateDiffApplyFlagEnabled = isFeatureEnabledForClassroom('templateDiffApply', { id: classroomStorageKey })
-  // 講習の自動割振を「ほかの講習期間」へも広げるチェック(2026-12-04・開発用教室・テスト教室で先行)。OFF ならチェックを出さず今と同じ。
+  // 講習の自動割振を「ほかの講習期間」へも広げるチェック(2026-12-04)。OFF ならチェックを出さず今と同じ。
   const lectureCrossSessionAutoAssignEnabled = isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id: classroomStorageKey })
   // 対話用日程表は別タブ(生成HTML)経路に一本化済み。かつて検証していた React ビュー
   // (ドック⇄ポップアウト)は 2026-07-14 に撤去した(別ウィンドウへの pointer/D&D が届かず
