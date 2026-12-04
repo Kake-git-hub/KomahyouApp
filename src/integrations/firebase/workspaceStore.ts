@@ -3,6 +3,7 @@ import { WORKSPACE_SNAPSHOT_SCHEMA_VERSION, type AppSnapshotPayload, type Classr
 import type { SlotCell } from '../../components/schedule-board/types'
 import { getFirebaseFirestoreInstance } from './client'
 import { getFirebaseBackendConfig } from './config'
+import { clearClassroomSnapshotPartsLedger, recordClassroomSnapshotPartsLedgerFromLoad } from './classroomSnapshotPartsLedger'
 import { clearClassroomSnapshotVersions, setClassroomSnapshotVersion } from './classroomSnapshotVersions'
 import { isSnapshotPartsManifest, SNAPSHOT_PARTS_SUBCOLLECTION } from '../../utils/classroomSnapshotParts'
 import { buildSnapshotPartsLoadFailedMessage, isSnapshotPartsAssemblyError, readSnapshotPartsPayloadInBrowser } from './snapshotPartsClientRead'
@@ -698,6 +699,7 @@ export async function loadFirebaseWorkspaceSnapshot(params: {
   // A1: 各教室の現在の版数をレジストリへ記録する。版数フィールドが無い旧データは 0 とみなす。
   // 先に clear することで、別アカウント/別教室の古い版数が残らないようにする。
   clearClassroomSnapshotVersions()
+  clearClassroomSnapshotPartsLedger()
   snapshotByClassroomId.forEach((data, classroomId) => {
     setClassroomSnapshotVersion(classroomId, typeof data.version === 'number' ? data.version : 0)
   })
@@ -735,6 +737,10 @@ export async function loadFirebaseWorkspaceSnapshot(params: {
       }
       throw error
     }
+    // 段階 C(§9-4-2): 組み立てられた教室だけ、読んだ目次の部品ハッシュを版数の台帳と同じ版数で記録する(旧形式の教室は記録しない)。
+    // 読み取り中に目次を読み直して新しい版を組み立てた場合も、台帳は版数の台帳と同じ「最初に読んだ目次の版」の値なので食い違わない
+    // (その版数での保存はサーバーが版数衝突で止める)。
+    recordClassroomSnapshotPartsLedgerFromLoad(entry.id, snapshot, typeof snapshot?.version === 'number' ? snapshot.version : 0)
     if (payload && settingsDoc && (settingsDoc.savedAt ?? '') > (snapshot?.savedAt ?? '')) {
       payload.classroomSettings = settingsDoc.settings
     }

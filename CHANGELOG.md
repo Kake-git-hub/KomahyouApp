@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- feat: 分割保存 段階 C の端末の台帳(教室ごとの「サーバーの目次の部品ハッシュ」・メモリだけ)を追加。読込で目次の教室だけ記録(旧形式の教室は記録しない・INV-14)、保存成功の応答の partHashes を版数と組で記録(無ければその教室を消す・失敗では触らない)、ログアウト・教室を開く・各種の復元・JSON 読込・Feature B 読込・初期設定のリセットで消す(INV-08)。送り方はまだ変えない(classroomSnapshotPartsLedger.ts・workspaceStore.ts・adminFunctions.ts・App.tsx)
+
 ## v1.5.742 (2026-12-04)
 
 - feat: 週単位の分割保存 段階 C のサーバー配線(Functions)。保存の関数が「変わった部品だけ」の保存(partsSave)を受けられるようにした(端末はまだ従来の形だけを送るので、いつもの保存の書く文書・目次・判定の順は変わらない・応答に compositeHash / partHashes〔読み戻した目次から〕/ sendMode が増える)。送らない部品の申告ハッシュは目次と同じトランザクションの中で照合し、食い違えば何も書かずに PARTS_BASE_MISMATCH(記録 base-mismatch・通知なし)、目次の無い教室へは PARTS_FORMAT_UNSUPPORTED、部品の不正は invalid-argument＋開発者へ parts-invalid。同じ saveId の照合は分割形式で書く保存では全体ハッシュに(デプロイ前の記録とも照合して再送を already-exists にしない)、0 件の core を送る保存は事前にも止める、受け付けの大きさ(32MiB)と解凍後の大きさ(64MiB)に上限。確認用に saveAttempts へ sendMode・送った部品・受けた量・serverMs・mismatchKeys・前回の試行・端末の診断(clientDiag)を記録(INV-14 / INV-03 / INV-07・functions/src/index.ts・snapshotPartsWriter.ts・snapshotStorageFormat.ts・saveFailureAlert.ts)。

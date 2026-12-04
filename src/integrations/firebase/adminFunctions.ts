@@ -4,6 +4,7 @@ import { type AppSnapshotPayload, type WorkspaceClassroom } from '../../types/ap
 import { ensureFirebaseAuthenticatedUser, getFirebaseFirestoreInstance, getFirebaseFunctionsInstance } from './client'
 import { getFirebaseBackendConfig } from './config'
 import { sanitizeForFirestore } from './firestoreSanitize'
+import { recordClassroomSnapshotPartsLedgerFromSaveResponse } from './classroomSnapshotPartsLedger'
 import { getClassroomSnapshotVersion, setClassroomSnapshotVersion } from './classroomSnapshotVersions'
 import type { OperationEvent } from '../../utils/operationLog'
 import type { OperationTraceEntry } from '../../utils/operationTrace'
@@ -370,6 +371,10 @@ export async function saveClassroomSnapshotViaFunction(
   writeMode: string
   dataByteLength: number
   version?: number
+  /** 段階 C(§9-4-2): 分割形式で書いた保存だけ。旧形式の教室・目次の saveId が違うリプレイでは partHashes が無い。 */
+  compositeHash?: string
+  partHashes?: Record<string, string>
+  sendMode?: string
 }> {
   await ensureFirebaseAuthenticatedUser()
   const functions = requireFunctions()
@@ -384,6 +389,9 @@ export async function saveClassroomSnapshotViaFunction(
     writeMode: string
     dataByteLength: number
     version?: number
+    compositeHash?: string
+    partHashes?: Record<string, string>
+    sendMode?: string
   }>(functions, resolveSaveClassroomSnapshotCallableName(options), { timeout: 120_000 })
   // A1: このタブが把握している版数を baseVersion として送る(未読込なら undefined=照合スキップ)。
   const baseVersion = getClassroomSnapshotVersion(input.classroomId)
@@ -397,6 +405,9 @@ export async function saveClassroomSnapshotViaFunction(
   if (typeof result.data.version === 'number') {
     setClassroomSnapshotVersion(input.classroomId, result.data.version)
   }
+  // 段階 C(§9-4-2): 版数と対で、サーバーの目次の部品ハッシュを台帳へ(無ければその教室の台帳を消す＝次は全量)。
+  // 失敗(例外)のときはここへ来ない＝台帳に触らない。
+  recordClassroomSnapshotPartsLedgerFromSaveResponse(input.classroomId, result.data)
   return result.data
 }
 
