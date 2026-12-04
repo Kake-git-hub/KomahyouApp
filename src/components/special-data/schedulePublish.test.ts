@@ -168,6 +168,11 @@ describe('日程公開の配線(SpecialSessionScreen / App)', () => {
     expect(APP).toContain('await ensureSubmissionTokens(sessionForIssue, studentsWithSubjects, teacherList, classroomSettings, slotNumbers, { schedulePublished })')
     expect(APP.match(/reopenedSlots: (student|teacher)Input\?\.reopenedSlots \?\? \[\], schedulePublished \}\)/g)?.length).toBe(2)
   })
+
+  it('講習コマはコマ自身の講習(specialSessionId)も公開のときだけ載せる(2026-12-04・保護者QR と同じ)', () => {
+    expect(APP).toContain('isLectureSessionPublished: (specialSessionId) => {')
+    expect(APP).toContain('return ownSession ? resolveSubmissionSchedulePublished(ownSession, schedulePublishToggleEnabled) : true')
+  })
 })
 
 // 戻し互換(2026-11-08・全教室展開した lectureSchedulePublishToggle をすぐ OFF に戻せるようにする準備・INV-06)。

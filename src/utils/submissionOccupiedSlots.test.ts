@@ -102,6 +102,65 @@ describe('buildSubmissionOccupiedSlotMaps', () => {
     })
   })
 
+  // 講習ごとの公開(2026-12-04): 公開中の講習 B の期間に置いた、非公開の講習 A のコマを載せない
+  // (保護者QR の isLectureEntrySessionPublished と同じ「コマ自身の講習も公開のときだけ」)。
+  describe('コマ自身の講習の公開(isLectureSessionPublished)', () => {
+    const lectureOf = (id: string, sessionId: string | undefined, subject: string) => ({ ...student(id, 'special', subject), specialSessionId: sessionId })
+    const published: Record<string, boolean> = { 'session-a': false, 'session-b': true }
+    const isLectureSessionPublished = (sessionId: string | undefined) => (sessionId ? published[sessionId] ?? true : true)
+    const crossCells: SubmissionOccupiedSlotCell[] = [
+      { dateKey: '2026-12-27', slotNumber: 1, desks: [
+        // A の講習だけの机(講師A)
+        { teacher: '講師A', lesson: { studentSlots: [lectureOf('s001', 'session-a', '数'), null] } },
+        // A の講習と振替の机(講師B)
+        { teacher: '講師B', lesson: { studentSlots: [lectureOf('s002', 'session-a', '英'), student('s003', 'makeup', '国')] } },
+      ] },
+      { dateKey: '2026-12-27', slotNumber: 2, desks: [
+        // B の講習の机(講師A)と、ID の無い古い講習コマ(講師B)
+        { teacher: '講師A', lesson: { studentSlots: [lectureOf('s001', 'session-b', '理'), null] } },
+        { teacher: '講師B', lesson: { studentSlots: [lectureOf('s004', undefined, '社'), null] } },
+      ] },
+    ]
+
+    it('(a) コールバック無しは今と同じ(講習の公開フラグだけで決める)', () => {
+      const withoutCallback = buildSubmissionOccupiedSlotMaps({ cells, resolveTeacherId, includeLectureLessons: true })
+      const withAllPublished = buildSubmissionOccupiedSlotMaps({ cells, resolveTeacherId, includeLectureLessons: true, isLectureSessionPublished: () => true })
+      expect(toObject(withAllPublished.studentOccupiedMap)).toEqual(toObject(withoutCallback.studentOccupiedMap))
+      expect(toObject(withAllPublished.teacherOccupiedMap)).toEqual(toObject(withoutCallback.teacherOccupiedMap))
+      const crossWithout = buildSubmissionOccupiedSlotMaps({ cells: crossCells, resolveTeacherId, includeLectureLessons: true })
+      expect(crossWithout.studentOccupiedMap.get('s001')).toEqual({ '2026-12-27_1': '講数', '2026-12-27_2': '講理' })
+    })
+
+    it('(b) B 公開・A 非公開: A のコマは生徒側に載らない。B と ID 無しのコマは載る', () => {
+      const { studentOccupiedMap } = buildSubmissionOccupiedSlotMaps({ cells: crossCells, resolveTeacherId, includeLectureLessons: true, isLectureSessionPublished })
+      expect(toObject(studentOccupiedMap)).toEqual({
+        s001: { '2026-12-27_2': '講理' },
+        s003: { '2026-12-27_1': '振国' },
+        s004: { '2026-12-27_2': '講社' },
+      })
+    })
+
+    it('(c) 講師側: A の生徒しかいない机は載らず、ほかの種別の生徒がいればその種別', () => {
+      const { teacherOccupiedMap } = buildSubmissionOccupiedSlotMaps({ cells: crossCells, resolveTeacherId, includeLectureLessons: true, isLectureSessionPublished })
+      expect(toObject(teacherOccupiedMap)).toEqual({
+        t001: { '2026-12-27_2': '講習' },
+        t002: { '2026-12-27_1': '振替', '2026-12-27_2': '講習' },
+      })
+    })
+
+    it('(d) specialSessionId の無い講習コマは includeLectureLessons だけで決める', () => {
+      const idless: SubmissionOccupiedSlotCell[] = [{ dateKey: '2026-12-28', slotNumber: 1, desks: [
+        { teacher: '講師A', lesson: { studentSlots: [lectureOf('s004', undefined, '社'), null] } },
+      ] }]
+      const shown = buildSubmissionOccupiedSlotMaps({ cells: idless, resolveTeacherId, includeLectureLessons: true, isLectureSessionPublished })
+      expect(toObject(shown.studentOccupiedMap)).toEqual({ s004: { '2026-12-28_1': '講社' } })
+      expect(toObject(shown.teacherOccupiedMap)).toEqual({ t001: { '2026-12-28_1': '講習' } })
+      const hidden = buildSubmissionOccupiedSlotMaps({ cells: idless, resolveTeacherId, includeLectureLessons: false, isLectureSessionPublished })
+      expect(toObject(hidden.studentOccupiedMap)).toEqual({})
+      expect(toObject(hidden.teacherOccupiedMap)).toEqual({})
+    })
+  })
+
   it('同じコマに 2 つあれば先勝ち(切り出し前と同じ)', () => {
     const doubled: SubmissionOccupiedSlotCell[] = [{ dateKey: '2026-12-25', slotNumber: 3, desks: [
       { teacher: '講師A', lesson: { studentSlots: [student('s001', 'regular', '英'), null] } },

@@ -4013,10 +4013,18 @@ function AuthenticatedApp() {
       // フラグ OFF の教室は常に公開扱い(従来どおり)。組み立ては純関数 buildSubmissionOccupiedSlotMaps(公開時は切り出し前と同じ結果)。
       // 講師専用の講習(2026-11-03 レビュー指摘 M-2)は公開トグルを出さないので常に公開扱い(講師の提出後の画面を「準備中」にしない・講師側は今のまま)。
       const schedulePublished = resolveSubmissionSchedulePublished(session, isFeatureEnabledForClassroom('lectureSchedulePublishToggle', actingClassroom))
+      const schedulePublishToggleEnabled = isFeatureEnabledForClassroom('lectureSchedulePublishToggle', actingClassroom)
       const { studentOccupiedMap, teacherOccupiedMap } = buildSubmissionOccupiedSlotMaps({
         cells: sessionCells,
         resolveTeacherId: (teacherName) => activeTeachers.find((t) => getTeacherDisplayName(t) === teacherName)?.id ?? null,
         includeLectureLessons: schedulePublished,
+        // コマ自身の講習も公開のときだけ載せる(2026-12-04・保護者QR の isLectureEntrySessionPublished と同じ)。
+        // 公開中の講習の期間に置いた非公開の講習のコマを出さない。ID が無い・見つからないコマは公開扱い(今どおり)。
+        isLectureSessionPublished: (specialSessionId) => {
+          if (!specialSessionId) return true
+          const ownSession = specialSessions.find((row) => row.id === specialSessionId)
+          return ownSession ? resolveSubmissionSchedulePublished(ownSession, schedulePublishToggleEnabled) : true
+        },
       })
 
       // spec-group-lesson §E: 提出ページの集団列(1限の左)に出す、盤面の集団授業コマ(集理/集社)を抽出。
