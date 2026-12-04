@@ -6437,10 +6437,12 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             const assignments = keyMap.get(dateHeader.dateKey + '_' + slotNumber) || [];
             const isEditable = getEditableSpecialSessionsForStudent(student.id, dateHeader.dateKey).length > 0 && dateHeader.isOpenDay && (!cell || cell.isOpenDay);
             const classes = ['slot-cell'];
-            if (!dateHeader.isOpenDay || (cell && !cell.isOpenDay)) classes.push('is-holiday');
+            const isHolidayCell = !dateHeader.isOpenDay || (cell && !cell.isOpenDay);
+            if (isHolidayCell) classes.push('is-holiday');
             if (isEditable) classes.push('is-editable');
             // 学年ごとの講習期間(§A-2-4): 講習の期間内でもその生徒の期間の外の日は薄い灰色(学年の期間が無い講習では付かない)。
-            if (isOutsideStudentLecturePeriod(student.id, dateHeader.dateKey)) classes.push('is-outside-lecture-period');
+            // 休校日には付けない(画面で休校日の色を上書きし、休校日が優先する紙と色が違ってしまうため・2026-12-04 レビュー指摘)。
+            if (!isHolidayCell && isOutsideStudentLecturePeriod(student.id, dateHeader.dateKey)) classes.push('is-outside-lecture-period');
             // 「後から出席可能に変更」(2026-07-18): 不可(グレー)より黄色を優先(不可提出∩変更済み=黄色)。
             if (unavailableSlots.has(slotKey)) classes.push(reopenedSlots.has(slotKey) ? 'is-reopened' : 'is-unavailable');
             const highlightedStudentSlot = DATA.highlightedStudentSlot;

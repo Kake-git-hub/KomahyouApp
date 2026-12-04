@@ -5437,16 +5437,16 @@ describe('学年ごとの講習期間', () => {
     return rest
   }
 
-  function buildSpringCells(): SlotCell[] {
+  function buildSpringCells(holidayDates: readonly string[] = []): SlotCell[] {
     const cells: SlotCell[] = []
     for (let day = new Date(2027, 2, 20); day <= new Date(2027, 3, 14); day.setDate(day.getDate() + 1)) {
       const dateKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
-      cells.push({ id: `${dateKey}_1`, dateKey, dayLabel: '', dateLabel: '', slotLabel: '1限', slotNumber: 1, timeLabel: '13:00-14:30', isOpenDay: true, desks: [] } as SlotCell)
+      cells.push({ id: `${dateKey}_1`, dateKey, dayLabel: '', dateLabel: '', slotLabel: '1限', slotNumber: 1, timeLabel: '13:00-14:30', isOpenDay: !holidayDates.includes(dateKey), desks: [] } as SlotCell)
     }
     return cells
   }
 
-  function renderStudentScheduleHtml(sessions: SpecialSessionRow[], personId: string): string {
+  function renderStudentScheduleHtml(sessions: SpecialSessionRow[], personId: string, holidayDates: string[] = []): string {
     const write = vi.fn()
     const popup = { closed: false, document: { open() {}, write, close() {} }, focus() {}, postMessage() {} } as unknown as Window
     vi.stubGlobal('window', {
@@ -5455,14 +5455,14 @@ describe('学年ごとの講習期間', () => {
       setTimeout: (callback: () => void) => { callback(); return 0 },
     })
     openStudentScheduleHtml({
-      cells: buildSpringCells(),
+      cells: buildSpringCells(holidayDates),
       students: [middle3, middle2],
       regularLessons: [],
       defaultStartDate: '2027-03-20',
       defaultEndDate: '2027-04-14',
       defaultPersonId: personId,
       titleLabel: 'テスト',
-      classroomSettings: { closedWeekdays: [], holidayDates: [], forceOpenDates: [] },
+      classroomSettings: { closedWeekdays: [], holidayDates, forceOpenDates: [] },
       periodBands: sessions.map((session) => ({ id: session.id, label: session.label, startDate: session.startDate, endDate: session.endDate, teacherOnly: session.teacherOnly })),
       specialSessions: sessions,
       targetWindow: popup,
@@ -5479,8 +5479,8 @@ describe('学年ごとの講習期間', () => {
   }
 
   // 生成した HTML を jsdom で実際に動かす(埋め込みスクリプトの実体の挙動を固定する)。
-  async function runStudentSchedule(sessions: SpecialSessionRow[], personId: string) {
-    const html = renderStudentScheduleHtml(sessions, personId)
+  async function runStudentSchedule(sessions: SpecialSessionRow[], personId: string, holidayDates: string[] = []) {
+    const html = renderStudentScheduleHtml(sessions, personId, holidayDates)
     const jsdomModuleName = 'jsdom'
     const { JSDOM, VirtualConsole } = await import(/* @vite-ignore */ jsdomModuleName)
     const virtualConsole = new VirtualConsole()
@@ -5547,6 +5547,57 @@ describe('学年ごとの講習期間', () => {
     const m3 = await runStudentSchedule([makeSpringSession()], 's_m3')
     expect(m3.cellEditable('s_m3', '2027-04-14')).toBe('true')
     expect(m3.cellClass('s_m3', '2027-04-14')).not.toContain('is-outside-lecture-period')
+  })
+
+  it('生徒の期間外の日が休校日でもあるときは休校日の色だけ(期間外の灰色を重ねない・画面と紙で同じ色)', async () => {
+    const m2 = await runStudentSchedule([makeSpringSession()], 's_m2', ['2027-04-10'])
+    expect(m2.errors).toEqual([])
+    expect(m2.cellClass('s_m2', '2027-04-10')).toContain('is-holiday')
+    expect(m2.cellClass('s_m2', '2027-04-10')).not.toContain('is-outside-lecture-period')
+    // 休校日でない期間外の日は今までどおり薄い灰色
+    expect(m2.cellClass('s_m2', '2027-04-09')).toContain('is-outside-lecture-period')
+    expect(m2.cellClass('s_m2', '2027-04-09')).not.toContain('is-holiday')
+  })
+
+  it('日付ヘッダ・時限ヘッダの一括切り替えでも、中2 の延ばした期間(4/8〜4/14)の日に不可コマは入らない(applyStudentUnavailableSlots の範囲検査)', async () => {
+    const outsideDates = ['2027-04-08', '2027-04-10', '2027-04-14']
+    // 期間外の日のセルも一括の対象に入ってしまった形(画面の印が古い等)にして、範囲検査だけで弾かれることを見る
+    const open = async () => {
+      const run = await runStudentSchedule([makeSpringSession()], 's_m2')
+      expect(run.errors).toEqual([])
+      const postMessage = vi.fn()
+      run.dom.window.opener = { closed: false, postMessage }
+      for (const dateKey of outsideDates) {
+        run.document.querySelector(`[data-testid="student-schedule-cell-s_m2-${dateKey}_1"]`)?.setAttribute('data-editable', 'true')
+      }
+      // 一括切り替えは pointerdown で動く(クリックでは動かない)
+      const press = (testId: string) => (run.document.querySelector(`[data-testid="${testId}"]`) as HTMLElement)
+        .dispatchEvent(new run.dom.window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))
+      const savedSlots = () => postMessage.mock.calls
+        .map((call) => call[0] as { type?: string; sessionId?: string; unavailableSlots?: string[] })
+        .filter((message) => message.type === 'schedule-student-unavailable-save')
+      return { run, press, savedSlots }
+    }
+
+    // 時限ヘッダ: 期間内の日だけ入る
+    const bySlot = await open()
+    bySlot.press('student-schedule-slot-toggle-s_m2-1')
+    const bySlotHeader = bySlot.savedSlots()
+    expect(bySlotHeader.length).toBe(1)
+    expect(bySlotHeader[0]?.sessionId).toBe('spring')
+    expect(bySlotHeader[0]?.unavailableSlots).toContain('2027-03-20_1')
+    expect(bySlotHeader[0]?.unavailableSlots).toContain('2027-04-07_1')
+    for (const dateKey of outsideDates) expect(bySlotHeader[0]?.unavailableSlots).not.toContain(`${dateKey}_1`)
+
+    // 日付ヘッダ: 期間内の日は入る・期間外の日の見出しには一括切り替えのボタンが出ない
+    const byDate = await open()
+    byDate.press('student-schedule-day-toggle-s_m2-2027-04-07')
+    const byDateHeader = byDate.savedSlots()
+    expect(byDateHeader.length).toBe(1)
+    expect(byDateHeader[0]?.unavailableSlots).toEqual(['2027-04-07_1'])
+    for (const dateKey of outsideDates) {
+      expect(byDate.run.document.querySelector(`[data-testid="student-schedule-day-toggle-s_m2-${dateKey}"]`)).toBeNull()
+    }
   })
 
   it('行の無い講習では期間外の灰色は付かず、全日に不可コマを付けられる(今と同じ)', async () => {

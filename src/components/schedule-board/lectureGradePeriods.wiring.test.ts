@@ -82,6 +82,15 @@ describe('学年ごとの講習期間: 警告と自動割振の候補日 (§A-2-
     expect(isDateAssignableForLectureItem('2027-04-10', middle2Item, [EXTRA_RANGE])).toBe(true)
     expect(isDateAssignableForLectureItem('2027-04-13', middle2Item, [EXTRA_RANGE])).toBe(false)
   })
+
+  it('名簿で引けない生徒(managedStudentId が無い・名前だけの講習コマ)は標準の期間で判定する(全体の期間や中3 の行の期間を使わない)', () => {
+    // 盤面は studentId が無い・名簿に無いとき resolveStudentLecturePeriod(session, undefined) を呼ぶ(下の「盤面の配線」で字面を固定)。
+    const unknownPeriod = resolveStudentLecturePeriod(SPRING, undefined)
+    expect(unknownPeriod).toEqual({ startDate: '2027-03-20', endDate: '2027-04-07' })
+    expect(isLectureOutsideAllowedPeriods('2027-04-08', unknownPeriod, [])).toBe(true)
+    expect(isLectureOutsideAllowedPeriods('2027-04-14', unknownPeriod, [])).toBe(true)
+    expect(isLectureOutsideAllowedPeriods('2027-04-07', unknownPeriod, [])).toBe(false)
+  })
 })
 
 describe('学年ごとの講習期間: 盤面の配線', () => {

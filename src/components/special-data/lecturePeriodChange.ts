@@ -1,5 +1,5 @@
 import { LECTURE_GRADE_PERIOD_GRADES, hasLectureGradePeriods, resolveLectureStudentGrade, resolveStudentLecturePeriod } from './lectureGradePeriods'
-import type { SpecialSessionRow } from './specialSessionModel'
+import { buildSchedulePublishedMap, selectSchedulePublishChangedSessionIds, type SpecialSessionRow } from './specialSessionModel'
 
 /**
  * 講習の期間を後から変えたとき(spec-special-session-submission §A-2-5・2026-12-04)の純関数。
@@ -33,6 +33,33 @@ export function selectStudentPeriodChangedSessionIds(previous: ReadonlyMap<strin
   return sessions
     .filter((session) => previous.has(session.id) && previous.get(session.id) !== studentPeriodSignature(session))
     .map((session) => session.id)
+}
+
+/** 発行済みQRの書き直しで比べる「前回の記録」。どの教室で記録したかを持つ。 */
+export type LectureSubmissionRewriteMemo = {
+  classroomId: string | null
+  published: Map<string, boolean>
+  periodSignature: Map<string, string>
+}
+
+/**
+ * 日程公開か期間を前回から変えた講習の ID(App.tsx の発行済みQRを書き直す effect の判定・2026-12-04)。
+ * 前回の記録が別の教室(または教室を開いていない)なら初回と同じ扱いで何も選ばない。開発用教室へコピーした教室のように
+ * 同じ講習 ID を持つ別の教室へ切り替えただけで、期間・日程公開の違いを「変更」と見て書き直さないため(INV-08)。
+ * 日程公開と期間を同時に変えた講習は 1 回だけ返す。memo は次の比較に使う今回の記録。
+ */
+export function selectLectureSubmissionRewriteSessionIds(
+  previous: LectureSubmissionRewriteMemo | null,
+  classroomId: string | null,
+  sessions: readonly SpecialSessionRow[],
+): { sessionIds: string[]; memo: LectureSubmissionRewriteMemo } {
+  const sameClassroom = previous !== null && classroomId !== null && previous.classroomId === classroomId
+  const publishChanged = selectSchedulePublishChangedSessionIds(sameClassroom ? previous.published : null, sessions)
+  const periodChanged = selectStudentPeriodChangedSessionIds(sameClassroom ? previous.periodSignature : null, sessions)
+  return {
+    sessionIds: [...new Set([...publishChanged, ...periodChanged])],
+    memo: { classroomId, published: buildSchedulePublishedMap(sessions), periodSignature: buildStudentPeriodSignatureMap(sessions) },
+  }
 }
 
 /**

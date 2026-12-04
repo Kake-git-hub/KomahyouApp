@@ -43,10 +43,14 @@ describe('配布情報の後追い反映(App.tsx → lectureSubmission.ts)', () 
   })
 
   it('期間が変わった講習は日程公開の切り替えと同じ所で、その講習の期間で書き直す(updateSubmissionOccupiedSlots 経由・操作中の教室 ID つき)', () => {
-    expect(APP).toContain('selectStudentPeriodChangedSessionIds(previousStudentPeriodSignatureRef.current, specialSessions)')
-    expect(APP).toContain('previousStudentPeriodSignatureRef.current = buildStudentPeriodSignatureMap(specialSessions)')
-    const effectStart = APP.indexOf('selectStudentPeriodChangedSessionIds(previousStudentPeriodSignatureRef.current, specialSessions)')
-    const effect = APP.slice(effectStart, APP.indexOf('}, [ensureScheduleSubmissionTokens, specialSessions])', effectStart))
+    // 2026-12-04 レビュー指摘(INV-08): 前回の記録は開いている教室ごと(教室を切り替えただけでは書き直さない・lecturePeriodChange.test.ts)。
+    const call = 'selectLectureSubmissionRewriteSessionIds(previousLectureSubmissionRewriteRef.current, actingClassroomId, specialSessions)'
+    expect(APP).toContain(call)
+    expect(APP).toContain('previousLectureSubmissionRewriteRef.current = memo')
+    const effectStart = APP.indexOf(call)
+    const effectEnd = APP.indexOf('}, [actingClassroomId, ensureScheduleSubmissionTokens, specialSessions])', effectStart)
+    expect(effectEnd).toBeGreaterThan(effectStart)
+    const effect = APP.slice(effectStart, effectEnd)
     expect(effect).toContain('void ensureScheduleSubmissionTokens(session.startDate, session.endDate)')
     // 書き直しは ensureScheduleSubmissionTokens の後追い反映 1 本(別の書き込み経路を作らない)
     expect(APP.match(/updateSubmissionOccupiedSlots\(/g)?.length).toBe(1)

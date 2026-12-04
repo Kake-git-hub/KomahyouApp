@@ -6,6 +6,7 @@ import {
   confirmLecturePeriodExtension,
   isStudentEnrolledForLecturePeriod,
   listExtendedSubmittedStudents,
+  selectLectureSubmissionRewriteSessionIds,
   selectStudentPeriodChangedSessionIds,
 } from './lecturePeriodChange'
 import type { SpecialSessionRow } from './specialSessionModel'
@@ -231,5 +232,30 @@ describe('提出用QRを出す生徒の在籍判定はその生徒の期間で�
     expect(isStudentEnrolledForLecturePeriod(plain, { birthDate: '', entryDate: '2026-04-01', withdrawDate: '2027-03-20' })).toBe(false)
     expect(isStudentEnrolledForLecturePeriod(plain, { birthDate: '', entryDate: '2026-04-01', withdrawDate: '2027-03-21' })).toBe(true)
     expect(isStudentEnrolledForLecturePeriod(plain, { birthDate: '', entryDate: '2026-04-01', withdrawDate: '未定' })).toBe(true)
+  })
+})
+
+describe('発行済みQRを書き直す講習の選択は、開いている教室ごとに前回と比べる (§A-2-5・INV-08)', () => {
+  it('同じ教室で期間や日程公開を変えた講習は選ぶ(期間と公開を同時に変えても 1 回)', () => {
+    const first = selectLectureSubmissionRewriteSessionIds(null, 'classroom_a', [makeSession()])
+    expect(first.sessionIds).toEqual([])
+    const changed = selectLectureSubmissionRewriteSessionIds(first.memo, 'classroom_a', [makeSession({ endDate: '2027-04-10', schedulePublished: true })])
+    expect(changed.sessionIds).toEqual(['session_spring'])
+    const published = selectLectureSubmissionRewriteSessionIds(changed.memo, 'classroom_a', [makeSession({ endDate: '2027-04-10', schedulePublished: false })])
+    expect(published.sessionIds).toEqual(['session_spring'])
+  })
+
+  it('同じ講習 ID を持つ別の教室へ切り替えただけでは、期間や日程公開が違っても選ばない(初回と同じ扱い)', () => {
+    const inA = selectLectureSubmissionRewriteSessionIds(null, 'classroom_a', [makeSession({ schedulePublished: true })])
+    const switched = selectLectureSubmissionRewriteSessionIds(inA.memo, 'classroom_dev', [sessionWithMiddle3Until('2027-04-14', { schedulePublished: false })])
+    expect(switched.sessionIds).toEqual([])
+    // 切り替えたあとの教室で変えた分は選ぶ
+    const edited = selectLectureSubmissionRewriteSessionIds(switched.memo, 'classroom_dev', [sessionWithMiddle3Until('2027-04-21', { schedulePublished: false })])
+    expect(edited.sessionIds).toEqual(['session_spring'])
+  })
+
+  it('教室を開いていない(null)ときから教室を開いたときも選ばない', () => {
+    const none = selectLectureSubmissionRewriteSessionIds(null, null, [makeSession()])
+    expect(selectLectureSubmissionRewriteSessionIds(none.memo, 'classroom_a', [makeSession({ endDate: '2027-04-10' })]).sessionIds).toEqual([])
   })
 })

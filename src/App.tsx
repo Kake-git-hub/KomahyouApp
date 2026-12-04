@@ -10,8 +10,8 @@ import { deriveManagedDisplayName, getReferenceDateKey, getStudentDisplayName, g
 import { createInitialRegularLessons, packSortRegularLessonRows, type RegularLessonRow } from './components/basic-data/regularLessonModel'
 import { buildSpecialSessionWorkbook, buildTemplateSpecialSessions, parseSpecialSessionWorkbook, SpecialSessionScreen } from './components/special-data/SpecialSessionScreen'
 import { resolveStudentLecturePeriod } from './components/special-data/lectureGradePeriods'
-import { buildStudentPeriodSignatureMap, confirmLecturePeriodExtension, isStudentEnrolledForLecturePeriod, selectStudentPeriodChangedSessionIds } from './components/special-data/lecturePeriodChange'
-import { appendReopenedSlots, buildSchedulePublishedMap, groupClassSubmissionSubjects, initialSpecialSessions, isTeacherOnlySpecialSession, removedDefaultSpecialSessionIds, resolveSubmissionSchedulePublished, selectSchedulePublishChangedSessionIds, resolveSavedGroupClassParticipation, type ReopenSlotTarget, type SpecialSessionRow } from './components/special-data/specialSessionModel'
+import { confirmLecturePeriodExtension, isStudentEnrolledForLecturePeriod, selectLectureSubmissionRewriteSessionIds, type LectureSubmissionRewriteMemo } from './components/special-data/lecturePeriodChange'
+import { appendReopenedSlots, groupClassSubmissionSubjects, initialSpecialSessions, isTeacherOnlySpecialSession, removedDefaultSpecialSessionIds, resolveSubmissionSchedulePublished, resolveSavedGroupClassParticipation, type ReopenSlotTarget, type SpecialSessionRow } from './components/special-data/specialSessionModel'
 import { buildSubmissionOccupiedSlotMaps } from './utils/submissionOccupiedSlots'
 import { ScheduleBoardScreen, buildScheduleCellsForRange, closeOpenSchedulePopupWindows, consumeStudentScheduleRequestQueue, enqueueStudentScheduleRequest, createPackedInitialBoardState, ensureWeeksCoverDateRange, normalizeScheduleRange, readStoredScheduleRange, type ScheduleRangePreference } from './components/schedule-board/ScheduleBoardScreen'
 import { parseScheduleViewMoveMessage, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from './components/schedule-view/scheduleViewMove'
@@ -4138,19 +4138,18 @@ function AuthenticatedApp() {
   // 学年ごとの講習期間(2026-12-04・§A-2-5): 期間(全体・標準・学年ごとの行)を変えた講習も同じ所で、その講習の期間で書き直す
   // (発行済みQRの sessionStartDate / sessionEndDate。学年の期間を使わない講習にも効く)。編集を取り消して戻した方向の変更も書き直す。
   // 日程公開と期間を同時に変えた講習は 1 回だけ書き直す(書き込み回数を増やさない)。
-  const previousSchedulePublishedRef = useRef<Map<string, boolean> | null>(null)
-  const previousStudentPeriodSignatureRef = useRef<Map<string, string> | null>(null)
+  // INV-08(2026-12-04 レビュー指摘): 前回の記録は開いている教室ごと。別の教室へ切り替えたら初回と同じ扱いにする
+  // (開発用教室へコピーした教室のように同じ講習 ID を持つ教室へ切り替えただけで、期間・日程公開の違いで書き直さない)。
+  const previousLectureSubmissionRewriteRef = useRef<LectureSubmissionRewriteMemo | null>(null)
   useEffect(() => {
-    const changedIds = selectSchedulePublishChangedSessionIds(previousSchedulePublishedRef.current, specialSessions)
-    previousSchedulePublishedRef.current = buildSchedulePublishedMap(specialSessions)
-    const periodChangedIds = selectStudentPeriodChangedSessionIds(previousStudentPeriodSignatureRef.current, specialSessions)
-    previousStudentPeriodSignatureRef.current = buildStudentPeriodSignatureMap(specialSessions)
-    for (const sessionId of new Set([...changedIds, ...periodChangedIds])) {
+    const { sessionIds, memo } = selectLectureSubmissionRewriteSessionIds(previousLectureSubmissionRewriteRef.current, actingClassroomId, specialSessions)
+    previousLectureSubmissionRewriteRef.current = memo
+    for (const sessionId of sessionIds) {
       const session = specialSessions.find((row) => row.id === sessionId)
       if (!session?.startDate || !session.endDate) continue
       void ensureScheduleSubmissionTokens(session.startDate, session.endDate).catch(() => { /* non-fatal: 日程表を開いたときの書き直しで収束 */ })
     }
-  }, [ensureScheduleSubmissionTokens, specialSessions])
+  }, [actingClassroomId, ensureScheduleSubmissionTokens, specialSessions])
 
   const buildPopupBoardWeeksForRange = useCallback((range: ScheduleRangePreference) => {
     const runtimeWindow = getSchedulePopupRuntimeWindow()
