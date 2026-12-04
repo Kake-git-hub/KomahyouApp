@@ -137,4 +137,50 @@ describe('学年ごとの講習期間 (§A-2)', () => {
     expect(describeNewSchoolYearGrades(winter, ['中2'])).toBe('')
     expect(describeNewSchoolYearGrades(spring, [])).toBe('')
   })
+  // 作業 1 のレビュー指摘: 学年は「講習の開始日」で引く(今日の日付で引かない)ことを縛る。
+  // 今日(2026-12)の学年で引くと 2012-06 生まれは中2 になり、以下は標準の期間に落ちて失敗する。
+  it('開始日が別の年度の講習(2028-03-20 始まり)では 2012-06 生まれは中3 の行に当たる', () => {
+    const base = { startDate: '2028-03-20', endDate: '2028-04-07' }
+    const middle3Row = { grades: ['中3'], startDate: '2028-03-20', endDate: '2028-04-14' }
+    const session = applyLectureGradePeriods(makeSession({ startDate: '2028-03-20', endDate: '2028-04-07' }), base, [middle3Row])
+    expect(resolveLectureStudentGrade(session, BIRTH_MIDDLE2)).toBe('中3')
+    expect(resolveStudentLecturePeriod(session, { birthDate: BIRTH_MIDDLE2 })).toEqual({ startDate: '2028-03-20', endDate: '2028-04-14' })
+  })
+
+  it('開始日が 4/1 より後の講習(4/2〜4/10)では 2012-06 生まれは中3 の行に当たる', () => {
+    const base = { startDate: '2027-04-02', endDate: '2027-04-10' }
+    const middle3Row = { grades: ['中3'], startDate: '2027-04-02', endDate: '2027-04-14' }
+    const session = applyLectureGradePeriods(makeSession({ startDate: '2027-04-02', endDate: '2027-04-10' }), base, [middle3Row])
+    expect(resolveLectureStudentGrade(session, BIRTH_MIDDLE2)).toBe('中3')
+    expect(resolveStudentLecturePeriod(session, { birthDate: BIRTH_MIDDLE2 })).toEqual({ startDate: '2027-04-02', endDate: '2027-04-14' })
+  })
+
+  it('就学前(2020-06 生まれ・2027-03-20 始まり)は標準の期間', () => {
+    const session = applyLectureGradePeriods(makeSession(), SPRING_BASE, [{ grades: ['小1'], startDate: '2027-03-20', endDate: '2027-04-14' }])
+    expect(resolveLectureStudentGrade(session, '2020-06-01')).toBe('')
+    expect(resolveStudentLecturePeriod(session, { birthDate: '2020-06-01' })).toEqual(SPRING_BASE)
+  })
+
+  it('卒業後(2008-06 生まれ・2027-04-02 始まり)は標準の期間', () => {
+    const base = { startDate: '2027-04-02', endDate: '2027-04-10' }
+    const session = applyLectureGradePeriods(makeSession({ startDate: '2027-04-02', endDate: '2027-04-10' }), base, [{ grades: ['高3'], startDate: '2027-04-02', endDate: '2027-04-14' }])
+    expect(resolveLectureStudentGrade(session, BIRTH_HIGH3)).toBe('')
+    expect(resolveStudentLecturePeriod(session, { birthDate: BIRTH_HIGH3 })).toEqual(base)
+  })
+
+  it('行の検査: 期間が欠けた行は「期間を選んでください。」', () => {
+    expect(validateLectureGradePeriodRows([{ grades: ['中3'], startDate: '', endDate: '2027-04-14' }])).toBe('期間を選んでください。')
+    expect(validateLectureGradePeriodRows([{ grades: ['中3'], startDate: '2027-03-20', endDate: '' }])).toBe('期間を選んでください。')
+  })
+
+  it('一覧の添え書き: 1 行に複数学年は学年順に並べて「・」でつなぐ', () => {
+    const session = applyLectureGradePeriods(makeSession(), SPRING_BASE, [{ grades: ['中3', '中1', '中2'], startDate: '2027-03-20', endDate: '2027-04-14' }])
+    expect(formatLectureGradePeriodNote(session)).toBe('（中1・中2・中3: 〜4/14）')
+  })
+
+  it('新学年の注記: 高3 は「高3→卒業」・複数学年は学年順に「、」でつなぐ', () => {
+    const spring = applyLectureGradePeriods(makeSession(), SPRING_BASE, [MIDDLE3_LONG])
+    expect(describeNewSchoolYearGrades(spring, ['高3'])).toBe('新学年では高3→卒業')
+    expect(describeNewSchoolYearGrades(spring, ['高3', '中2'])).toBe('新学年では中2→中3、高3→卒業')
+  })
 })
