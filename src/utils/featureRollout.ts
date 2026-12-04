@@ -245,9 +245,9 @@ export const featureRolloutRegistry = {
   // ON: 未消化講習のモーダルにチェック「ほかの講習期間にも割り振る（講習名…）」を出す(既定 OFF・開くたび OFF)。入れたときだけ、
   //   その生徒が出席不可日だけ(希望コマ 0)を提出したほかの講習の期間も候補にする(コマは元の講習の分のまま・在庫は触らない)。
   // OFF: チェックを出さない(自動割振は今と完全に同じ)。★盤面の警告「講習期間内割振」の緩和はフラグに関係なくデータで決まる
-  //   (lectureCrossSessionAssign.ts の 1 本・INV-09)。オーナー決定 4「まず開発用教室・テスト教室で出し、確認リストが OK になってから全教室へ」。
+  //   (lectureCrossSessionAssign.ts の 1 本・INV-09)。オーナー決定 4「まず開発用教室・テスト教室で出し、確認リストが OK になってから全教室へ」→ 2026-12-04 lx-1 OK で全教室へ昇格。
   lectureCrossSessionAutoAssign: {
-    scope: 'development-only',
+    scope: 'all-classrooms',
     description: 'Lecture auto-assign modal: optional checkbox to also place lecture stock into other sessions where the student submitted only unavailable slots.',
   },
   // 講習の日程公開トグル(docs/spec-special-session-submission.md §B-2 / docs/spec-parent-portal.md §0-8・オーナー確定 2026-11-03)。

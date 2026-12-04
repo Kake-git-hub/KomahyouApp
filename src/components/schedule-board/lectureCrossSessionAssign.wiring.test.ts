@@ -43,19 +43,15 @@ describe('ほかの講習期間への割振: 盤面の配線', () => {
 })
 
 describe('featureRollout: lectureCrossSessionAutoAssign(ほかの講習期間への割振のチェック)', () => {
-  it('開発用教室・テスト教室だけで有効(development-only)。本番の教室・別会社では無効', () => {
-    expect(featureRolloutRegistry.lectureCrossSessionAutoAssign.scope).toBe('development-only')
-    expect(isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'main')).toBe(true)
-    expect(isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id: 'test_classroom_20260507_dai' }, 'main')).toBe(true)
-    for (const id of ['5w5OMueETerSKrSf14HC', 'KzFnOQoTFLsCxwUp1tvh']) {
-      expect(isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id }, 'main'), id).toBe(false)
+  it('全教室で有効(all-classrooms・2026-12-04 昇格)', () => {
+    expect(featureRolloutRegistry.lectureCrossSessionAutoAssign.scope).toBe('all-classrooms')
+    for (const id of ['v8OZ7zH8vONNHjjYVcR1', 'test_classroom_20260507_dai', '5w5OMueETerSKrSf14HC', 'KzFnOQoTFLsCxwUp1tvh']) {
+      expect(isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id }, 'main'), id).toBe(true)
     }
-    expect(isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'other-company')).toBe(false)
   })
 
-  it('進行中テーマ台帳の「開発・テスト教室だけの機能」の行に紐づく', () => {
-    const entry = DEVELOPMENT_STATUS_LEDGER.find((row) => row.id === 'lecture-cross-session-auto-assign')
-    expect(entry?.stage).toBe('development-only')
-    expect(entry?.featureKeys).toEqual(['lectureCrossSessionAutoAssign'])
+  it('昇格したので進行中テーマ台帳に行は残さない', () => {
+    expect(DEVELOPMENT_STATUS_LEDGER.some((row) => row.id === 'lecture-cross-session-auto-assign')).toBe(false)
+    expect(DEVELOPMENT_STATUS_LEDGER.some((row) => (row.featureKeys ?? []).includes('lectureCrossSessionAutoAssign'))).toBe(false)
   })
 })
