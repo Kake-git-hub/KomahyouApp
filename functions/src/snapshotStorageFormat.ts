@@ -128,3 +128,28 @@ export function isClientNewEnoughForSnapshotParts(appVersion: string | null | un
 export function buildClientTooOldMessage(): string {
   return `${CLIENT_TOO_OLD_ERROR_MARKER}:お使いの画面が古いため、保存できませんでした。画面を再読み込み(Ctrl+Shift+R)してから、もう一度保存してください。`
 }
+
+// ---------------------------------------------------------------------------
+// 段階 C: 変わった部品だけ送る保存(partsSave)のエラー(§9-4-7・§9-17 段階 C の実装メモ・2026-12-04)
+// ---------------------------------------------------------------------------
+// ★文言に INTERNAL・timeout・STALE_SNAPSHOT など端末の既存の判定(一時エラーの再試行・版数衝突)に当たる語を入れない(テストで固定)。
+//   端末は先頭の印で見分ける(CLIENT_TOO_OLD と同じ作法。ここは「印: 」とコロンの後ろに空白)。
+
+/** 送らなかった部品の申告ハッシュが目次と食い違った(QR 提出の取り込みの直後など)。端末は details.keys の部品を足して同じ saveId で送り直す。 */
+export const PARTS_BASE_MISMATCH_ERROR_MARKER = 'PARTS_BASE_MISMATCH'
+/** この教室へは partsSave を受けられない(書く形式が旧形式・前回の文書が目次でない)。端末は従来の形(payload 全体)で送り直す。 */
+export const PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER = 'PARTS_FORMAT_UNSUPPORTED'
+
+export function buildPartsBaseMismatchMessage(): string {
+  return `${PARTS_BASE_MISMATCH_ERROR_MARKER}: 保存の途中で教室のデータが更新されていたため、変わった部分を足して送り直します。`
+}
+
+export function buildPartsFormatUnsupportedMessage(): string {
+  return `${PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER}: この教室はまだ変わった部分だけの保存に対応していないため、教室データ全体で送り直します。`
+}
+
+/**
+ * partsSave の部品が不正(形・解凍・週キー・baseVersion の欠け)で受け付けなかったときの利用者向け文言(invalid-argument)。
+ * ★古い Functions(partsSave を知らない)の「payload の形式が不正です。」とは別の文言にする(端末はその文言を「非対応」とみなして従来の形で送り直すため)。
+ */
+export const PARTS_INVALID_ERROR_MESSAGE = '保存する内容の形が正しくないため、保存を中止しました。画面を再読み込みしてから、もう一度保存してください。'

@@ -132,7 +132,17 @@ describe('buildRetentionTargets', () => {
     const body = source.slice(source.indexOf('async function runSaveAttemptCleanup'))
     expect(body).toContain('operationTraces: resolveRetentionCutoffIso(startedAtMs, OPERATION_TRACE_RETENTION_DAYS)')
     const save = source.slice(source.indexOf('async function saveClassroomSnapshotFromCallable'), source.indexOf('export const saveClassroomSnapshot = onCall('))
-    expect(save.split('await persistOperationTrace(').length - 1).toBe(2)
+    // 正常経路 1 か所＋リプレイ。リプレイは respondVerifiedSaveAttemptReplay にまとめた(段階 C・2026-12-04: 旧形式の書き手の照合と
+    // 分割形式の書き手の照合の両方から呼ぶ)。その中でも必ず書く。
+    expect(save.split('await persistOperationTrace(').length - 1).toBe(1)
+    expect(save).toContain('return respondVerifiedSaveAttemptReplay({')
+    const replay = source.slice(source.indexOf('async function respondVerifiedSaveAttemptReplay('), source.indexOf('async function saveClassroomSnapshotFromCallable'))
+    expect(replay.split('await persistOperationTrace(').length - 1).toBe(1)
+    expect(replay).toContain('await persistOperationEvents(')
+    expect(replay).toContain('await persistLessonLedger(')
+    const parts = source.slice(source.indexOf('async function saveClassroomSnapshotAsParts('), source.indexOf('// 講習履歴(生徒1人の出席・休み・振替・配置の一覧)を返す。'))
+    expect(parts.split('await persistOperationTrace(').length - 1).toBe(1)
+    expect(parts).toContain('return respondVerifiedSaveAttemptReplay({')
     // 書けなくても保存本体は成功のまま(persistOperationTrace の中で握る)。
     const persist = source.slice(source.indexOf('async function persistOperationTrace('), source.indexOf('async function persistLessonLedger('))
     expect(persist).toContain('catch (error)')

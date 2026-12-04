@@ -127,8 +127,17 @@ describe('buildSaveFailureAlertMail', () => {
     expect(mail.text).toContain('[AutoBackup]')
   })
 
+  it('parts-invalid(差分保存の部品が不正・段階 C §9-4-7)は件名【保存失敗】・理由の印つきの detail・受け付けで止めたので saveAttempts に残らない旨', () => {
+    const mail = buildSaveFailureAlertMail({ ...base, kind: 'parts-invalid', detail: 'parts-invalid: week-key-mismatch:week:2026-05-11' })
+    expect(mail.subject).toBe('【保存失敗】[コマ表アプリ 監視] main / 教室A / 差分保存の部品が不正で保存を拒否')
+    expect(mail.text).toContain('week-key-mismatch:week:2026-05-11')
+    expect(mail.text).toContain('(受け付けで止めたので saveAttempts には残らない)')
+    expect(mail.text).not.toContain('saveAttempts: workspaces/')
+    expect(resolveSaveFailureAlertThrottle('parts-invalid', 'c1')).toEqual({ docId: 'c1', minIntervalMs: SAVE_FAILURE_ALERT_MIN_INTERVAL_MS })
+  })
+
   it('種類の一覧と判定', () => {
-    expect([...SAVE_FAILURE_ALERT_KINDS]).toEqual(['stale-version', 'readback-failed', 'data-loss-guard', 'snapshot-too-large', 'write-failed', 'capacity-warning', 'snapshot-assembly-failed', 'client-too-old', 'split-capacity-notice', 'auto-backup-failed'])
+    expect([...SAVE_FAILURE_ALERT_KINDS]).toEqual(['stale-version', 'readback-failed', 'data-loss-guard', 'snapshot-too-large', 'write-failed', 'capacity-warning', 'snapshot-assembly-failed', 'client-too-old', 'split-capacity-notice', 'auto-backup-failed', 'parts-invalid'])
     expect(isSaveFailureAlertKind('stale-version')).toBe(true)
     expect(isSaveFailureAlertKind('other')).toBe(false)
   })
@@ -149,7 +158,9 @@ describe('index.ts の配線(ソース走査)', () => {
     // (parts-format-write-unsupported)は段階 B で分割形式の書き手 saveClassroomSnapshotAsParts に置き換わった。
     expect(save).toContain("kind: 'client-too-old'")
     expect(save).not.toContain('parts-format-write-unsupported')
-    expect(save.split('await notifySaveFailureByMail(').length - 1).toBe(7)
+    // 8 件目 = 差分保存(partsSave)の部品の不正(parts-invalid・段階 C 2026-12-04・§9-4-7)。受け付けで止めるので記録は書かない。
+    expect(save).toContain("kind: 'parts-invalid'")
+    expect(save.split('await notifySaveFailureByMail(').length - 1).toBe(8)
     // 分割形式の書き手も同じ失敗点でメールを送る(空データ・版数衝突・容量超過・書き込み失敗・読み戻し失敗・容量注意・第 2 段の合図)。
     const parts = indexTs.slice(indexTs.indexOf('async function saveClassroomSnapshotAsParts('), indexTs.indexOf('// 講習履歴(生徒1人の出席・休み・振替・配置の一覧)を返す。'))
     for (const kind of ['data-loss-guard', 'stale-version', 'snapshot-too-large', 'write-failed', 'readback-failed', 'capacity-warning', 'split-capacity-notice']) {

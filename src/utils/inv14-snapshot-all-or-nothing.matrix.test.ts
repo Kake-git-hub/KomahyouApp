@@ -21,9 +21,10 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { assembleSnapshotPartsManifest } from '../../functions/src/snapshotPartsReader'
+import { buildSnapshotParts, buildSnapshotPartsFromPartsSave, planSnapshotPartsCommit, toSnapshotPartsToWrite } from '../../functions/src/snapshotPartsWriter'
 import { readSnapshotPartsPayloadInBrowser } from '../integrations/firebase/snapshotPartsClientRead'
 import {
   buildSnapshotCompositeHashInputFromManifest,
@@ -437,5 +438,88 @@ describe('INV-14 行（書き手）: 分割形式の保存は 1 トランザク�
     // 参照集合の判定は純関数 resolveReferencedSnapshotPartDocIds(snapshotPartsWriter.ts・テストで固定)。
     expect(gc).toContain('resolveReferencedSnapshotPartDocIds(snapshotDoc.data())')
     expect(gc).toContain('.select(...SNAPSHOT_MANIFEST_SELECT_FIELDS).get()')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 保存する側の約束（段階 C・2026-12-04）: 変わった部品だけ送る保存（partsSave）でも、目次は「参照するすべての部品がそろう」ときだけ有効。
+// 送らない部品（unchanged）は申告ハッシュを目次と同じトランザクションの中で照合し、合えば目次の文書を再利用するだけ（書かない・作らない）。
+// 送られた部品は端末の申告でなくサーバーが中身から計算したハッシュで書く。応答の部品ハッシュは読み戻した目次から返す。
+// 判定は純関数（snapshotPartsWriter.ts）を実際に流し、配線（index.ts）はソース走査で固定する。
+// ---------------------------------------------------------------------------
+describe('INV-14 行（書き手・段階 C partsSave）: 照合と書き込みは同じトランザクション・unchanged は再利用だけ・サーバー計算のハッシュで書く・応答は目次から', () => {
+  const writer = slice(indexTs, 'async function saveClassroomSnapshotAsParts(', '// 講習履歴(生徒1人の出席・休み・振替・配置の一覧)を返す。')
+  const commitBase = { classroomId: 'c1', snapshotPath: 'workspaces/main/classroomSnapshots/c1', savedAt: '2026-12-04T00:00:00.000Z', updatedBy: 'uid', createdAt: '2026-12-04T00:00:01.000Z' }
+  const gunzip = { gunzipBase64: (data: string) => gunzipSync(Buffer.from(data, 'base64')).toString('utf8') }
+
+  function firstCommit() {
+    const payload = buildPayload()
+    const built = buildSnapshotParts(payload)
+    const plan = planSnapshotPartsCommit({ ...commitBase, currentDoc: null, saveId: 'save-1', incomingBaseVersion: 0, toWrite: toSnapshotPartsToWrite(built, 2) })
+    if (plan.outcome !== 'commit') throw new Error(plan.outcome)
+    return { payload, built, manifest: plan.manifest }
+  }
+
+  function partsSaveBody(payload: Record<string, unknown>, unchanged: Record<string, string>, tamperHash?: string) {
+    const built = buildSnapshotParts(payload)
+    const sent: Record<string, Record<string, unknown>> = {}
+    for (const part of built.parts) {
+      if (unchanged[part.partKey]) continue
+      sent[part.partKey] = { encoding: 'json', data: part.json, ...(tamperHash ? { hash: tamperHash } : {}) }
+    }
+    return { format: 'weekly-parts-v1', ui: built.split.ui, hasBoardState: built.split.hasBoardState, weekKeys: built.split.weeks.map((week) => week.key), sent, unchanged }
+  }
+
+  it('行: 照合と書き込みが同じトランザクション — 申告が目次と食い違えば計画は base-mismatch で書き込み 0 件、配線はトランザクションの中で計画し commit 以外は何も書かずに抜ける', () => {
+    const { payload, manifest } = firstCommit()
+    const decoded = buildSnapshotPartsFromPartsSave(partsSaveBody(payload, { core: 'a'.repeat(64) }), gunzip)
+    if (!decoded.ok) throw new Error(decoded.reason)
+    const plan = planSnapshotPartsCommit({ ...commitBase, currentDoc: manifest, saveId: 'save-2', incomingBaseVersion: 1, toWrite: decoded.value })
+    expect(plan).toEqual({ outcome: 'base-mismatch', keys: ['core'] })
+    const tx = slice(writer, 'txResult = await firestore.runTransaction(async (transaction) => {', '  } catch (error) {')
+    expect(tx).toContain('const current = await transaction.get(snapshotRef)')
+    expect(tx).toContain('toWrite,')
+    expect(tx.indexOf("if (plan.outcome !== 'commit') return { plan, previousDoc: currentDoc }")).toBeLessThan(tx.indexOf('transaction.set('))
+    expect(writer).toContain("throw new HttpsError('failed-precondition', buildPartsBaseMismatchMessage(), { reason: 'parts-base-mismatch', keys: plan.keys })")
+  })
+
+  it('行: unchanged は再利用だけ — 送らない部品は書かず、目次は前の目次と同じ文書を指す（部品の無い目次を作らない）', () => {
+    const { payload, built, manifest } = firstCommit()
+    const unchanged = { core: built.partHashes.core, board: built.partHashes.board, 'week:2026-05-11': built.partHashes['week:2026-05-11'], 'week:2026-05-25': built.partHashes['week:2026-05-25'] }
+    const decoded = buildSnapshotPartsFromPartsSave(partsSaveBody(payload, unchanged), gunzip)
+    if (!decoded.ok) throw new Error(decoded.reason)
+    const plan = planSnapshotPartsCommit({ ...commitBase, currentDoc: manifest, saveId: 'save-2', incomingBaseVersion: 1, toWrite: decoded.value })
+    if (plan.outcome !== 'commit') throw new Error(plan.outcome)
+    for (const key of Object.keys(unchanged)) expect(plan.writtenPartKeys).not.toContain(key)
+    expect(plan.partWrites.map((write) => write.partKey)).toEqual(plan.writtenPartKeys)
+    expect(plan.manifest.parts.core).toEqual(manifest.parts.core)
+    expect(plan.manifest.parts.board).toEqual(manifest.parts.board)
+    expect(plan.manifest.weeks[0]).toEqual(manifest.weeks[0])
+    expect(plan.manifest.weeks[2]).toEqual(manifest.weeks[2])
+  })
+
+  it('行: 送られた部品はサーバー計算のハッシュで書く — 端末が sent に偽のハッシュを添えても、書く部品と目次は中身から計算した値', () => {
+    const { built, manifest } = firstCommit()
+    const edited = buildPayload('生徒A(改名)')
+    const editedBuilt = buildSnapshotParts(edited)
+    const fake = 'f'.repeat(64)
+    const unchanged = { board: built.partHashes.board, 'week:2026-05-11': built.partHashes['week:2026-05-11'], 'week:2026-05-18': built.partHashes['week:2026-05-18'], 'week:2026-05-25': built.partHashes['week:2026-05-25'] }
+    const decoded = buildSnapshotPartsFromPartsSave(partsSaveBody(edited, unchanged, fake), gunzip)
+    if (!decoded.ok) throw new Error(decoded.reason)
+    const plan = planSnapshotPartsCommit({ ...commitBase, currentDoc: manifest, saveId: 'save-2', incomingBaseVersion: 1, toWrite: decoded.value })
+    if (plan.outcome !== 'commit') throw new Error(plan.outcome)
+    expect(plan.writtenPartKeys).toEqual(['core'])
+    expect(plan.partWrites[0].doc.hash).toBe(editedBuilt.partHashes.core)
+    expect(plan.partWrites[0].doc.hash).not.toBe(fake)
+    expect(plan.manifest.parts.core.hash).toBe(editedBuilt.partHashes.core)
+    expect(plan.manifest.compositeHash).toBe(editedBuilt.compositeHash)
+  })
+
+  it('行: 応答は目次から — partHashes は読み戻した目次（書く材料の値を返さない）。検証済みリプレイも目次から（saveId が同じときだけ）', () => {
+    const response = writer.slice(writer.lastIndexOf('  return {'))
+    expect(response).toContain('partHashes: buildSnapshotPartHashMapFromManifest(readback.manifest),')
+    expect(response).toContain('compositeHash: readback.manifest.compositeHash,')
+    expect(writer).not.toContain('built.partHashes')
+    expect(writer).toContain('const replayManifest = resolveReplayManifestHashes(params.previousSnapshotData, saveId)')
   })
 })

@@ -6,29 +6,44 @@ import {
   assembleClassroomSnapshotFromParts,
   buildSnapshotCompositeHashInputFromManifest,
   buildSnapshotPartHashInput,
+  listSnapshotPartContents,
   listSnapshotPartReferences,
   SNAPSHOT_PART_ENCODING,
   stableStringifySnapshotValue,
   type SnapshotPartDoc,
   type SnapshotPartsManifest,
+  validateSnapshotPartsSaveShape,
 } from './generated/classroomSnapshotParts'
 import { FIRESTORE_DOCUMENT_MAX_BYTES } from './snapshotCapacity'
 import { assembleSnapshotPartsManifest, decodeSnapshotPartDoc, hashSnapshotPartInput } from './snapshotPartsReader'
 import {
   buildQrMergedCorePart,
   buildQrMergeWriterId,
+  buildPartsSaveAttemptRecord,
   buildSaveWriterId,
+  buildSnapshotPartFromContent,
   buildSnapshotParts,
   buildSnapshotPartsFromPartsSave,
   compressSnapshotPartJson,
+  gunzipBase64Utf8,
+  isPartsKeyedSaveAttempt,
   mergeLectureSubmissionIntoPayload,
+  normalizePartsSaveClientDiag,
   planSnapshotPartsCommit,
+  resolvePartsSaveBaseVersionError,
   resolveReferencedSnapshotPartDocIds,
+  resolveReplayManifestHashes,
+  resolveSaveAttemptReplay,
   resolveSnapshotPartsCapacityNotices,
+  resolveSnapshotPartsSendMode,
   sha256Hex,
   shouldRollbackManifestAfterReadbackFailure,
   SNAPSHOT_MANIFEST_SELECT_FIELDS,
   SNAPSHOT_PART_SPLIT_NOTICE_BYTES,
+  SNAPSHOT_PARTS_SAVE_MAX_DECODED_BYTES,
+  SNAPSHOT_PARTS_SAVE_MAX_SENT_BYTES,
+  SNAPSHOT_PARTS_SENT_KEYS_RECORD_LIMIT,
+  summarizePreviousSaveAttempt,
   SNAPSHOT_PARTS_TX_MAX_WRITES,
   SNAPSHOT_PARTS_TX_NOTICE_WRITES,
   toSnapshotPartsToWrite,
@@ -787,5 +802,206 @@ describe('planSnapshotPartsCommit(差分・照合つき)', () => {
     expect(plan.writeCount).toBe(1)
     expect(plan.manifest.weeks.map((week) => week.key)).toEqual(['2026-05-11', '2026-05-18'])
     expect(plan.manifest.compositeHash).toBe(buildSnapshotParts(twoWeeks).compositeHash)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 段階 C Task 3: 配線が使う純関数(受け付けの上限・送り方の記録・同じ saveId の照合・リプレイの応答)
+// ---------------------------------------------------------------------------
+
+describe('buildSnapshotPartFromContent(部品 1 つを作る処理は 1 か所・Task 2 レビュー申し送り 8)', () => {
+  it('従来の形(buildSnapshotParts)の各部品と同じ値になる(json・hash・圧縮・rawBytes・storedBytes)', () => {
+    for (const payload of [buildPayload(), { ...buildPayload(), boardState: null }]) {
+      const built = buildSnapshotParts(payload)
+      const contents = listSnapshotPartContents(built.split)
+      expect(contents.map((entry) => entry.partKey)).toEqual(built.parts.map((part) => part.partKey))
+      contents.forEach((entry, index) => {
+        expect(buildSnapshotPartFromContent(entry)).toEqual(built.parts[index])
+      })
+    }
+  })
+})
+
+describe('従来の形を分けたものは partsSave の形の検査を必ず通る(Task 1 レビュー申し送り)', () => {
+  const dateLessWeek = [{ id: 'x#1', slotNumber: 1, desks: [] }]
+  const fixtures: Array<[string, Record<string, unknown>]> = [
+    ['普段の教室', buildPayload()],
+    ['週が 0', buildPayload({ weekCount: 0 })],
+    ['盤面なし', { ...buildPayload(), boardState: null }],
+    ['同じ開始日の週 2 つ(~2)', (() => {
+      const payload = buildPayload()
+      return { ...payload, boardState: { ...payload.boardState, weeks: [...payload.boardState.weeks, payload.boardState.weeks[0]] } }
+    })()],
+    ['日付の無い週 2 つ(nodate・nodate~2)', (() => {
+      const payload = buildPayload()
+      return { ...payload, boardState: { ...payload.boardState, weeks: [...payload.boardState.weeks, dateLessWeek, []] } }
+    })()],
+    ['旧 { cells } 形の週', (() => {
+      const payload = buildPayload()
+      return { ...payload, boardState: { ...payload.boardState, weeks: payload.boardState.weeks.map((cells) => ({ cells })) } }
+    })()],
+  ]
+  it.each(fixtures)('%s: 全部品を sent にしても、どの部品を unchanged にしても null', (_label, payload) => {
+    const built = buildSnapshotParts(payload)
+    const layout = toSnapshotPartsToWrite(built, 1).layout
+    const allKeys = built.parts.map((part) => part.partKey)
+    expect(validateSnapshotPartsSaveShape({ format: 'weekly-parts-v1', hasBoardState: layout.hasBoardState, weekKeys: layout.weekKeys, sentKeys: allKeys, unchanged: {} })).toBeNull()
+    for (const key of allKeys) {
+      expect(validateSnapshotPartsSaveShape({
+        format: 'weekly-parts-v1', hasBoardState: layout.hasBoardState, weekKeys: layout.weekKeys,
+        sentKeys: allKeys.filter((candidate) => candidate !== key), unchanged: { [key]: built.partHashes[key] },
+      })).toBeNull()
+    }
+    // 端末の作る本体そのものも組み立てに通る。
+    expect(decodeOk(partsSaveOf(payload)).compositeHash).toBe(built.compositeHash)
+  })
+})
+
+describe('partsSave の受け付けの上限(Task 2 レビュー申し送り 4)', () => {
+  it('上限の値: sent の data の総量は 32MiB(呼び出しの受け付け上限と同じ)・解凍後の合計は 64MiB', () => {
+    expect(SNAPSHOT_PARTS_SAVE_MAX_SENT_BYTES).toBe(32 * 1024 * 1024)
+    expect(SNAPSHOT_PARTS_SAVE_MAX_DECODED_BYTES).toBe(64 * 1024 * 1024)
+  })
+
+  it('sent の data の総量が上限を超えたら解凍の前に sent-too-large。超えなければ sentDataBytes に受けた量', () => {
+    const body = partsSaveOf(buildPayload())
+    const total = Object.values(body.sent).reduce((sum, entry) => sum + Buffer.byteLength(entry.data, 'utf8'), 0)
+    let called = 0
+    const deps = { gunzipBase64: () => { called += 1; return '' } }
+    const over = buildSnapshotPartsFromPartsSave(body, { ...deps, maxSentBytes: total - 1 })
+    expect(over).toEqual({ ok: false, reason: 'sent-too-large' })
+    expect(called).toBe(0)
+    const ok = buildSnapshotPartsFromPartsSave(body, { ...gunzipDeps, maxSentBytes: total })
+    expect(ok.ok).toBe(true)
+    if (!ok.ok) return
+    expect(ok.sentDataBytes).toBe(total)
+  })
+
+  it('gunzip には残りの解凍上限を maxOutputLength として渡す。上限を超える解凍は decoded-too-large(json の部品も合計に数える)', () => {
+    const payload = buildPayload()
+    const gz = partsSaveOf(payload, { encoding: 'gzip-base64' })
+    const seen: number[] = []
+    const decoded = buildSnapshotPartsFromPartsSave(gz, {
+      gunzipBase64: (data: string, maxOutputLength: number) => { seen.push(maxOutputLength); return gunzipBase64Utf8(data, maxOutputLength) },
+    })
+    expect(decoded.ok).toBe(true)
+    expect(seen[0]).toBe(SNAPSHOT_PARTS_SAVE_MAX_DECODED_BYTES)
+    // 2 つ目以降は使った分だけ減る。
+    const built = buildSnapshotParts(payload)
+    expect(seen[1]).toBe(SNAPSHOT_PARTS_SAVE_MAX_DECODED_BYTES - built.parts[0].rawBytes)
+
+    const coreBytes = built.parts[0].rawBytes
+    expect(buildSnapshotPartsFromPartsSave(gz, { gunzipBase64: gunzipBase64Utf8, maxDecodedBytes: coreBytes - 1 })).toEqual({ ok: false, reason: 'decoded-too-large:core' })
+    const json = partsSaveOf(payload)
+    expect(buildSnapshotPartsFromPartsSave(json, { ...gunzipDeps, maxDecodedBytes: coreBytes + 1 })).toEqual({ ok: false, reason: 'decoded-too-large:board' })
+  })
+
+  it('gunzipBase64Utf8: 上限以内なら文字列、超えたら ERR_BUFFER_TOO_LARGE の例外(ガベージの解凍も例外)', () => {
+    const data = compressSnapshotPartJson(JSON.stringify({ a: 'x'.repeat(1000) }))
+    expect(JSON.parse(gunzipBase64Utf8(data, 10_000))).toEqual({ a: 'x'.repeat(1000) })
+    expect(() => gunzipBase64Utf8(data, 100)).toThrow()
+    try {
+      gunzipBase64Utf8(data, 100)
+    } catch (error) {
+      expect((error as { code?: string }).code).toBe('ERR_BUFFER_TOO_LARGE')
+    }
+    expect(() => gunzipBase64Utf8('bm90IGd6aXA=', 10_000)).toThrow()
+  })
+})
+
+describe('送り方と記録(§9-10・オーナー指示 2026-12-04「確認が面倒にならないよう」)', () => {
+  it('sendMode: 従来の形 = legacy／partsSave で unchanged が空 = full／ほか = delta', () => {
+    const payload = buildPayload()
+    const built = buildSnapshotParts(payload)
+    expect(resolveSnapshotPartsSendMode({ isLegacyPayload: true, toWrite: toSnapshotPartsToWrite(built, 2) })).toBe('legacy')
+    expect(resolveSnapshotPartsSendMode({ isLegacyPayload: false, toWrite: decodeOk(partsSaveOf(payload)) })).toBe('full')
+    expect(resolveSnapshotPartsSendMode({ isLegacyPayload: false, toWrite: decodeOk(partsSaveOf(payload, { unchangedHashes: { core: built.partHashes.core } })) })).toBe('delta')
+  })
+
+  it('clientDiag: 数値だけを 0〜600000 の整数に丸め、ほかの項目は捨てる。無い・形が違う・数値が 1 つも無いときは null', () => {
+    expect(normalizePartsSaveClientDiag({ attempt: 2, buildMs: 123.6, previousSaveTotalMs: 4567, name: '生徒A', extra: { x: 1 } }))
+      .toEqual({ attempt: 2, buildMs: 124, previousSaveTotalMs: 4567 })
+    expect(normalizePartsSaveClientDiag({ attempt: -3, buildMs: 9_999_999, previousSaveTotalMs: Number.NaN }))
+      .toEqual({ attempt: 0, buildMs: 600000 })
+    expect(normalizePartsSaveClientDiag({ attempt: '2', buildMs: null })).toBeNull()
+    expect(normalizePartsSaveClientDiag(undefined)).toBeNull()
+    expect(normalizePartsSaveClientDiag(null)).toBeNull()
+    expect(normalizePartsSaveClientDiag([1, 2])).toBeNull()
+    expect(normalizePartsSaveClientDiag('x')).toBeNull()
+    expect(normalizePartsSaveClientDiag({ attempt: Number.POSITIVE_INFINITY })).toBeNull()
+  })
+
+  it('記録の項目: 分割形式の印・全体ハッシュ・送り方・送った部品数とキー(最大 20 個)・受けた量。clientDiag と前回の試行は有るときだけ', () => {
+    const base = buildPayload({ weekCount: 0 })
+    const weeks = Array.from({ length: 30 }, (_, index) => {
+      const dateKey = new Date(Date.UTC(2026, 4, 11 + index * 7)).toISOString().slice(0, 10)
+      return [{ id: `${dateKey}#1`, dateKey, slotNumber: 1, desks: [] }]
+    })
+    const payload = { ...base, boardState: { ...base.boardState, weeks } }
+    const toWrite = decodeOk(partsSaveOf(payload))
+    const record = buildPartsSaveAttemptRecord({ toWrite, sendMode: 'full', requestBytes: 12345, clientDiag: null, previousAttempt: null })
+    expect(record).toEqual({
+      storageFormat: 'weekly-parts',
+      hashScheme: 'parts-v1',
+      compositeHash: toWrite.compositeHash,
+      sendMode: 'full',
+      sentPartCount: 32,
+      sentPartKeys: toWrite.parts.slice(0, 20).map((part) => part.partKey),
+      requestBytes: 12345,
+    })
+    expect(SNAPSHOT_PARTS_SENT_KEYS_RECORD_LIMIT).toBe(20)
+    const withDiag = buildPartsSaveAttemptRecord({
+      toWrite, sendMode: 'delta', requestBytes: 1, clientDiag: { attempt: 1 }, previousAttempt: { status: 'base-mismatch', mismatchKeys: ['core'] },
+    })
+    expect(withDiag.clientDiag).toEqual({ attempt: 1 })
+    expect(withDiag.previousAttempt).toEqual({ status: 'base-mismatch', mismatchKeys: ['core'] })
+  })
+
+  it('前回の試行の要約: 未検証の記録の status と mismatchKeys だけ(無い・検証済み・形が違うときは null)', () => {
+    expect(summarizePreviousSaveAttempt(null)).toBeNull()
+    expect(summarizePreviousSaveAttempt({ status: 'verified', verified: true })).toBeNull()
+    expect(summarizePreviousSaveAttempt({ status: 'base-mismatch', verified: false, mismatchKeys: ['core', 3, 'week:2026-05-11'] }))
+      .toEqual({ status: 'base-mismatch', mismatchKeys: ['core', 'week:2026-05-11'] })
+    expect(summarizePreviousSaveAttempt({ status: 'started', verified: false })).toEqual({ status: 'started' })
+    expect(summarizePreviousSaveAttempt({ verified: false })).toEqual({ status: 'unknown' })
+  })
+
+  it('unchanged がある partsSave は baseVersion 必須(無ければ base-version-missing)。全量・従来の形は不要', () => {
+    const payload = buildPayload()
+    const built = buildSnapshotParts(payload)
+    const delta = decodeOk(partsSaveOf(payload, { unchangedHashes: { core: built.partHashes.core } }))
+    expect(resolvePartsSaveBaseVersionError(delta, undefined)).toBe('base-version-missing')
+    expect(resolvePartsSaveBaseVersionError(delta, 0)).toBeNull()
+    expect(resolvePartsSaveBaseVersionError(decodeOk(partsSaveOf(payload)), undefined)).toBeNull()
+  })
+})
+
+describe('同じ saveId の照合(分割形式で書く保存は全体ハッシュ・§9-17 段階 C・INV-03)', () => {
+  it('記録が無ければ none。照合の鍵が合わなければ mismatch、合って検証済みなら verified-replay、未検証なら retry', () => {
+    expect(resolveSaveAttemptReplay({ existing: null, acceptedHashes: ['h1'] })).toBe('none')
+    expect(resolveSaveAttemptReplay({ existing: { payloadHash: 'h2', verified: true }, acceptedHashes: ['h1'] })).toBe('mismatch')
+    expect(resolveSaveAttemptReplay({ existing: { payloadHash: 'h1', verified: true }, acceptedHashes: ['h1'] })).toBe('verified-replay')
+    expect(resolveSaveAttemptReplay({ existing: { payloadHash: 'h1', verified: false, status: 'base-mismatch' }, acceptedHashes: ['h1'] })).toBe('retry')
+    // 従来の形は、この版より前の分割形式の記録(教室データ全体のハッシュ)とも合わせる。
+    expect(resolveSaveAttemptReplay({ existing: { payloadHash: 'full', verified: true }, acceptedHashes: ['composite', 'full'] })).toBe('verified-replay')
+    // 鍵が空文字・無いのは合わない扱い。
+    expect(resolveSaveAttemptReplay({ existing: { verified: true }, acceptedHashes: ['h1'] })).toBe('mismatch')
+    expect(resolveSaveAttemptReplay({ existing: { payloadHash: '', verified: true }, acceptedHashes: ['', 'h1'] })).toBe('mismatch')
+  })
+
+  it('分割形式の書き手の記録(hashScheme parts-v1)だけを「後で全体ハッシュで照合する」記録とみなす', () => {
+    expect(isPartsKeyedSaveAttempt({ hashScheme: 'parts-v1' })).toBe(true)
+    expect(isPartsKeyedSaveAttempt({ hashScheme: 'other' })).toBe(false)
+    expect(isPartsKeyedSaveAttempt({ payloadHash: 'x' })).toBe(false)
+    expect(isPartsKeyedSaveAttempt(null)).toBe(false)
+  })
+
+  it('検証済みリプレイの応答の partHashes は目次から(目次の saveId がこの saveId のときだけ・違えば null で端末は台帳を消す)', () => {
+    const { manifest } = commitFirst()
+    expect(resolveReplayManifestHashes(manifest, 'save-0001')).toEqual({ compositeHash: manifest.compositeHash, partHashes: manifestHashes(manifest) })
+    expect(resolveReplayManifestHashes(manifest, 'save-9999')).toBeNull()
+    expect(resolveReplayManifestHashes({ schemaVersion: 1, data: {} }, 'save-0001')).toBeNull()
+    expect(resolveReplayManifestHashes(null, 'save-0001')).toBeNull()
+    expect(resolveReplayManifestHashes({ ...manifest, parts: {} }, 'save-0001')).toBeNull()
   })
 })
