@@ -12,6 +12,10 @@
 //   - 講師: 講習の生徒しかいない机は載せない。講習以外の生徒もいる机は、その生徒の種別でラベルを付ける。
 //   提出用QRの文書(誰でもトークンで読める)に講習の配置そのものを書かないことが目的なので、画面で隠すのではなく
 //   ここで落とす(オーナー確定 2026-11-03「コマ組みが終わるまで保護者に講習の日程を見せない」)。
+// ★isLectureSessionPublished(2026-12-04): 講習コマは「その講習(期間の講習)が公開」に加えて「コマ自身の講習
+//   (specialSessionId)も公開」のときだけ載せる。公開中の講習 B の期間に置いた非公開の講習 A のコマを出さないため
+//   (保護者QR parentSchedule.ts の isLectureEntrySessionPublished と同じ考え方)。省略時は今と同じ結果。
+//   specialSessionId の無い古いコマはコールバックが true を返す(includeLectureLessons だけで決まる)。
 import { buildOccupiedSlotLabel } from './occupiedSlotLabel'
 
 export type SubmissionOccupiedSlotStudent = {
@@ -19,6 +23,7 @@ export type SubmissionOccupiedSlotStudent = {
   managedStudentId?: string
   lessonType?: string
   subject?: string
+  specialSessionId?: string
 }
 
 export type SubmissionOccupiedSlotCell = {
@@ -37,6 +42,8 @@ export function buildSubmissionOccupiedSlotMaps(params: {
   /** 机の講師名 → 教室の講師ID(見つからなければ null)。 */
   resolveTeacherId: (teacherName: string) => string | null
   includeLectureLessons: boolean
+  /** コマ自身の講習(specialSessionId)が公開か。省略時は includeLectureLessons だけで決める(今と同じ)。 */
+  isLectureSessionPublished?: (specialSessionId: string | undefined) => boolean
 }): { studentOccupiedMap: Map<string, Record<string, string>>; teacherOccupiedMap: Map<string, Record<string, string>> } {
   const studentOccupiedMap = new Map<string, Record<string, string>>()
   const teacherOccupiedMap = new Map<string, Record<string, string>>()
@@ -44,6 +51,10 @@ export function buildSubmissionOccupiedSlotMaps(params: {
     if (!map.has(key)) map.set(key, {})
     return map.get(key)!
   }
+
+  // 講習コマを隠すか(生徒側・講師側で同じ判定を使う)。講習以外のコマは隠さない。
+  const isHiddenLecture = (slot: SubmissionOccupiedSlotStudent) => slot.lessonType === 'special'
+    && (!params.includeLectureLessons || (params.isLectureSessionPublished ? !params.isLectureSessionPublished(slot.specialSessionId) : false))
 
   for (const cell of params.cells) {
     const slotKey = `${cell.dateKey}_${cell.slotNumber}`
@@ -56,8 +67,8 @@ export function buildSubmissionOccupiedSlotMaps(params: {
         // 生徒が 1 人もいない机(メモだけ含む)は載せない。
         const firstStudent = studentSlots.find((slot) => slot)
         let teacherLessonType: string | null = firstStudent ? firstStudent.lessonType ?? '' : null
-        if (!params.includeLectureLessons && studentSlots.some((slot) => slot?.lessonType === 'special')) {
-          const visible = studentSlots.find((slot) => slot && slot.lessonType !== 'special')
+        if (studentSlots.some((slot) => slot && isHiddenLecture(slot))) {
+          const visible = studentSlots.find((slot) => slot && !isHiddenLecture(slot))
           teacherLessonType = visible ? visible.lessonType ?? '' : null
         }
         if (teacherLessonType !== null) {
@@ -67,7 +78,7 @@ export function buildSubmissionOccupiedSlotMaps(params: {
       }
       for (const studentSlot of studentSlots) {
         if (!studentSlot) continue
-        if (!params.includeLectureLessons && studentSlot.lessonType === 'special') continue
+        if (isHiddenLecture(studentSlot)) continue
         const studentId = studentSlot.managedStudentId ?? studentSlot.id
         const existing = ensure(studentOccupiedMap, studentId)
         // オーナー指示(2026-07-19): 生徒の割振コマは「種別+科目」で表記する(例: 講習の数学→'講数'、通常の英語→'通英')。

@@ -57,7 +57,7 @@ const fixedAbsoluteConstraints = [
   {
     key: 'date-priority',
     label: '期間内割振',
-    description: '講習ストックはその特別講習期間内に割振ります。',
+    description: '講習ストックはその特別講習期間内に割振ります。出席できない日だけを出した別の講習の期間は、自動割振で「ほかの講習期間にも割り振る」を入れたときだけ使います。',
   },
 ] as const
 const ruleGroupDefinitions: Array<{

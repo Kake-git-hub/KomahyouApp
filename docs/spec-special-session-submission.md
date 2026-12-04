@@ -55,6 +55,8 @@
 - **提出用QR（生徒・講師とも）**:
   - 非公開の間は、盤面の講習コマを提出文書の `occupiedSlots` に**書かない**（画面で隠すのではなく文書に載せない。`buildSubmissionOccupiedSlotMaps`）。
     通常・振替・増コマは今どおり載せる（提出前の「組まれたコマに×を付けると確認が出る」に要る）。講習の生徒しかいない講師の机も載せない。
+  - **コマ自身の講習も公開のときだけ載せる**（2026-12-04）: 公開中の講習 B の期間に置いた、非公開の講習 A のコマ（`specialSessionId`＝A）も書かない（保護者QR の `isLectureEntrySessionPublished` と同じ考え方。`buildSubmissionOccupiedSlotMaps` の `isLectureSessionPublished`）。
+    講師の机は A の生徒しかいなければ載せず、ほかの生徒がいればその種別。`specialSessionId` の無い・見つからない古いコマは期間の講習の公開だけで決める（今どおり）。
   - 提出前の画面: 今までと同じ（講習コマが出ないだけ）。
   - 提出後の画面: 非公開の間は本人が付けた✕と希望科目数だけを出し、組まれたコマ（通常も講習も）は出さず「講習の日程は準備中です。日程が決まりましたら、この画面でお知らせします。」を出す。
     公開になったら今までどおり組まれたコマを出す（`resolveSubmittedViewOccupiedSlots`）。
