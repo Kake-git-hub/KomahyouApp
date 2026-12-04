@@ -5,17 +5,21 @@ import {
   assembleClassroomSnapshotFromParts,
   assembleClassroomSnapshotPayload,
   buildSnapshotCompositeHashInput,
+  buildSnapshotCompositeHashInputFromLayout,
   buildSnapshotCompositeHashInputFromManifest,
   buildSnapshotPartDocId,
   buildSnapshotPartHashInput,
   buildSnapshotPartHashMapFromManifest,
   buildSnapshotWeekPartKey,
   isSnapshotPartsManifest,
+  isSnapshotWeekContentForKey,
+  listSnapshotPartKeysForLayout,
   listSnapshotPartContents,
   listSnapshotPartReferences,
   parseSnapshotPartKey,
   readClassroomSnapshotFromParts,
   resolveSnapshotPartGcActions,
+  resolveSnapshotPartsResend,
   resolveSnapshotPartsToSend,
   resolveSnapshotWeekKeys,
   sanitizeSnapshotValue,
@@ -29,6 +33,7 @@ import {
   stableStringifySnapshotValue,
   stripSnapshotWeekKeySuffix,
   validateSnapshotPartsManifest,
+  validateSnapshotPartsSaveShape,
   type SnapshotPartsManifest,
 } from './classroomSnapshotParts'
 
@@ -528,5 +533,189 @@ describe('classroomSnapshotParts: 掃除の判定(§9-9・AC-25)', () => {
       .toEqual({ mark: [], remove: [], unmark: [] })
     expect(resolveSnapshotPartGcActions({ referencedDocIds: new Set(), parts: [{ docId: 'x', gcMarkedAt: '2026-10-29T03:00:00.000Z' }], nowIso: now, graceDays: 0 }))
       .toEqual({ mark: [], remove: ['x'], unmark: [] })
+  })
+})
+
+describe('classroomSnapshotParts: partsSave の形の検査(§9-4-1・段階 C)', () => {
+  const hashA = 'a'.repeat(64)
+  const hashB = '0123456789abcdef'.repeat(4)
+  const weekKeys = ['2026-05-11', '2026-05-11~2', '2026-05-18', 'nodate']
+  const valid = () => ({
+    format: 'weekly-parts-v1' as unknown,
+    hasBoardState: true as unknown,
+    weekKeys: [...weekKeys] as unknown,
+    sentKeys: ['core', 'week:2026-05-11~2'] as string[],
+    unchanged: { board: hashA, 'week:2026-05-11': hashB, 'week:2026-05-18': hashA, 'week:nodate': hashB } as Record<string, unknown>,
+  })
+
+  it('部品キーの並びは core → board(盤面ありのときだけ)→ 週の順', () => {
+    expect(listSnapshotPartKeysForLayout({ ui: {}, hasBoardState: true, weekKeys: ['2026-05-11', '2026-05-11~2'] }))
+      .toEqual(['core', 'board', 'week:2026-05-11', 'week:2026-05-11~2'])
+    expect(listSnapshotPartKeysForLayout({ ui: {}, hasBoardState: false, weekKeys: [] })).toEqual(['core'])
+  })
+
+  it('分割した実データの並びは listSnapshotPartContents の部品キーと同じ', () => {
+    const split = splitClassroomSnapshotPayload(buildPayload())
+    expect(listSnapshotPartKeysForLayout({ ui: split.ui, hasBoardState: split.hasBoardState, weekKeys: split.weeks.map((week) => week.key) }))
+      .toEqual(listSnapshotPartContents(split).map((entry) => entry.partKey))
+  })
+
+  it('正しい形は null(全部送る・全部 unchanged・盤面なしも通る)', () => {
+    expect(validateSnapshotPartsSaveShape(valid())).toBeNull()
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: ['core', 'board', ...weekKeys.map((key) => `week:${key}`)], unchanged: {} })).toBeNull()
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: [], unchanged: { core: hashA, board: hashA, 'week:2026-05-11': hashA, 'week:2026-05-11~2': hashA, 'week:2026-05-18': hashA, 'week:nodate': hashA } })).toBeNull()
+    expect(validateSnapshotPartsSaveShape({ format: 'weekly-parts-v1', hasBoardState: false, weekKeys: [], sentKeys: ['core'], unchanged: {} })).toBeNull()
+  })
+
+  it('format が weekly-parts-v1 以外・hasBoardState が真偽値でない・weekKeys が文字列の配列でない → format', () => {
+    expect(validateSnapshotPartsSaveShape({ ...valid(), format: 'weekly-parts-v2' })).toBe('format')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), format: undefined })).toBe('format')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), hasBoardState: 'true' })).toBe('format')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), weekKeys: 'nodate' })).toBe('format')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), weekKeys: ['2026-05-11', 3] })).toBe('format')
+    // 盤面なしなのに週がある(分割関数は盤面なしなら週を作らない)
+    expect(validateSnapshotPartsSaveShape({ format: 'weekly-parts-v1', hasBoardState: false, weekKeys: ['2026-05-11'], sentKeys: ['core', 'week:2026-05-11'], unchanged: {} })).toBe('format')
+  })
+
+  it('weekKeys の重複 → week-keys-duplicate', () => {
+    expect(validateSnapshotPartsSaveShape({ ...valid(), weekKeys: ['2026-05-11', '2026-05-11~2', '2026-05-18', 'nodate', '2026-05-18'] })).toBe('week-keys-duplicate')
+  })
+
+  it('週キーの書式が既存の週キー(YYYY-MM-DD / nodate・2 回目以降は ~2, ~3…)と違う → part-key-invalid', () => {
+    const shapeWith = (keys: string[]) => ({
+      format: 'weekly-parts-v1',
+      hasBoardState: true,
+      weekKeys: keys,
+      sentKeys: ['core', 'board', ...keys.map((key) => `week:${key}`)],
+      unchanged: {},
+    })
+    expect(validateSnapshotPartsSaveShape(shapeWith(['2026/05/11']))).toBe('part-key-invalid')
+    expect(validateSnapshotPartsSaveShape(shapeWith(['']))).toBe('part-key-invalid')
+    expect(validateSnapshotPartsSaveShape(shapeWith(['2026-05-11/x']))).toBe('part-key-invalid')
+    expect(validateSnapshotPartsSaveShape(shapeWith(['2026-05-11~1']))).toBe('part-key-invalid')
+    expect(validateSnapshotPartsSaveShape(shapeWith(['2026-05-11~02']))).toBe('part-key-invalid')
+    // 番号の付け方が分割関数と違う(1 回目に ~2・~2 を飛ばして ~3)
+    expect(validateSnapshotPartsSaveShape(shapeWith(['2026-05-11~2']))).toBe('part-key-invalid')
+    expect(validateSnapshotPartsSaveShape(shapeWith(['2026-05-11', '2026-05-11~3']))).toBe('part-key-invalid')
+    // 分割関数が作る形はそのまま通る
+    const split = splitClassroomSnapshotPayload(buildPayload({ boardState: { weeks: [buildWeek(['2026-05-11'], 'a'), buildWeek(['2026-05-11'], 'b'), [], buildWeek(['2026-05-11'], 'c'), []] } }))
+    expect(split.weeks.map((week) => week.key)).toEqual(['2026-05-11', '2026-05-11~2', 'nodate', '2026-05-11~3', 'nodate~2'])
+    expect(validateSnapshotPartsSaveShape(shapeWith(split.weeks.map((week) => week.key)))).toBeNull()
+  })
+
+  it('sent と unchanged の両方にあるキー・sent に 2 回あるキー → key-twice:<k>', () => {
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: ['core', 'week:2026-05-11~2', 'board'] })).toBe('key-twice:board')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: ['core', 'core', 'week:2026-05-11~2'] })).toBe('key-twice:core')
+  })
+
+  it('どちらにも無いキー → key-missing:<k>', () => {
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: ['week:2026-05-11~2'] })).toBe('key-missing:core')
+    const { 'week:nodate': _omitted, ...rest } = valid().unchanged
+    expect(validateSnapshotPartsSaveShape({ ...valid(), unchanged: rest })).toBe('key-missing:week:nodate')
+  })
+
+  it('並びに無いキー → key-extra:<k>(hasBoardState: false なのに board がある も同じ)', () => {
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: ['core', 'week:2026-05-11~2', 'week:2026-05-25'] })).toBe('key-extra:week:2026-05-25')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), unchanged: { ...valid().unchanged, 'week:2026-06-01': hashA } })).toBe('key-extra:week:2026-06-01')
+    expect(validateSnapshotPartsSaveShape({ format: 'weekly-parts-v1', hasBoardState: false, weekKeys: [], sentKeys: ['core'], unchanged: { board: hashA } })).toBe('key-extra:board')
+    expect(validateSnapshotPartsSaveShape({ format: 'weekly-parts-v1', hasBoardState: false, weekKeys: [], sentKeys: ['core', 'board'], unchanged: {} })).toBe('key-extra:board')
+  })
+
+  it('部品キーの形でないキー → part-key-invalid', () => {
+    expect(validateSnapshotPartsSaveShape({ ...valid(), sentKeys: ['core', 'week:2026-05-11~2', 'weeks'] })).toBe('part-key-invalid')
+    expect(validateSnapshotPartsSaveShape({ ...valid(), unchanged: { ...valid().unchanged, 'week:': hashA } })).toBe('part-key-invalid')
+  })
+
+  it('unchanged のハッシュが 64 桁の 16 進(小文字)でない → hash-invalid:<k>', () => {
+    for (const bad of ['', 'a'.repeat(63), 'a'.repeat(65), 'g'.repeat(64), 'A'.repeat(64), 123, null]) {
+      expect(validateSnapshotPartsSaveShape({ ...valid(), unchanged: { ...valid().unchanged, board: bad } })).toBe('hash-invalid:board')
+    }
+  })
+})
+
+describe('classroomSnapshotParts: 送られた週の中身と申告キー(§9-4-4 2)', () => {
+  it('同じ開始日の 2 週目(~2)は日付部分で一致する', () => {
+    const week = buildWeek(['2026-05-12', '2026-05-11'], '月火')
+    expect(isSnapshotWeekContentForKey(week, '2026-05-11')).toBe(true)
+    expect(isSnapshotWeekContentForKey(week, '2026-05-11~2')).toBe(true)
+  })
+
+  it('別の週は不一致', () => {
+    expect(isSnapshotWeekContentForKey(buildWeek(['2026-05-18'], '月'), '2026-05-11')).toBe(false)
+    expect(isSnapshotWeekContentForKey(buildWeek(['2026-05-18'], '月'), 'nodate')).toBe(false)
+  })
+
+  it('日付の無い週は nodate(~n 付きも)とだけ一致。配列でない中身は不一致', () => {
+    expect(isSnapshotWeekContentForKey([], 'nodate')).toBe(true)
+    expect(isSnapshotWeekContentForKey([{ id: 'x' }], 'nodate~2')).toBe(true)
+    expect(isSnapshotWeekContentForKey([], '2026-05-11')).toBe(false)
+    expect(isSnapshotWeekContentForKey({ cells: buildWeek(['2026-05-11'], '月') }, '2026-05-11')).toBe(false)
+    expect(isSnapshotWeekContentForKey(null, 'nodate')).toBe(false)
+  })
+})
+
+describe('classroomSnapshotParts: 並びから全体ハッシュの入力(§9-3-6・§9-4-4 3)', () => {
+  it('分割した実データで既存の buildSnapshotCompositeHashInput と同じ文字列になる(盤面あり・なし)', () => {
+    for (const payload of [buildPayload(), buildPayload({ boardState: null })]) {
+      const split = splitClassroomSnapshotPayload(payload)
+      const partHashes: Record<string, string> = {}
+      for (const entry of listSnapshotPartContents(split)) partHashes[entry.partKey] = sha256(buildSnapshotPartHashInput(entry.content))
+      const expected = buildSnapshotCompositeHashInput({
+        ui: split.ui,
+        hasBoardState: split.hasBoardState,
+        coreHash: partHashes.core,
+        boardHash: split.hasBoardState ? partHashes.board : null,
+        weeks: split.weeks.map((week) => [week.key, partHashes[buildSnapshotWeekPartKey(week.key)]] as const),
+      })
+      const layout = { ui: split.ui, hasBoardState: split.hasBoardState, weekKeys: split.weeks.map((week) => week.key) }
+      expect(buildSnapshotCompositeHashInputFromLayout(layout, partHashes)).toBe(expected)
+    }
+  })
+
+  it('目次から作った入力とも同じ(読み戻し検証と同じ値になる)', () => {
+    const { manifest, split } = buildManifestAndParts(buildPayload())
+    const layout = { ui: split.ui, hasBoardState: split.hasBoardState, weekKeys: split.weeks.map((week) => week.key) }
+    expect(buildSnapshotCompositeHashInputFromLayout(layout, buildSnapshotPartHashMapFromManifest(manifest)))
+      .toBe(buildSnapshotCompositeHashInputFromManifest(manifest))
+  })
+
+  it('対応表に欠けがあれば例外(推測で埋めない)', () => {
+    const layout = { ui: {}, hasBoardState: true, weekKeys: ['2026-05-11'] }
+    expect(() => buildSnapshotCompositeHashInputFromLayout(layout, { core: 'c', board: 'b' })).toThrow(/week:2026-05-11/)
+    expect(() => buildSnapshotCompositeHashInputFromLayout(layout, { core: 'c', 'week:2026-05-11': 'w' })).toThrow(/board/)
+  })
+})
+
+describe('classroomSnapshotParts: 食い違い(PARTS_BASE_MISMATCH)のあとの送り直し(§9-4-3)', () => {
+  const allKeys = ['core', 'board', 'week:2026-05-11', 'week:2026-05-18', 'week:2026-05-25']
+
+  it('1 回目 = 前回の sent ＋ 返されたキー(delta・並びの順)', () => {
+    expect(resolveSnapshotPartsResend({ attempt: 1, previousSentKeys: ['week:2026-05-18'], mismatchKeys: ['core'], allKeys }))
+      .toEqual({ sendMode: 'delta', sentKeys: ['core', 'week:2026-05-18'] })
+    expect(resolveSnapshotPartsResend({ attempt: 1, previousSentKeys: ['week:2026-05-18', 'core'], mismatchKeys: ['core', 'week:2026-05-25'], allKeys }))
+      .toEqual({ sendMode: 'delta', sentKeys: ['core', 'week:2026-05-18', 'week:2026-05-25'] })
+  })
+
+  it('2 回目 = 全キー(full)・3 回目以降 = give-up', () => {
+    expect(resolveSnapshotPartsResend({ attempt: 2, previousSentKeys: ['core'], mismatchKeys: ['board'], allKeys }))
+      .toEqual({ sendMode: 'full', sentKeys: allKeys })
+    expect(resolveSnapshotPartsResend({ attempt: 3, previousSentKeys: allKeys, mismatchKeys: ['board'], allKeys }))
+      .toEqual({ sendMode: 'give-up', sentKeys: [] })
+    expect(resolveSnapshotPartsResend({ attempt: 4, previousSentKeys: allKeys, mismatchKeys: [], allKeys }).sendMode).toBe('give-up')
+  })
+
+  it('返されたキーが並びに無い・返されたキーが空なら 1 回目でも full', () => {
+    expect(resolveSnapshotPartsResend({ attempt: 1, previousSentKeys: ['core'], mismatchKeys: ['week:2026-06-01'], allKeys }))
+      .toEqual({ sendMode: 'full', sentKeys: allKeys })
+    expect(resolveSnapshotPartsResend({ attempt: 1, previousSentKeys: ['core'], mismatchKeys: [], allKeys }))
+      .toEqual({ sendMode: 'full', sentKeys: allKeys })
+  })
+
+  it('足した結果が全キーなら full と呼ぶ。回数が 1 未満・整数でないときは give-up(送り直しを繰り返さない)', () => {
+    expect(resolveSnapshotPartsResend({ attempt: 1, previousSentKeys: ['core', 'board', 'week:2026-05-11'], mismatchKeys: ['week:2026-05-18', 'week:2026-05-25'], allKeys }))
+      .toEqual({ sendMode: 'full', sentKeys: allKeys })
+    expect(resolveSnapshotPartsResend({ attempt: 0, previousSentKeys: [], mismatchKeys: ['core'], allKeys }).sendMode).toBe('give-up')
+    expect(resolveSnapshotPartsResend({ attempt: Number.NaN, previousSentKeys: [], mismatchKeys: ['core'], allKeys }).sendMode).toBe('give-up')
+    expect(resolveSnapshotPartsResend({ attempt: 1.5, previousSentKeys: [], mismatchKeys: ['core'], allKeys }).sendMode).toBe('give-up')
   })
 })

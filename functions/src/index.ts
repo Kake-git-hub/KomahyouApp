@@ -11,6 +11,7 @@ import { setGlobalOptions } from 'firebase-functions/v2/options'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
 import { isDevelopmentClassroomIdentity, resolveDevelopmentClassroomId } from './developmentClassroomIdentity'
+import { countClassroomManagementData } from './classroomManagementCount'
 // 保護者向け固定QR: 日程計算の権威は src/utils/parentSchedule.ts。functions へは prebuild(sync-shared)で複製した
 // generated/parentSchedule.ts を使う(手書きコピーの持ち込み禁止・docs/spec-parent-portal.md §D)。
 import {
@@ -63,9 +64,9 @@ import { buildOperationTraceDoc, normalizeSaveOperationTrace } from './operation
 import { buildSaveFailureAlertMail, resolveSaveFailureAlertThrottle, SAVE_FAILURE_ALERT_COLLECTION, SAVE_FAILURE_ALERT_SMTP_TIMEOUTS, SAVE_FAILURE_ALERT_TIMEOUT_MS, shouldSendSaveFailureAlert, withTimeout, type SaveFailureAlertKind } from './saveFailureAlert'
 import { classifySnapshotWriteFailure, estimateFirestoreDocumentBytes, FIRESTORE_DOCUMENT_MAX_BYTES, isSnapshotNearCapacity, resolveSnapshotCapacityRatio, SNAPSHOT_GZIP_LEVEL, SNAPSHOT_TOO_LARGE_ERROR_MARKER } from './snapshotCapacity'
 import { assembleSnapshotPartsManifest, decodeSnapshotPartDoc, describeSnapshotAssemblyFailure, hashSnapshotPartInput, isSnapshotPartsAssemblyError, isSnapshotPartsManifest, SnapshotPartsAssemblyError } from './snapshotPartsReader'
-import { buildSnapshotPartHashInput, listSnapshotPartReferences, resolveSnapshotPartGcActions, SNAPSHOT_PARTS_HASH_SCHEME, SNAPSHOT_PARTS_STORAGE_FORMAT, SNAPSHOT_PARTS_SUBCOLLECTION, validateSnapshotPartsManifest } from './generated/classroomSnapshotParts'
-import { buildQrMergedCorePart, buildQrMergeWriterId, buildSnapshotParts, mergeLectureSubmissionIntoPayload, planSnapshotPartsCommit, resolveReferencedSnapshotPartDocIds, resolveSnapshotPartsCapacityNotices, shouldRollbackManifestAfterReadbackFailure, SNAPSHOT_MANIFEST_SELECT_FIELDS, verifySnapshotPartsReadback, type LectureSubmissionMergeInput } from './snapshotPartsWriter'
-import { buildClientTooOldMessage, isClientNewEnoughForSnapshotParts, isWeeklySplitSnapshotStorageEnabledForClassroom, resolveSnapshotWriteFormat, SNAPSHOT_PARTS_MIN_CLIENT_APP_VERSION } from './snapshotStorageFormat'
+import { buildSnapshotPartHashInput, buildSnapshotPartHashMapFromManifest, listSnapshotPartKeysForLayout, listSnapshotPartReferences, resolveSnapshotPartGcActions, SNAPSHOT_PARTS_STORAGE_FORMAT, SNAPSHOT_PARTS_SUBCOLLECTION, validateSnapshotPartsManifest } from './generated/classroomSnapshotParts'
+import { buildPartsSaveAttemptRecord, buildQrMergedCorePart, buildQrMergeWriterId, buildSnapshotParts, buildSnapshotPartsFromPartsSave, gunzipBase64Utf8, isPartsKeyedSaveAttempt, mergeLectureSubmissionIntoPayload, normalizePartsSaveClientDiag, planSnapshotPartsCommit, resolvePartsSaveBaseVersionError, resolveReferencedSnapshotPartDocIds, resolveReplayManifestHashes, resolveSaveAttemptReplay, resolveSnapshotPartsCapacityNotices, resolveSnapshotPartsSendMode, shouldRollbackManifestAfterReadbackFailure, SNAPSHOT_MANIFEST_SELECT_FIELDS, summarizePreviousSaveAttempt, toSnapshotPartsToWrite, verifySnapshotPartsReadback, type LectureSubmissionMergeInput, type PartsSaveClientDiag, type SnapshotPartsToWrite } from './snapshotPartsWriter'
+import { buildClientTooOldMessage, buildPartsBaseMismatchMessage, buildPartsFormatUnsupportedMessage, isClientNewEnoughForSnapshotParts, isWeeklySplitSnapshotStorageEnabledForClassroom, PARTS_INVALID_ERROR_MESSAGE, resolveSnapshotWriteFormat, SNAPSHOT_PARTS_MIN_CLIENT_APP_VERSION } from './snapshotStorageFormat'
 import type { NormalizedDeveloperReportTraceEntry } from './developerReport'
 import { isDeveloperMember, sortBillingWorkspaces, summarizeBillingWorkspace, type BillingWorkspaceSummary } from './billingWorkspaces'
 import { buildDeveloperReportAttachmentStoragePath, buildDeveloperReportId, buildDeveloperReportMail, buildDeveloperReportStoragePath, isAutoErrorReportNote, isMailTransportConfigured, isVerificationChecklistReport, normalizeDeveloperReport, normalizeDeveloperReportAttachments, resolveDeveloperReportAttachmentLimit, resolveDeveloperReportMailSkipReason, selectDeveloperReportMailAttachment, shouldSendDeveloperReportMailOnWrite, trimDeveloperReportTraceToBudget, type DeveloperReportMailSource } from './developerReport'
@@ -431,45 +432,16 @@ function hashSnapshotPayload(payload: Record<string, unknown>) {
   return createHash('sha256').update(stableStringify(payload), 'utf8').digest('hex')
 }
 
-function countRegularTemplateEntries(template: unknown) {
-  if (!template || typeof template !== 'object' || !Array.isArray((template as { cells?: unknown[] }).cells)) return 0
-  return ((template as { cells: unknown[] }).cells).reduce<number>((cellTotal, cell) => {
-    if (!cell || typeof cell !== 'object' || !Array.isArray((cell as { desks?: unknown[] }).desks)) return cellTotal
-    return cellTotal + ((cell as { desks: unknown[] }).desks).reduce<number>((deskTotal, desk) => {
-      if (!desk || typeof desk !== 'object') return deskTotal
-      const students = Array.isArray((desk as { students?: unknown[] }).students)
-        ? (desk as { students: unknown[] }).students.filter(Boolean).length
-        : 0
-      const teacher = typeof (desk as { teacherId?: unknown }).teacherId === 'string' && (desk as { teacherId: string }).teacherId.trim() ? 1 : 0
-      return deskTotal + students + teacher
-    }, 0)
-  }, 0)
-}
-
-function countClassroomManagementData(payload: Record<string, unknown>) {
-  const settings = payload.classroomSettings && typeof payload.classroomSettings === 'object'
-    ? payload.classroomSettings as Record<string, unknown>
-    : {}
-  return [
-    payload.managers,
-    payload.teachers,
-    payload.students,
-    payload.regularLessons,
-    payload.groupLessons,
-    settings.regularLessonTemplateHistory,
-    settings.preTemplateRegularLessons,
-    settings.initialSetupMakeupStocks,
-    settings.initialSetupLectureStocks,
-  ].reduce<number>((total, rows) => total + (Array.isArray(rows) ? rows.length : 0), 0)
-    + countRegularTemplateEntries(settings.regularLessonTemplate)
-}
-
 async function assertNoSnapshotDataLoss(params: {
   snapshotRef: FirebaseFirestore.DocumentReference
   previousSnapshot: FirebaseClassroomSnapshotDoc | null
-  nextPayload: Record<string, unknown>
+  /** 教室データ全体(従来の形)。 */
+  nextPayload?: Record<string, unknown>
+  /** 段階 C: partsSave で送られた core の管理データ件数(nextPayload の代わり・同じ数え方 countClassroomManagementData)。 */
+  nextManagementCount?: number
 }) {
-  const nextManagementCount = countClassroomManagementData(params.nextPayload)
+  // どちらも無ければ 0 件として扱う(止める側に倒す)。
+  const nextManagementCount = typeof params.nextManagementCount === 'number' ? params.nextManagementCount : countClassroomManagementData(params.nextPayload ?? {})
   if (nextManagementCount > 0) return
   if (!params.previousSnapshot) return
 
@@ -1257,8 +1229,9 @@ function buildSaveAttemptPayload(params: {
   savedAt: string
   saveId: string
   payloadHash: string
-  // stale / empty-management-data は分割形式の書き手だけが使う終端(トランザクション内で判定するため started が残らないように・regression-reviewer 低-1)。
-  status: 'started' | 'verification-failed' | 'verified' | 'too-large' | 'write-failed' | 'stale' | 'empty-management-data'
+  // stale / empty-management-data / base-mismatch は分割形式の書き手だけが使う終端(トランザクション内で判定するため started が残らないように・regression-reviewer 低-1)。
+  // base-mismatch は段階 C(partsSave の申告ハッシュが目次と食い違った・端末が同じ saveId で送り直す・§9-4-7)。
+  status: 'started' | 'verification-failed' | 'verified' | 'too-large' | 'write-failed' | 'stale' | 'empty-management-data' | 'base-mismatch'
   verified: boolean
   writeMode: string
   dataByteLength: number
@@ -2095,14 +2068,96 @@ async function notifySaveFailureByMailUnbounded(params: {
   }
 }
 
+/**
+ * 保存の中身(段階 C・2026-12-04)。従来の形(payload = 教室データ全体)か、変わった部品だけの partsSave(受け付けで組み立て済みの書く材料)。
+ * payloadHash は同じ saveId の照合と応答に使う鍵: 従来の形は教室データ全体のハッシュ(旧形式の書き手の記録・応答は段階 B と同じ値)、
+ * partsSave は全体ハッシュ(compositeHash)。分割形式の書き手の記録の鍵は常に全体ハッシュ(§9-17 段階 C)。
+ */
+type IncomingSaveBody =
+  | { kind: 'legacy'; sanitizedPayload: Record<string, unknown>; payloadHash: string }
+  | { kind: 'parts-save'; toWrite: SnapshotPartsToWrite; requestBytes: number; payloadHash: string }
+
+/**
+ * 検証済みの保存の再送(冪等リプレイ)に、記録の結果を返す。ログ類は再送する: 初回で本体保存の後・ログ書き込みの前に落ちた場合を取りこぼさない
+ * (ドキュメント id がイベント id なので、既に書けていれば同じ内容で上書きされるだけ)。extra は分割形式の書き手が足す項目(段階 C)。
+ */
+async function respondVerifiedSaveAttemptReplay(params: {
+  snapshotRef: FirebaseFirestore.DocumentReference
+  existingAttempt: { savedAt?: string; writeMode?: string; dataByteLength?: number; snapshotVersion?: number } | undefined
+  classroomId: string
+  saveId: string
+  savedAt: string
+  payloadHash: string
+  updatedBy: string
+  client: { appVersion: string; userAgent: string }
+  operationEvents: NormalizedOperationEvent[]
+  lessonLedger: NormalizedLessonLedger | null
+  operationTrace: ReturnType<typeof normalizeSaveOperationTrace>
+  extra?: Record<string, unknown>
+}) {
+  const { snapshotRef, existingAttempt, classroomId, saveId, savedAt, payloadHash, updatedBy } = params
+  await persistOperationEvents({
+    snapshotRef,
+    events: params.operationEvents,
+    classroomId,
+    saveId,
+    savedAt: existingAttempt?.savedAt || savedAt,
+    updatedBy,
+    client: params.client,
+  })
+  await persistLessonLedger({
+    snapshotRef,
+    ledger: params.lessonLedger,
+    classroomId,
+    saveId,
+    savedAt: existingAttempt?.savedAt || savedAt,
+    updatedBy,
+  })
+  await persistOperationTrace({
+    snapshotRef,
+    entries: params.operationTrace,
+    classroomId,
+    saveId,
+    savedAt: existingAttempt?.savedAt || savedAt,
+    snapshotVersion: typeof existingAttempt?.snapshotVersion === 'number' ? existingAttempt.snapshotVersion : undefined,
+    updatedBy,
+    client: params.client,
+  })
+  return {
+    classroomId,
+    savedAt: existingAttempt?.savedAt || savedAt,
+    saveId,
+    payloadHash,
+    verified: true,
+    idempotentReplay: true,
+    writeMode: existingAttempt?.writeMode || 'cloud-function-verified-replay',
+    dataByteLength: existingAttempt?.dataByteLength ?? 0,
+    // A1: リプレイでもクライアントが版数を追従できるよう返す(無ければ undefined)。
+    version: typeof existingAttempt?.snapshotVersion === 'number' ? existingAttempt.snapshotVersion : undefined,
+    ...(params.extra ?? {}),
+  }
+}
+
+/** 受け付けから今までのミリ秒(saveAttempts.serverMs・オーナー指示 2026-12-04 の確認用の記録)。 */
+function resolveServerMs(receivedAtMs: number) {
+  return Math.max(0, Math.round(Date.now() - receivedAtMs))
+}
+
 async function saveClassroomSnapshotFromCallable(request: CallableRequest, options?: { developmentOnly?: boolean }) {
+  // 受け付けから応答直前までの時間(saveAttempts.serverMs・段階 C の確認用の記録)。
+  const receivedAtMs = Date.now()
   const rawData = readPayloadObject(request.data, 'request.data')
   const workspaceKey = readString(rawData.workspaceKey, 'workspaceKey')
   const classroomId = readString(rawData.classroomId, 'classroomId')
   const savedAt = readString(rawData.savedAt, 'savedAt')
   const saveId = readString(rawData.saveId, 'saveId')
-  const payload = readPayloadObject(rawData.payload, 'payload')
-  const sanitizedPayload = sanitizeForFirestore(payload)
+  // 段階 C(§9-4-1): 変わった部品だけ送る partsSave があれば payload(教室データ全体)を求めない(中身の検査は権限の確認の後)。
+  // 無ければ従来どおり payload が必須(古い Functions と同じ「payload の形式が不正です。」)。
+  const partsSaveRaw = rawData.partsSave
+  const isPartsSaveRequest = typeof partsSaveRaw !== 'undefined' && partsSaveRaw !== null
+  const legacySanitizedPayload = isPartsSaveRequest ? null : sanitizeForFirestore(readPayloadObject(rawData.payload, 'payload'))
+  // 端末の診断(partsSave.diag・任意)。数値だけを丸めて記録に使う。保存の可否・全体ハッシュ・照合には入れない。
+  const incomingClientDiag = isPartsSaveRequest && isPlainObject(partsSaveRaw) ? normalizePartsSaveClientDiag(partsSaveRaw.diag) : null
   // A1: クライアントが「読み込んだ時点の版数」。旧クライアントは送らない(undefined)。
   const incomingBaseVersion = typeof rawData.baseVersion === 'number' ? rawData.baseVersion : undefined
   // 操作ログ(相乗り・任意)。旧クライアントは送らない。壊れた要素はここで落とし、保存本体は巻き添えにしない。
@@ -2131,56 +2186,50 @@ async function saveClassroomSnapshotFromCallable(request: CallableRequest, optio
   const classroomRef = workspaceRef.collection('classrooms').doc(classroomId)
   const snapshotRef = workspaceRef.collection('classroomSnapshots').doc(classroomId)
   const saveAttemptRef = snapshotRef.collection('saveAttempts').doc(saveId)
-  const payloadHash = hashSnapshotPayload(sanitizedPayload)
+
+  // 段階 C(§9-4-4 2〜3): 送られた部品を解凍・解析・sanitize・ハッシュ計算(権限の確認の後・記録の照合の前)。gunzip には出力の上限つきの関数を渡す。
+  // 部品の不正(形・解凍・週キー)と、unchanged があるのに baseVersion が無い保存は invalid-argument＋開発者へ parts-invalid(記録は書かない)。
+  let incoming: IncomingSaveBody
+  if (legacySanitizedPayload) {
+    incoming = { kind: 'legacy', sanitizedPayload: legacySanitizedPayload, payloadHash: hashSnapshotPayload(legacySanitizedPayload) }
+  } else {
+    const decoded = buildSnapshotPartsFromPartsSave(partsSaveRaw, { gunzipBase64: gunzipBase64Utf8 })
+    const invalidReason = decoded.ok ? resolvePartsSaveBaseVersionError(decoded.value, incomingBaseVersion) : decoded.reason
+    if (!decoded.ok || invalidReason) {
+      logger.warn(`[saveClassroomSnapshot] parts-invalid classroom=${classroomId} saveId=${saveId}: ${invalidReason}`)
+      await notifySaveFailureByMail({
+        kind: 'parts-invalid',
+        workspaceKey,
+        classroomId,
+        saveId,
+        savedAt,
+        updatedBy: memberRef.id,
+        client: incomingClient,
+        detail: `parts-invalid: ${invalidReason}`,
+      })
+      throw new HttpsError('invalid-argument', PARTS_INVALID_ERROR_MESSAGE, { reason: 'parts-invalid', detail: invalidReason })
+    }
+    incoming = { kind: 'parts-save', toWrite: decoded.value, requestBytes: decoded.sentDataBytes, payloadHash: decoded.value.compositeHash }
+  }
+  const payloadHash = incoming.payloadHash
 
   const existingAttemptSnapshot = await saveAttemptRef.get()
-  if (existingAttemptSnapshot.exists) {
+  const existingAttemptData = existingAttemptSnapshot.exists ? (existingAttemptSnapshot.data() as Record<string, unknown> | undefined) ?? null : null
+  // 段階 C(§9-17): 分割形式で書く保存の照合の鍵は全体ハッシュ。partsSave と、分割形式の書き手の記録(hashScheme)は、部品のハッシュ計算の
+  // あとに saveClassroomSnapshotAsParts で照合する(ここで教室データ全体のハッシュで比べると、全体ハッシュを鍵にした記録の再送を already-exists にする)。
+  // 旧形式の書き手の記録は従来どおりここで照合する。
+  const deferAttemptCheck = incoming.kind === 'parts-save' || isPartsKeyedSaveAttempt(existingAttemptData)
+  if (existingAttemptSnapshot.exists && !deferAttemptCheck) {
     const existingAttempt = existingAttemptSnapshot.data() as { payloadHash?: string; verified?: boolean; savedAt?: string; writeMode?: string; dataByteLength?: number; snapshotVersion?: number } | undefined
     if (existingAttempt?.payloadHash !== payloadHash) {
       throw new HttpsError('already-exists', '同じ saveId で異なる保存内容が送信されました。')
     }
     if (existingAttempt.verified) {
-      // リプレイでも操作ログは書く: 初回で本体保存の後・ログ書き込みの前に落ちた場合を取りこぼさない。
-      // ドキュメント id がイベント id なので、既に書けていれば同じ内容で上書きされるだけ。
-      await persistOperationEvents({
-        snapshotRef,
-        events: incomingOperationEvents,
-        classroomId,
-        saveId,
-        savedAt: existingAttempt.savedAt || savedAt,
-        updatedBy: memberRef.id,
-        client: incomingClient,
+      // リプレイでも操作ログは書く(respondVerifiedSaveAttemptReplay)。
+      return respondVerifiedSaveAttemptReplay({
+        snapshotRef, existingAttempt, classroomId, saveId, savedAt, payloadHash, updatedBy: memberRef.id, client: incomingClient,
+        operationEvents: incomingOperationEvents, lessonLedger: incomingLessonLedger, operationTrace: incomingOperationTrace,
       })
-      await persistLessonLedger({
-        snapshotRef,
-        ledger: incomingLessonLedger,
-        classroomId,
-        saveId,
-        savedAt: existingAttempt.savedAt || savedAt,
-        updatedBy: memberRef.id,
-      })
-      await persistOperationTrace({
-        snapshotRef,
-        entries: incomingOperationTrace,
-        classroomId,
-        saveId,
-        savedAt: existingAttempt.savedAt || savedAt,
-        snapshotVersion: typeof existingAttempt.snapshotVersion === 'number' ? existingAttempt.snapshotVersion : undefined,
-        updatedBy: memberRef.id,
-        client: incomingClient,
-      })
-      return {
-        classroomId,
-        savedAt: existingAttempt.savedAt || savedAt,
-        saveId,
-        payloadHash,
-        verified: true,
-        idempotentReplay: true,
-        writeMode: existingAttempt.writeMode || 'cloud-function-verified-replay',
-        dataByteLength: existingAttempt.dataByteLength ?? 0,
-        // A1: リプレイでもクライアントが版数を追従できるよう返す(無ければ undefined)。
-        version: typeof existingAttempt.snapshotVersion === 'number' ? existingAttempt.snapshotVersion : undefined,
-      }
     }
   }
   // exists だが未verified = 同一saveIdの再試行(冪等リプレイ)。版数照合をスキップする。
@@ -2198,6 +2247,11 @@ async function saveClassroomSnapshotFromCallable(request: CallableRequest, optio
     previousIsPartsManifest: isSnapshotPartsManifest(previousSnapshotData),
     flagEnabled: isWeeklySplitSnapshotStorageEnabledForClassroom({ workspaceKey, classroomId, projectId: SNAPSHOT_STORAGE_PROJECT_ID }),
   })
+  // 段階 C(§9-17・§9-4-7): partsSave は分割形式の目次がある教室へだけ。書く形式が旧形式(フラグ OFF)・前回の文書が目次でない(移行の保存・
+  // 読み戻し失敗の巻き戻し後)ときは、記録を書く前に PARTS_FORMAT_UNSUPPORTED を返し、端末に従来の形(payload 全体)で送り直させる(開発者通知なし)。
+  if (incoming.kind === 'parts-save' && (writeFormat !== 'weekly-parts' || !isSnapshotPartsManifest(previousSnapshotData))) {
+    throw new HttpsError('failed-precondition', buildPartsFormatUnsupportedMessage(), { reason: 'parts-format-unsupported' })
+  }
   // 古い画面(段階 A より前の版・版を送らない)は分割形式を読めず空の教室に見えるので、分割形式で書く保存は拒否する(§9-7-3・AC-18)。
   if (writeFormat === 'weekly-parts' && !isClientNewEnoughForSnapshotParts(incomingClient.appVersion)) {
     const detail = `client-too-old: 端末の版=${incomingClient.appVersion || '(無し)'} / 必要=${SNAPSHOT_PARTS_MIN_CLIENT_APP_VERSION} 以上 / 教室の形式=${isSnapshotPartsManifest(previousSnapshotData) ? 'weekly-parts' : 'legacy(移行前)'}`
@@ -2205,7 +2259,7 @@ async function saveClassroomSnapshotFromCallable(request: CallableRequest, optio
     try {
       await saveAttemptRef.set(buildSaveAttemptPayload({
         classroomId, savedAt, saveId, payloadHash, status: 'write-failed', verified: false, writeMode: 'cloud-function-rejected',
-        dataByteLength: Buffer.byteLength(JSON.stringify(sanitizedPayload), 'utf8'), snapshotEncoding: 'none', updatedBy: memberRef.id,
+        dataByteLength: incoming.kind === 'legacy' ? Buffer.byteLength(JSON.stringify(incoming.sanitizedPayload), 'utf8') : incoming.toWrite.sentRawBytes, snapshotEncoding: 'none', updatedBy: memberRef.id,
         createdAt: new Date().toISOString(), failedAt: new Date().toISOString(), errorMessage: detail,
         snapshotVersion: previousSnapshotData?.version, appVersion: incomingClient.appVersion, userAgent: incomingClient.userAgent,
       }), { merge: true })
@@ -2217,11 +2271,29 @@ async function saveClassroomSnapshotFromCallable(request: CallableRequest, optio
   }
   if (writeFormat === 'weekly-parts') {
     return saveClassroomSnapshotAsParts({
-      workspaceKey, classroomId, savedAt, saveId, sanitizedPayload, payloadHash, incomingBaseVersion, incomingClient,
+      workspaceKey, classroomId, savedAt, saveId, incoming, incomingBaseVersion, incomingClient,
       incomingOperationEvents, incomingLessonLedger, incomingOperationTrace, updatedBy: memberRef.id, snapshotRef, saveAttemptRef, previousSnapshotData,
+      existingAttempt: existingAttemptData, receivedAtMs, incomingClientDiag,
     })
   }
   // 以下は旧形式(1 文書)の書き手(フラグ OFF の教室)。分割形式の書き手は saveClassroomSnapshotAsParts。
+  // 旧形式の書き手へ来るのは従来の形だけ(partsSave は上で PARTS_FORMAT_UNSUPPORTED を返している・念のため同じ拒否)。
+  if (incoming.kind !== 'legacy') {
+    throw new HttpsError('failed-precondition', buildPartsFormatUnsupportedMessage(), { reason: 'parts-format-unsupported' })
+  }
+  const sanitizedPayload = incoming.sanitizedPayload
+  // 分割形式の書き手の記録が残る saveId(読み戻し失敗の巻き戻しで旧形式へ戻った教室の再送など)は、後回しにした照合をここで従来どおり
+  // 教室データ全体のハッシュで行う(この版より前の分割形式の記録は教室データ全体のハッシュ)。
+  if (deferAttemptCheck && existingAttemptData) {
+    const replayDecision = resolveSaveAttemptReplay({ existing: existingAttemptData, acceptedHashes: [payloadHash] })
+    if (replayDecision === 'mismatch') throw new HttpsError('already-exists', '同じ saveId で異なる保存内容が送信されました。')
+    if (replayDecision === 'verified-replay') {
+      return respondVerifiedSaveAttemptReplay({
+        snapshotRef, existingAttempt: existingAttemptData as { savedAt?: string; writeMode?: string; dataByteLength?: number; snapshotVersion?: number }, classroomId, saveId, savedAt, payloadHash,
+        updatedBy: memberRef.id, client: incomingClient, operationEvents: incomingOperationEvents, lessonLedger: incomingLessonLedger, operationTrace: incomingOperationTrace,
+      })
+    }
+  }
   try {
     await assertNoSnapshotDataLoss({
       snapshotRef,
@@ -2482,6 +2554,9 @@ const SNAPSHOT_STORAGE_PROJECT_ID = process.env.GCLOUD_PROJECT
 /**
  * 週単位の分割保存の【書き手】(段階 B・docs/spec-save-restore.md §9-4-4〜§9-4-7・INV-14「保存する側の約束」)。
  * 従来の形(教室データ全体 payload)を受け、サーバーで部品に分けて書く。判定は純関数(snapshotPartsWriter.ts)。
+ * 段階 C(2026-12-04): 変わった部品だけの partsSave も受ける。従来の形は toSnapshotPartsToWrite で「全部品を送った」書く材料にして
+ * **同じ道**を通る(書く文書・目次・判定の順は段階 B のまま)。以降は書く材料 toWrite だけを見る。
+ *  0. 同じ saveId の照合(全体ハッシュ・部品のハッシュ計算のあと)→ 空データの事前検査(従来の形は全体・partsSave は送った core だけ)。
  *  1. 部品を作る(分割・SHA-256・gzip level 9・全体ハッシュ)。saveAttempts に started を記録。
  *  2. **1 トランザクション**: 目次を transaction.get → 確定済みの再送(目次の saveId が同じ)なら何も書かない → A1 版数照合 →
  *     空データ上書き拒否(目次の managementCount)→ 同じハッシュの部品は再利用 → 上限判定(400 件・8MiB・1 文書 1MiB)→
@@ -2497,8 +2572,7 @@ async function saveClassroomSnapshotAsParts(params: {
   classroomId: string
   savedAt: string
   saveId: string
-  sanitizedPayload: Record<string, unknown>
-  payloadHash: string
+  incoming: IncomingSaveBody
   incomingBaseVersion: number | undefined
   incomingClient: { appVersion: string; userAgent: string }
   incomingOperationEvents: NormalizedOperationEvent[]
@@ -2508,36 +2582,76 @@ async function saveClassroomSnapshotAsParts(params: {
   snapshotRef: FirebaseFirestore.DocumentReference
   saveAttemptRef: FirebaseFirestore.DocumentReference
   previousSnapshotData: FirebaseClassroomSnapshotDoc | null
+  /** 同じ saveId の記録(無ければ null)。照合は全体ハッシュで、部品のハッシュ計算のあとにここで行う(§9-17 段階 C)。 */
+  existingAttempt: Record<string, unknown> | null
+  /** 受け付けた時刻(saveAttempts.serverMs)。 */
+  receivedAtMs: number
+  /** 端末の診断(partsSave.diag を丸めたもの・記録だけ)。 */
+  incomingClientDiag: PartsSaveClientDiag | null
 }) {
-  const { workspaceKey, classroomId, savedAt, saveId, sanitizedPayload, payloadHash, incomingClient, updatedBy, snapshotRef, saveAttemptRef } = params
+  const { workspaceKey, classroomId, savedAt, saveId, incoming, incomingClient, updatedBy, snapshotRef, saveAttemptRef } = params
+  // 書く材料(段階 C): 従来の形はサーバーで部品に分けて「全部品を送った」形にする(段階 B と同じ部品・ハッシュ・件数)。partsSave は受け付けで
+  // 組み立て済み(送られた部品はサーバーが中身から計算したハッシュ・送らない部品は申告値)。以降は toWrite だけを見る。
+  const toWrite: SnapshotPartsToWrite = incoming.kind === 'legacy'
+    ? toSnapshotPartsToWrite(buildSnapshotParts(incoming.sanitizedPayload), countClassroomManagementData(incoming.sanitizedPayload))
+    : incoming.toWrite
+  // 従来の形の目次・記録・応答の dataByteLength は教室データ全体の JSON バイト(段階 B と同じ値)。partsSave は送った部品の rawBytes
+  // (目次へ入れる値は計画が「目次の rawBytes＋送った部品」から出す)。
+  const dataByteLength = incoming.kind === 'legacy' ? Buffer.byteLength(JSON.stringify(incoming.sanitizedPayload), 'utf8') : toWrite.sentRawBytes
+  // 実際に受けた量: 従来の形は教室データ全体の JSON バイト(段階 B と同じ)・partsSave は sent の data の総量。
+  const requestBytes = incoming.kind === 'legacy' ? dataByteLength : incoming.requestBytes
+  const sendMode = resolveSnapshotPartsSendMode({ isLegacyPayload: incoming.kind === 'legacy', toWrite })
+
+  // 同じ saveId の照合(§9-4-4 4・§9-17 段階 C・INV-03): 分割形式で書く保存は全体ハッシュで。部品のハッシュ計算のあと・記録を書く前。
+  // 従来の形は、この版より前の分割形式の記録(教室データ全体のハッシュ)とも照合する(デプロイをまたいだ再送を already-exists にしない)。
+  // 未検証の記録がある再送は書き直す(版数照合はトランザクションの中で目次の saveId から判定する・isReplay は使わない・§9-4-6)。
+  const replayDecision = resolveSaveAttemptReplay({
+    existing: params.existingAttempt,
+    acceptedHashes: incoming.kind === 'legacy' ? [toWrite.compositeHash, incoming.payloadHash] : [toWrite.compositeHash],
+  })
+  if (replayDecision === 'mismatch') throw new HttpsError('already-exists', '同じ saveId で異なる保存内容が送信されました。')
+  if (replayDecision === 'verified-replay') {
+    // 検証済み: 記録の結果を返す(ログ類は再送)。端末の台帳の部品ハッシュは目次から(目次がこの saveId のときだけ・違えば載せない=端末は次を全量で送る)。
+    const replayManifest = resolveReplayManifestHashes(params.previousSnapshotData, saveId)
+    return respondVerifiedSaveAttemptReplay({
+      snapshotRef, existingAttempt: params.existingAttempt as { savedAt?: string; writeMode?: string; dataByteLength?: number; snapshotVersion?: number }, classroomId, saveId, savedAt,
+      payloadHash: incoming.payloadHash, updatedBy, client: incomingClient,
+      operationEvents: params.incomingOperationEvents, lessonLedger: params.incomingLessonLedger, operationTrace: params.incomingOperationTrace,
+      extra: {
+        storageFormat: SNAPSHOT_PARTS_STORAGE_FORMAT,
+        compositeHash: replayManifest?.compositeHash ?? toWrite.compositeHash,
+        ...(replayManifest ? { partHashes: replayManifest.partHashes } : {}),
+        sendMode,
+      },
+    })
+  }
+
   // 空データ上書き拒否(K-4)。旧形式の前回文書はここで 1 回だけ解凍して数える(トランザクションの中では分割形式の目次の managementCount で再判定)。
-  try {
-    await assertNoSnapshotDataLoss({ snapshotRef, previousSnapshot: params.previousSnapshotData, nextPayload: sanitizedPayload })
-  } catch (error) {
-    if (error instanceof HttpsError && error.code === 'failed-precondition') {
-      await notifySaveFailureByMail({ kind: 'data-loss-guard', workspaceKey, classroomId, saveId, savedAt, updatedBy, client: incomingClient, detail: error.message })
+  // 段階 C: 従来の形は教室データ全体の件数、partsSave は core を送ったときだけその core の件数で同じ検査をする(Task 2 レビュー申し送り 2)。
+  // core を送らない保存は目次の件数を引き継ぐので検査しない(§9-4-6)。
+  const dataLossGuardTarget = incoming.kind === 'legacy'
+    ? { nextPayload: incoming.sanitizedPayload }
+    : toWrite.sentCoreManagementCount !== null ? { nextManagementCount: toWrite.sentCoreManagementCount } : null
+  if (dataLossGuardTarget) {
+    try {
+      await assertNoSnapshotDataLoss({ snapshotRef, previousSnapshot: params.previousSnapshotData, ...dataLossGuardTarget })
+    } catch (error) {
+      if (error instanceof HttpsError && error.code === 'failed-precondition') {
+        await notifySaveFailureByMail({ kind: 'data-loss-guard', workspaceKey, classroomId, saveId, savedAt, updatedBy, client: incomingClient, detail: error.message })
+      }
+      throw error
     }
-    throw error
   }
   const partsCollection = snapshotRef.collection(SNAPSHOT_PARTS_SUBCOLLECTION)
-  const built = buildSnapshotParts(sanitizedPayload)
-  const managementCount = countClassroomManagementData(sanitizedPayload)
-  const dataByteLength = Buffer.byteLength(JSON.stringify(sanitizedPayload), 'utf8')
   const saveAttemptCreatedAt = new Date().toISOString()
-  const baseParts: Record<string, unknown> = {
-    storageFormat: SNAPSHOT_PARTS_STORAGE_FORMAT,
-    hashScheme: SNAPSHOT_PARTS_HASH_SCHEME,
-    compositeHash: built.compositeHash,
-    // 段階 B は従来の形(payload 全体)しか受けないので常に legacy(段階 C で delta / full が入る・§9-10)。
-    sendMode: 'legacy',
-    sentPartCount: built.parts.length,
-    requestBytes: dataByteLength,
-  }
+  // 記録の項目(§9-10・オーナー指示 2026-12-04): 送り方(legacy / full / delta)・送った部品数とキー・受けた量・前回の試行・端末の診断。
+  const baseParts: Record<string, unknown> = buildPartsSaveAttemptRecord({ toWrite, sendMode, requestBytes, clientDiag: params.incomingClientDiag, previousAttempt: summarizePreviousSaveAttempt(params.existingAttempt) })
   const saveAttemptBase = {
     classroomId,
     savedAt,
     saveId,
-    payloadHash,
+    // 同じ saveId の照合の鍵は全体ハッシュ(§9-17 段階 C・hashScheme で見分ける)。
+    payloadHash: toWrite.compositeHash,
     writeMode: 'cloud-function-parts',
     dataByteLength,
     snapshotEncoding: SNAPSHOT_PARTS_STORAGE_FORMAT,
@@ -2546,7 +2660,7 @@ async function saveClassroomSnapshotAsParts(params: {
     appVersion: incomingClient.appVersion,
     userAgent: incomingClient.userAgent,
   }
-  const recordSaveAttemptFailure = async (status: 'too-large' | 'write-failed' | 'verification-failed' | 'stale' | 'empty-management-data', errorMessage: string, extra: Record<string, unknown> = {}) => {
+  const recordSaveAttemptFailure = async (status: 'too-large' | 'write-failed' | 'verification-failed' | 'stale' | 'empty-management-data' | 'base-mismatch', errorMessage: string, extra: Record<string, unknown> = {}) => {
     try {
       await saveAttemptRef.set(buildSaveAttemptPayload({
         ...saveAttemptBase,
@@ -2554,7 +2668,7 @@ async function saveClassroomSnapshotAsParts(params: {
         verified: false,
         failedAt: new Date().toISOString(),
         errorMessage,
-        partsSave: { ...baseParts, ...extra },
+        partsSave: { ...baseParts, ...extra, serverMs: resolveServerMs(params.receivedAtMs) },
       }), { merge: true })
     } catch (recordError) {
       logger.error(`[saveClassroomSnapshot] Failed to record saveAttempt status=${status} classroom=${classroomId} saveId=${saveId}: ${recordError instanceof Error ? recordError.message : String(recordError)}`)
@@ -2585,9 +2699,9 @@ async function saveClassroomSnapshotAsParts(params: {
         savedAt,
         updatedBy,
         incomingBaseVersion: params.incomingBaseVersion,
-        built,
-        managementCount,
-        dataByteLength,
+        toWrite,
+        // 目次の dataByteLength は従来の形だけ渡す(段階 B と同じ値)。partsSave は計画が目次の rawBytes＋送った部品から出す(申し送り 5)。
+        ...(incoming.kind === 'legacy' ? { dataByteLength } : {}),
         createdAt: new Date().toISOString(),
       })
       if (plan.outcome !== 'commit') return { plan, previousDoc: currentDoc }
@@ -2598,7 +2712,7 @@ async function saveClassroomSnapshotAsParts(params: {
     })
   } catch (error) {
     const errorText = error instanceof Error ? error.message : String(error)
-    const estimatedMax = built.parts.reduce((max, part) => Math.max(max, part.storedBytes), 0)
+    const estimatedMax = toWrite.parts.reduce((max, part) => Math.max(max, part.storedBytes), 0)
     if (classifySnapshotWriteFailure(error, estimatedMax) === 'too-large' || /too big|too large/i.test(errorText)) {
       throw await buildTooLargeError(`Firestore: ${errorText}`, estimatedMax)
     }
@@ -2632,7 +2746,14 @@ async function saveClassroomSnapshotAsParts(params: {
     })
   }
   if (plan.outcome === 'too-large') {
-    throw await buildTooLargeError(`${plan.detail}・教室データ(非圧縮)=${dataByteLength}`, plan.maxDocumentBytes)
+    throw await buildTooLargeError(`${plan.detail}・${incoming.kind === 'legacy' ? `教室データ(非圧縮)=${dataByteLength}` : `送った部品(非圧縮)=${toWrite.sentRawBytes}`}`, plan.maxDocumentBytes)
+  }
+  if (plan.outcome === 'base-mismatch') {
+    // 段階 C(§9-4-7): 送らなかった部品の申告ハッシュが目次と食い違った(QR 提出の取り込みの直後など普通に起きる)。トランザクションの中の
+    // 判定で何も書いていない。端末は details.keys の部品を足して同じ saveId で送り直す。開発者へは知らせない(記録だけ)。
+    // 従来の形(unchanged が空)では起きない。
+    await recordSaveAttemptFailure('base-mismatch', `base-mismatch: ${plan.keys.join(', ')}`, { mismatchKeys: plan.keys })
+    throw new HttpsError('failed-precondition', buildPartsBaseMismatchMessage(), { reason: 'parts-base-mismatch', keys: plan.keys })
   }
 
   // 読み戻し検証(§9-4-4 7): 目次と、この保存で書いた部品すべて。確定済みの再送(already-committed)は目次が指す部品を全部読み直す。
@@ -2663,7 +2784,7 @@ async function saveClassroomSnapshotAsParts(params: {
       documentByteLength: plan.maxDocumentBytes,
       capacityRatio: resolveSnapshotCapacityRatio(plan.maxDocumentBytes),
     }
-    : { writtenPartCount: 0, reusedPartCount: built.parts.length, writeCountInTx: 0, replayOfCommittedManifest: true }
+    : { writtenPartCount: 0, reusedPartCount: listSnapshotPartKeysForLayout(toWrite.layout).length, writeCountInTx: 0, replayOfCommittedManifest: true }
   if (!readback.ok) {
     // ★目次を直前の内容へ戻す(INV-14「保存する側の約束」・AC-15)。戻すのは「今の目次がこの保存が書いたものそのまま」(saveId と
     // compositeHash が一致)のときだけ(純関数 shouldRollbackManifestAfterReadbackFailure)。他の保存が先に進んでいれば(saveId が違う)、
@@ -2692,8 +2813,11 @@ async function saveClassroomSnapshotAsParts(params: {
   }
 
   const nextVersion = readback.manifest.version ?? 0
+  // 応答・記録の dataByteLength: 従来の形は教室データ全体の JSON バイト(段階 B と同じ)、partsSave は目次に入れた値。
+  const responseDataByteLength = incoming.kind === 'legacy' ? dataByteLength : (readback.manifest.dataByteLength ?? toWrite.sentRawBytes)
   await saveAttemptRef.set(buildSaveAttemptPayload({
     ...saveAttemptBase,
+    dataByteLength: responseDataByteLength,
     status: 'verified',
     verified: true,
     readbackHash: readback.manifest.compositeHash,
@@ -2718,19 +2842,29 @@ async function saveClassroomSnapshotAsParts(params: {
     }
   }
 
+  // 確認用の記録(オーナー指示 2026-12-04): 受け付けから応答直前までの時間。記録の失敗は保存の成否に影響させない(保存は確定済み)。
+  try {
+    await saveAttemptRef.set({ serverMs: resolveServerMs(params.receivedAtMs) }, { merge: true })
+  } catch (error) {
+    logger.warn(`[saveClassroomSnapshot] Failed to record serverMs classroom=${classroomId} saveId=${saveId}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
   return {
     classroomId,
     savedAt,
     saveId,
-    payloadHash,
+    // 従来の形は教室データ全体のハッシュ(段階 B と同じ値)・partsSave は全体ハッシュ。
+    payloadHash: incoming.payloadHash,
     verified: true,
     idempotentReplay: plan.outcome !== 'commit',
     writeMode: 'cloud-function-parts',
-    dataByteLength,
+    dataByteLength: responseDataByteLength,
     version: nextVersion,
     storageFormat: SNAPSHOT_PARTS_STORAGE_FORMAT,
     compositeHash: readback.manifest.compositeHash,
-    partHashes: built.partHashes,
+    // 端末の台帳(§9-4-2)は読み戻した目次の部品ハッシュから(QR の取り込みが割り込んでも今のサーバーの状態・書く材料の値を返さない)。
+    partHashes: buildSnapshotPartHashMapFromManifest(readback.manifest),
+    sendMode,
     writtenPartKeys: writtenParts.map((part) => part.partKey),
   }
 }

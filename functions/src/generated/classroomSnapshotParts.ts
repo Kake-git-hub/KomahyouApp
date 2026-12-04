@@ -716,6 +716,135 @@ export function resolveSnapshotPartsToSend(params: {
 }
 
 // ---------------------------------------------------------------------------
+// partsSave(差分の保存リクエスト)の形の検査と送り直しの判定(§9-4-1・§9-4-3・§9-4-4・段階 C)
+// ---------------------------------------------------------------------------
+
+/** 保存リクエストが申告する部品の並び(ui・盤面の有無・全週キーを順番どおり)。 */
+export type SnapshotPartsSaveLayout = { ui: unknown; hasBoardState: boolean; weekKeys: string[] }
+
+/** 週キーの書式(§9-3-3): 日付部分は YYYY-MM-DD か nodate、2 回目以降は ~2・~3…。部品文書 ID に入るので '/' などは通さない。 */
+export const SNAPSHOT_WEEK_KEY_PATTERN = /^(?:\d{4}-\d{2}-\d{2}|nodate)(?:~[1-9]\d*)?$/
+/** 部品ハッシュの書式(SHA-256 の 16 進・小文字。サーバーの digest('hex') と同じ)。 */
+export const SNAPSHOT_PART_HASH_PATTERN = /^[0-9a-f]{64}$/
+
+/** 並びから部品キーを順に(core →〔hasBoardState なら board〕→ week:{キー})。listSnapshotPartContents と同じ順。 */
+export function listSnapshotPartKeysForLayout(layout: SnapshotPartsSaveLayout): string[] {
+  const keys = [SNAPSHOT_PART_KEY_CORE]
+  if (layout.hasBoardState) keys.push(SNAPSHOT_PART_KEY_BOARD)
+  for (const weekKey of layout.weekKeys) keys.push(buildSnapshotWeekPartKey(weekKey))
+  return keys
+}
+
+/** 週キーの並びが分割関数(resolveSnapshotWeekKeys)の番号の付け方どおりか(同じ日付部分の n 回目が ~n・1 回目は番号なし)。 */
+function isCanonicalSnapshotWeekKeySequence(weekKeys: readonly string[]): boolean {
+  const seen = new Map<string, number>()
+  return weekKeys.every((weekKey) => {
+    const base = stripSnapshotWeekKeySuffix(weekKey)
+    const count = (seen.get(base) ?? 0) + 1
+    seen.set(base, count)
+    return weekKey === (count === 1 ? base : `${base}~${count}`)
+  })
+}
+
+/**
+ * partsSave の形の検査(サーバーが部品を解凍する前に行う)。よければ null、だめなら理由の短い文(英数字の印):
+ * 'format' | 'week-keys-duplicate' | 'part-key-invalid' | 'key-missing:<k>' | 'key-extra:<k>' | 'key-twice:<k>' | 'hash-invalid:<k>'。
+ * sent と unchanged のキーを合わせた集合が listSnapshotPartKeysForLayout と**ちょうど 1 回ずつ**一致することを確かめる(§9-4-1)。
+ */
+export function validateSnapshotPartsSaveShape(input: {
+  format: unknown
+  hasBoardState: unknown
+  weekKeys: unknown
+  sentKeys: readonly string[]
+  unchanged: Record<string, unknown>
+}): string | null {
+  if (input.format !== SNAPSHOT_PARTS_SAVE_REQUEST_FORMAT) return 'format'
+  if (typeof input.hasBoardState !== 'boolean') return 'format'
+  if (!Array.isArray(input.weekKeys) || !input.weekKeys.every((weekKey) => typeof weekKey === 'string')) return 'format'
+  if (!Array.isArray(input.sentKeys) || !input.unchanged || typeof input.unchanged !== 'object' || Array.isArray(input.unchanged)) return 'format'
+  const weekKeys = input.weekKeys as string[]
+  // 盤面なしの教室は週を持たない(splitClassroomSnapshotPayload と同じ・目次の検査とも同じ)。
+  if (!input.hasBoardState && weekKeys.length > 0) return 'format'
+
+  if (!weekKeys.every((weekKey) => SNAPSHOT_WEEK_KEY_PATTERN.test(weekKey))) return 'part-key-invalid'
+  if (new Set(weekKeys).size !== weekKeys.length) return 'week-keys-duplicate'
+  if (!isCanonicalSnapshotWeekKeySequence(weekKeys)) return 'part-key-invalid'
+
+  const sentKeys = input.sentKeys as readonly unknown[]
+  const unchangedKeys = Object.keys(input.unchanged)
+  for (const key of [...sentKeys, ...unchangedKeys]) {
+    if (typeof key !== 'string' || !parseSnapshotPartKey(key)) return 'part-key-invalid'
+  }
+
+  const counts = new Map<string, number>()
+  for (const key of [...(sentKeys as string[]), ...unchangedKeys]) counts.set(key, (counts.get(key) ?? 0) + 1)
+  for (const [key, count] of counts) {
+    if (count > 1) return `key-twice:${key}`
+  }
+  const expectedKeys = listSnapshotPartKeysForLayout({ ui: null, hasBoardState: input.hasBoardState, weekKeys })
+  const expectedSet = new Set(expectedKeys)
+  for (const key of counts.keys()) {
+    if (!expectedSet.has(key)) return `key-extra:${key}`
+  }
+  for (const key of expectedKeys) {
+    if (!counts.has(key)) return `key-missing:${key}`
+  }
+  for (const key of unchangedKeys) {
+    const hash = input.unchanged[key]
+    if (typeof hash !== 'string' || !SNAPSHOT_PART_HASH_PATTERN.test(hash)) return `hash-invalid:${key}`
+  }
+  return null
+}
+
+/**
+ * 送られた週の中身(コマの配列)から出した週キーの日付部分が、申告キーの日付部分(~n を除く)と同じか(§9-4-4 2)。
+ * 配列でない中身は false(旧 { cells } 形は送らない約束。中身の形の誤りはここで落とす)。
+ */
+export function isSnapshotWeekContentForKey(weekContent: unknown, declaredWeekKey: string): boolean {
+  if (!Array.isArray(weekContent)) return false
+  return resolveSnapshotWeekBaseKey(weekContent) === stripSnapshotWeekKeySuffix(declaredWeekKey)
+}
+
+/**
+ * 並びと「部品キー → 部品ハッシュ」の対応表から全体ハッシュの入力を作る(buildSnapshotCompositeHashInput と同じ文字列)。
+ * 送られた部品はサーバー計算値、送られていない部品は申告値を入れて渡す(§9-4-4 3)。対応表に欠けがあれば例外(推測で埋めない)。
+ */
+export function buildSnapshotCompositeHashInputFromLayout(layout: SnapshotPartsSaveLayout, partHashes: Record<string, string>): string {
+  const missing = listSnapshotPartKeysForLayout(layout).filter((key) => typeof partHashes[key] !== 'string')
+  if (missing.length > 0) throw new Error(`部品ハッシュが足りません(${missing.join(', ')})`)
+  return buildSnapshotCompositeHashInput({
+    ui: layout.ui as SnapshotUiState,
+    hasBoardState: layout.hasBoardState,
+    coreHash: partHashes[SNAPSHOT_PART_KEY_CORE],
+    boardHash: layout.hasBoardState ? partHashes[SNAPSHOT_PART_KEY_BOARD] : null,
+    weeks: layout.weekKeys.map((weekKey) => [weekKey, partHashes[buildSnapshotWeekPartKey(weekKey)]] as const),
+  })
+}
+
+/**
+ * サーバーが PARTS_BASE_MISMATCH(申告ハッシュが目次と食い違い)を返したあとの次の送り方(§9-4-3)。attempt は今回が何回目の食い違いか(1 始まり)。
+ * - 1 回目: 前回の sent ＋ 返されたキーを差分で(並びの順)。返されたキーが空・並びに無いなら全量。足した結果が全キーなら全量と呼ぶ。
+ * - 2 回目: 全量。3 回目以降・回数が 1 未満や整数でない: give-up(通常の失敗処理へ・送り直しを繰り返さない)。
+ */
+export function resolveSnapshotPartsResend(input: {
+  attempt: number
+  previousSentKeys: readonly string[]
+  mismatchKeys: readonly string[]
+  allKeys: readonly string[]
+}): { sendMode: 'delta' | 'full' | 'give-up'; sentKeys: string[] } {
+  const { attempt, allKeys } = input
+  if (!Number.isInteger(attempt) || attempt < 1 || attempt > 2) return { sendMode: 'give-up', sentKeys: [] }
+  const full = { sendMode: 'full' as const, sentKeys: [...allKeys] }
+  if (attempt === 2) return full
+  const allSet = new Set(allKeys)
+  if (input.mismatchKeys.length === 0 || input.mismatchKeys.some((key) => !allSet.has(key))) return full
+  const wanted = new Set([...input.previousSentKeys, ...input.mismatchKeys])
+  const sentKeys = allKeys.filter((key) => wanted.has(key))
+  if (sentKeys.length === allKeys.length) return full
+  return { sendMode: 'delta', sentKeys }
+}
+
+// ---------------------------------------------------------------------------
 // 掃除の判定(§9-9・AC-25)
 // ---------------------------------------------------------------------------
 

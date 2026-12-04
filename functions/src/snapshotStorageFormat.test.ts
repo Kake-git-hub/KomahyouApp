@@ -11,7 +11,12 @@ vi.mock('./generated/companyFeatureDefaults', async (importOriginal) => {
 import { resolveCompanyFeatureDefault } from './generated/companyFeatureDefaults'
 import {
   buildClientTooOldMessage,
+  buildPartsBaseMismatchMessage,
+  buildPartsFormatUnsupportedMessage,
   CLIENT_TOO_OLD_ERROR_MARKER,
+  PARTS_BASE_MISMATCH_ERROR_MARKER,
+  PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER,
+  PARTS_INVALID_ERROR_MESSAGE,
   compareAppVersions,
   isClientNewEnoughForSnapshotParts,
   isWeeklySplitSnapshotScopeEnabled,
@@ -120,5 +125,29 @@ describe('古い画面からの保存の拒否(CLIENT_TOO_OLD・§9-7-3・AC-18)
     expect(message.startsWith(`${CLIENT_TOO_OLD_ERROR_MARKER}:`)).toBe(true)
     expect(message).toContain('再読み込み')
     expect(message).not.toMatch(/Firebase|ワークスペース|manifest|parts/i)
+  })
+})
+
+describe('段階 C(partsSave)のエラーの印と文言(§9-4-7・計画 Global Constraints)', () => {
+  // 端末の一時エラー判定(src/utils/saveProgressMessages.ts isTransientFirebaseSyncError)と STALE の判定に誤って当たらないこと。
+  const forbidden = /INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|timeout|timed out|STALE_SNAPSHOT/i
+
+  it('印は PARTS_BASE_MISMATCH / PARTS_FORMAT_UNSUPPORTED。文言は「印: …」で始まり、内部語・一時エラーの語を含まない', () => {
+    expect(PARTS_BASE_MISMATCH_ERROR_MARKER).toBe('PARTS_BASE_MISMATCH')
+    expect(PARTS_FORMAT_UNSUPPORTED_ERROR_MARKER).toBe('PARTS_FORMAT_UNSUPPORTED')
+    const mismatch = buildPartsBaseMismatchMessage()
+    const unsupported = buildPartsFormatUnsupportedMessage()
+    expect(mismatch.startsWith('PARTS_BASE_MISMATCH: ')).toBe(true)
+    expect(unsupported.startsWith('PARTS_FORMAT_UNSUPPORTED: ')).toBe(true)
+    for (const message of [mismatch, unsupported, PARTS_INVALID_ERROR_MESSAGE]) {
+      expect(message.replace(/^PARTS_[A-Z_]+: /u, '')).not.toMatch(forbidden)
+      expect(message.replace(/^PARTS_[A-Z_]+: /u, '')).not.toMatch(/Firebase|ワークスペース|manifest|parts/i)
+    }
+  })
+
+  it('部品の不正の文言は、古い Functions の「payload の形式が不正です。」(端末が非対応とみなす文言)と別', () => {
+    expect(PARTS_INVALID_ERROR_MESSAGE).not.toBe('payload の形式が不正です。')
+    expect(PARTS_INVALID_ERROR_MESSAGE).not.toContain('payload')
+    expect(PARTS_INVALID_ERROR_MESSAGE).toContain('再読み込み')
   })
 })

@@ -14,6 +14,13 @@
 
 ## 未リリース
 
+## v1.5.742 (2026-12-04)
+
+- feat: 週単位の分割保存 段階 C のサーバー配線(Functions)。保存の関数が「変わった部品だけ」の保存(partsSave)を受けられるようにした(端末はまだ従来の形だけを送るので、いつもの保存の書く文書・目次・判定の順は変わらない・応答に compositeHash / partHashes〔読み戻した目次から〕/ sendMode が増える)。送らない部品の申告ハッシュは目次と同じトランザクションの中で照合し、食い違えば何も書かずに PARTS_BASE_MISMATCH(記録 base-mismatch・通知なし)、目次の無い教室へは PARTS_FORMAT_UNSUPPORTED、部品の不正は invalid-argument＋開発者へ parts-invalid。同じ saveId の照合は分割形式で書く保存では全体ハッシュに(デプロイ前の記録とも照合して再送を already-exists にしない)、0 件の core を送る保存は事前にも止める、受け付けの大きさ(32MiB)と解凍後の大きさ(64MiB)に上限。確認用に saveAttempts へ sendMode・送った部品・受けた量・serverMs・mismatchKeys・前回の試行・端末の診断(clientDiag)を記録(INV-14 / INV-03 / INV-07・functions/src/index.ts・snapshotPartsWriter.ts・snapshotStorageFormat.ts・saveFailureAlert.ts)。
+
+- feat: 週単位の分割保存 段階 C の下ごしらえ(サーバー側・保存の挙動は変わらない)。変わった部品だけ送る保存リクエストを受けるための純関数を足した: 送られた部品の検査・解凍・中身からのハッシュ計算(端末の申告ハッシュは送っていない部品にだけ使う・ui の形も検査)と、送っていない部品の申告ハッシュを目次と照合して違えば何も書かずに「送り直して」と返す判定(版数照合のあと・目次が旧形式/無い/壊れているときも同じ)。core を送らない保存は目次の管理データ件数を引き継ぎ、空データ上書き拒否は core を送ったときだけ効く。従来の形の保存は同じ道を同じ結果で通る(INV-14・INV-03・INV-07・functions/src/snapshotPartsWriter.ts・件数の数え方は中身を変えずに functions/src/classroomManagementCount.ts へ移した・テスト snapshotPartsWriter.test.ts・仕様 spec-save-restore §9-4)
+- feat: 週単位の分割保存 段階 C(変わった部品だけ送る)の下ごしらえとして、共有の純関数を足した(アプリの挙動は変わらない・まだどこからも呼ばない)。差分の保存リクエストの形の検査(部品キーが送る／送らないにちょうど 1 回ずつ・週キーの書式と番号の付け方・ハッシュの書式)、送られた週の中身と申告キーの照合、並びから全体ハッシュの入力を作る関数、食い違いのあとの送り直しの判定(1 回目=キーを足した差分・2 回目=全量・3 回目=あきらめる)。後続のサーバー・端末の作業がこれを使う(src/utils/classroomSnapshotParts.ts・functions へ複製・テスト classroomSnapshotParts.test.ts・仕様 spec-save-restore §9-4)
+
 ## v1.5.741 (2026-12-03)
 
 - fix: メモリの使いすぎを減らした(利用者から「ブラウザが Out of Memory の画面になる」と報告 2026-12-03 への対策。落ちたときの操作は未確認)。計測(日大前校の形・手元): 常駐 155→42MB・週送りを続けたときの山 約 1,000→150MB・生徒日程表タブを開いた後 265→77MB。未保存判定の等価関係は変えていない(INV-02・内部の変更)。App.tsx に全文の署名を戻さない配線テストつき。未保存判定のデータ署名が教室データ全体の JSON 文字列(本番大の教室で 1 本 15〜17MB)で、何世代も残って常駐ヒープ約 155MB のうち約 114MB を占め、盤面を 1 回変える・週を送るたびに約 90MB のごみを出していた。署名の各部分を JSON 文字列の短い要約(長さ＋53bit ハッシュ 2 本)にして署名を数百文字にした。比較(等しいか)にしか使わないので未保存判定の挙動は変わらない。配布用盤面の公開署名(前回と同じなら公開しない)も同じく要約にした(token・教室名・外部生は署名に残す)(新規 src/utils/dataSignatureDigest.ts・src/App.tsx・回帰テスト dataSignatureDigest.test.ts)

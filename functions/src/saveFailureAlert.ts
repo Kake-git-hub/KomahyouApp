@@ -47,7 +47,7 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback:
 }
 export const SAVE_FAILURE_ALERT_COLLECTION = 'saveFailureAlerts'
 
-export const SAVE_FAILURE_ALERT_KINDS = ['stale-version', 'readback-failed', 'data-loss-guard', 'snapshot-too-large', 'write-failed', 'capacity-warning', 'snapshot-assembly-failed', 'client-too-old', 'split-capacity-notice', 'auto-backup-failed'] as const
+export const SAVE_FAILURE_ALERT_KINDS = ['stale-version', 'readback-failed', 'data-loss-guard', 'snapshot-too-large', 'write-failed', 'capacity-warning', 'snapshot-assembly-failed', 'client-too-old', 'split-capacity-notice', 'auto-backup-failed', 'parts-invalid'] as const
 export type SaveFailureAlertKind = (typeof SAVE_FAILURE_ALERT_KINDS)[number]
 
 export const SAVE_FAILURE_ALERT_LABELS: Readonly<Record<SaveFailureAlertKind, string>> = {
@@ -61,6 +61,7 @@ export const SAVE_FAILURE_ALERT_LABELS: Readonly<Record<SaveFailureAlertKind, st
   'client-too-old': '古い版の画面からの保存を拒否(分割形式を読めない版・§9-7-3)',
   'split-capacity-notice': '分割保存の部品か 1 回の書き込みが上限の 50% を超えた(保存は成功・第 2 段の着手の合図)',
   'auto-backup-failed': '15 分ごとの自動バックアップがこの会社で失敗(その回の時点が作られていないか、作られたあとの間引き・Drive の記録で止まった・ほかの会社は続行)',
+  'parts-invalid': '差分保存の部品が不正で保存を拒否(partsSave の形・解凍・週キー・baseVersion・段階 C)',
 }
 
 /** 何を見れば原因に近づけるか(種類ごと)。メール本文に載せる。 */
@@ -75,6 +76,7 @@ export const SAVE_FAILURE_ALERT_HINTS: Readonly<Record<SaveFailureAlertKind, str
   'client-too-old': 'その端末は段階 A(v1.5.651)より古い画面で分割形式の教室を開いている(空の教室に見えている可能性)。室長に一度ハードリロード(Ctrl+Shift+R)してもらう。未保存の内容は端末の失敗時バックアップ JSON と「開発者へ送る」の控えにある。detail に端末の版。',
   'split-capacity-notice': 'まだ保存はできている。detail の数値(core/board の部品サイズ・書き込み件数/合計)を見て、第 2 段(部品の先書き・specialSessions の講習ごとの分割・docs/spec-save-restore.md §9-3-7 / §9-4-5)を起票する。この通知は教室ごとに 1 日 1 通。',
   'auto-backup-failed': '★まず要約 workspaceAutoBackupSummaries にその回の時点があるかを見る(無ければ書く前に失敗・あれば要約を書いたあとの間引きや Drive の記録で失敗)。detail の原因文と関数ログ [AutoBackup] を見る。Storage の書き込み・Firestore の読み取り・設定(WORKSPACE_AUTO_BACKUP_LAYOUT)を疑う。続けて起きるなら復元できる時点が増えないので早めに直す(docs/spec-save-restore.md §10-4)。この通知は会社ごとに 1 時間に 1 通。',
+  'parts-invalid': 'detail の理由の印(format / key-missing:… / key-extra:… / hash-invalid:… / week-key-mismatch:… / decode-failed:… / json-invalid:… / content-invalid:… / sent-too-large / decoded-too-large:… / base-version-missing)を見る。続けて起きるなら端末の分割・ハッシュ計算(src/integrations/firebase の差分送信)とサーバーの検査(functions/src/snapshotPartsWriter.ts buildSnapshotPartsFromPartsSave)の食い違いを疑う。利用者には通常の保存失敗が出ている(内容は端末の失敗時バックアップ JSON にある・docs/spec-save-restore.md §9-4-7)。',
 }
 
 /** 教室ごとの間引き: 前回送信から 1 時間未満なら送らない。送信記録が無ければ送る。 */
@@ -151,7 +153,10 @@ export function buildSaveFailureAlertMail(input: SaveFailureAlertMailInput): { s
     // 自動バックアップの失敗は教室の保存ではないので、saveAttempts・操作痕跡・版履歴のパスは出さない(調査を誤誘導しない・regression-reviewer 低-4)。
     isAutoBackupFailure ? `要約(一覧の正本): workspaces/${input.workspaceKey}/workspaceAutoBackupSummaries/  → その回の時点が無いか、Google Drive の状態だけ failed かを見る` : null,
     isAutoBackupFailure ? `Storage: gs://<bucket>/workspace-auto-backups/${input.workspaceKey}/15min/  → 要約の無い時点フォルダは取り残しの掃除(cleanupOldSaveAttempts・既定は空実行)が消す` : null,
-    isAutoBackupFailure ? null : input.kind === 'data-loss-guard' ? '(保存前に止めたので saveAttempts には残らない)' : `saveAttempts: ${attemptPath}`,
+    isAutoBackupFailure ? null
+      : input.kind === 'data-loss-guard' ? '(保存前に止めたので saveAttempts には残らない)'
+        : input.kind === 'parts-invalid' ? '(受け付けで止めたので saveAttempts には残らない)'
+          : `saveAttempts: ${attemptPath}`,
     isAutoBackupFailure ? null : `操作痕跡(前回保存以降・保存に相乗り): workspaces/${input.workspaceKey}/classroomSnapshots/${input.classroomId}/operationTraces/`,
     isAutoBackupFailure ? null : `版履歴(保存ごと・gzip): gs://<bucket>/classroom-save-history/${input.workspaceKey}/${input.classroomId}/  → tools/snapshot-diff.mjs で前後を比べる`,
     isAutoBackupFailure
