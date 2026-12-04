@@ -15,6 +15,7 @@
 ## 未リリース
 
 - feat: 分割保存 段階 C の端末の台帳(教室ごとの「サーバーの目次の部品ハッシュ」・メモリだけ)を追加。読込で目次の教室だけ記録(旧形式の教室は記録しない・INV-14)、保存成功の応答の partHashes を版数と組で記録(無ければその教室を消す・失敗では触らない)、ログアウト・教室を開く・各種の復元・JSON 読込・Feature B 読込・初期設定のリセットで消す(INV-08)。送り方はまだ変えない(classroomSnapshotPartsLedger.ts・workspaceStore.ts・adminFunctions.ts・App.tsx)
+- feat: 分割保存 段階 C の端末の差分送信。開発用教室・テスト教室だけ(新フラグ weeklySplitDeltaSave・development-only)、保存を「変わった部品だけ」(partsSave)で送る。送る部品は毎回手元の中身から分割＋全部品のハッシュで決め(参照で省かない・INV-02)、ハッシュはサーバーと同じ計算(実データ形で突合・INV-14)。食い違いは同じ saveId・同じ中身で 1 回目=返された部品を足して、2 回目=全量、3 回目はあきらめて通常の失敗(INV-03・App の一時エラー 3 回とは別に数える)。非対応・形の不正・手元の検査に落ちた・準備に失敗したときは従来の形(教室データ全体)で 1 回送り直し、保存を止めない。本番の教室は従来の形のまま。失敗時の控え・JSON 退避は従来どおり(INV-07 に触れない)(snapshotPartsSaveRequest.ts・adminFunctions.ts・saveProgressMessages.ts・featureRollout.ts・developmentStatusLedger.ts・INV-14 マトリクス +2 行) INV-02 / INV-03 / INV-07 / INV-14
 
 ## v1.5.742 (2026-12-04)
 

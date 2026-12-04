@@ -231,6 +231,15 @@ export const featureRolloutRegistry = {
     scope: 'all-classrooms',
     description: 'Server writes classroom snapshots as a manifest plus per-week parts (1MiB document limit fix); the server predicate is authoritative.',
   },
+  // 週単位の分割保存 段階 C(docs/spec-save-restore.md §9-4・docs/plan-2026-12-04-weekly-split-delta-save.md・2026-12-04):
+  // 端末が「変わった部品だけ」送る(partsSave)。ON の教室の保存は台帳と比べて違う部品だけ送り、食い違い・非対応のときは
+  // 送り直す/従来の形(payload 全体)へ切り替える(src/integrations/firebase/snapshotPartsSaveRequest.ts)。
+  // OFF: 従来の形のまま(本番の教室は 1 つも変えない)。★権威はクライアント(サーバーは v1.5.742 から全教室で partsSave を受けられる)。
+  // オーナー了承(2026-12-04「開発用教室から始める」)で開発用教室・テスト教室だけ。昇格は確認リストと保存の記録(saveAttempts の sendMode・clientDiag)を見てオーナーが決める。
+  weeklySplitDeltaSave: {
+    scope: 'development-only',
+    description: 'Client sends only changed snapshot parts (partsSave delta) with resend/fallback to the full legacy payload.',
+  },
   // 講習の日程公開トグル(docs/spec-special-session-submission.md §B-2 / docs/spec-parent-portal.md §0-8・オーナー確定 2026-11-03)。
   // ON: 特別講習データの各講習に「日程: 非公開／公開」トグルを出し、新しく作る講習は非公開で始める。
   //   非公開の間は提出用QRに講習コマを載せず(提出前・提出後とも)、提出後の画面では組まれたコマを隠す。

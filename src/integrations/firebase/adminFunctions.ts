@@ -4,7 +4,9 @@ import { type AppSnapshotPayload, type WorkspaceClassroom } from '../../types/ap
 import { ensureFirebaseAuthenticatedUser, getFirebaseFirestoreInstance, getFirebaseFunctionsInstance } from './client'
 import { getFirebaseBackendConfig } from './config'
 import { sanitizeForFirestore } from './firestoreSanitize'
-import { recordClassroomSnapshotPartsLedgerFromSaveResponse } from './classroomSnapshotPartsLedger'
+import { getClassroomSnapshotPartsLedger, recordClassroomSnapshotPartsLedgerFromSaveResponse } from './classroomSnapshotPartsLedger'
+import { hashSnapshotPartInputInBrowser } from './snapshotPartsClientRead'
+import { createPartsSaveCallable, resolveBrowserPartsSaveDeps, shouldSendPartsSaveForClassroom, type PartsSaveRequestBody } from './snapshotPartsSaveRequest'
 import { getClassroomSnapshotVersion, setClassroomSnapshotVersion } from './classroomSnapshotVersions'
 import type { OperationEvent } from '../../utils/operationLog'
 import type { OperationTraceEntry } from '../../utils/operationTrace'
@@ -140,6 +142,21 @@ type SaveClassroomSnapshotRequest = {
   // サーバーが classroomSnapshots/{id}/operationTraces/{saveId} へ残す(保持 90 日)。詳細は src/utils/operationTrace.ts。
   operationTrace?: OperationTraceEntry[]
 }
+
+/**
+ * 保存の callable に実際に送るリクエスト。従来の形は payload(教室データ全体)、段階 C の差分は payload の代わりに partsSave
+ * (開発用教室・テスト教室だけ・src/integrations/firebase/snapshotPartsSaveRequest.ts)。
+ */
+type SaveClassroomSnapshotCallableRequest = Omit<SaveClassroomSnapshotRequest, 'payload'> & {
+  payload?: AppSnapshotPayload
+  partsSave?: PartsSaveRequestBody
+}
+
+/**
+ * 教室ごとの「前回の保存で、この関数の開始から成功の応答までにかかった合計 ms」(段階 C の partsSave.diag.previousSaveTotalMs)。
+ * 確認用の記録だけ(保存の可否・中身には使わない)。モジュール変数(タブを開き直せば消える)。
+ */
+const previousSaveTotalMsByClassroom = new Map<string, number>()
 
 export type SaveClassroomSnapshotOptions = {
   developmentOnly?: boolean
@@ -376,10 +393,11 @@ export async function saveClassroomSnapshotViaFunction(
   partHashes?: Record<string, string>
   sendMode?: string
 }> {
+  const startedAtMs = Date.now()
   await ensureFirebaseAuthenticatedUser()
   const functions = requireFunctions()
   const config = getFirebaseBackendConfig()
-  const callable = httpsCallable<SaveClassroomSnapshotRequest, {
+  const rawCallable = httpsCallable<SaveClassroomSnapshotCallableRequest, {
     classroomId: string
     savedAt: string
     saveId: string
@@ -395,6 +413,17 @@ export async function saveClassroomSnapshotViaFunction(
   }>(functions, resolveSaveClassroomSnapshotCallableName(options), { timeout: 120_000 })
   // A1: このタブが把握している版数を baseVersion として送る(未読込なら undefined=照合スキップ)。
   const baseVersion = getClassroomSnapshotVersion(input.classroomId)
+  // 段階 C(docs/spec-save-restore.md §9-4-2・§9-4-3): 開発用教室・テスト教室(フラグ weeklySplitDeltaSave)で crypto.subtle が使えれば、
+  // 下の従来の形のリクエストから payload を外して「変わった部品だけ」(partsSave)で送る。台帳は版数の台帳と同じ版数のときだけ使う
+  // (違えば null＝全量)。食い違いの送り直し(同じ saveId・同じ中身)・非対応や形の不正での従来の形への切り替えは包んだ callable の中。
+  // ほかの教室(本番)は従来の形のまま(rawCallable をそのまま使う)。
+  const callable = shouldSendPartsSaveForClassroom(input.classroomId)
+    ? createPartsSaveCallable<SaveClassroomSnapshotCallableRequest, Awaited<ReturnType<typeof rawCallable>>>(rawCallable, {
+      ledgerHashes: getClassroomSnapshotPartsLedger(input.classroomId, baseVersion),
+      previousSaveTotalMs: previousSaveTotalMsByClassroom.get(input.classroomId),
+      deps: resolveBrowserPartsSaveDeps(hashSnapshotPartInputInBrowser),
+    })
+    : rawCallable
   const result = await callable({
     workspaceKey: config.workspaceKey,
     ...input,
@@ -408,6 +437,7 @@ export async function saveClassroomSnapshotViaFunction(
   // 段階 C(§9-4-2): 版数と対で、サーバーの目次の部品ハッシュを台帳へ(無ければその教室の台帳を消す＝次は全量)。
   // 失敗(例外)のときはここへ来ない＝台帳に触らない。
   recordClassroomSnapshotPartsLedgerFromSaveResponse(input.classroomId, result.data)
+  previousSaveTotalMsByClassroom.set(input.classroomId, Date.now() - startedAtMs)
   return result.data
 }
 
