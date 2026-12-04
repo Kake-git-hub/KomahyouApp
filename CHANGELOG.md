@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- feat: 学年ごとの講習期間(§A-2)の作業 1。講習に任意項目 studentBasePeriod / gradePeriods の型を足し、生徒の期間を決める 1 本の関数 resolveStudentLecturePeriod(開始日の学年を生年月日だけで引く)・全体の期間の計算・行の検査・一覧の添え書き・新学年の注記を純関数で用意(lectureGradePeriods.ts＋テスト)。まだどこからも呼ばないので動作は変わらない(INV-09)
 - docs: 学年ごとの講習期間をオーナー確定(2026-12-04・Q1〜Q5 すべておすすめ)。正本 spec-special-session-submission §A-2 を新設し、実装計画 docs/plan-2026-12-04-lecture-grade-periods.md を作成。設計案の写しは削除。spec-auto-assign-rules §D-2 につなぎ機能の 2 段の撤去予定を追記、spec-index と進行中テーマ台帳(2 行)を追随(コードの動作は変えない)
 
 ## v1.5.745 (2026-12-04)

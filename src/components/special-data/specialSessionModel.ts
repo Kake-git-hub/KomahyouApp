@@ -1,3 +1,5 @@
+import type { LectureGradePeriodRow, LecturePeriod } from './lectureGradePeriods'
+
 // 講習集計結果の「提出方法」。'qr'=保護者/講師がQRから提出、'manual'=室長が日程表の登録操作で確定。
 // 未設定=不明(この機能導入前に登録済みだった既存データ)。後方互換のため optional。
 export type SubmissionMethod = 'qr' | 'manual'
@@ -206,6 +208,15 @@ export type SpecialSessionRow = {
    * ★判定は必ず isTeacherOnlySpecialSession を通す(各所で `=== true` を散らさない)。生徒向けの一覧は selectStudentFacingSpecialSessions。
    */
   teacherOnly?: boolean
+  /**
+   * 学年ごとの講習期間(オーナー確定 2026-12-04・spec-special-session-submission §A-2)。どちらも無い講習は今と完全に同じ。
+   * - studentBasePeriod … 標準の期間(どの行にも入っていない学年の生徒の期間)。
+   * - gradePeriods … 学年ごとの行。1 つの学年は 1 行にしか入れない。
+   * startDate / endDate は全学年を合わせた全体の期間(applyLectureGradePeriods が保存のたびに計算する)。
+   * ★生徒の期間は必ず resolveStudentLecturePeriod を通す(INV-09)。講師の期間は全体の期間。
+   */
+  studentBasePeriod?: LecturePeriod
+  gradePeriods?: LectureGradePeriodRow[]
 }
 
 /**
