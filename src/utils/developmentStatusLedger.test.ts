@@ -82,11 +82,11 @@ describe('分割保存の段階 C と段階 D の行(2026-12-04)', () => {
   const capacity = DEVELOPMENT_STATUS_LEDGER.find((entry) => entry.id === 'classroom-snapshot-capacity')!
   const archive = DEVELOPMENT_STATUS_LEDGER.find((entry) => entry.id === 'snapshot-old-weeks-archive')!
 
-  it('段階 C の行は「開発・テスト教室だけの機能」(保留の見出しより前)・次の一手はオーナーの 3 回の保存', () => {
+  it('段階 C の行は「開発・テスト教室だけの機能」(保留の見出しより前)・次の一手はオーナーの 4 回の保存(確認リスト ds-1)', () => {
     expect(capacity.stage).toBe('development-only')
     expect(capacity.featureKeys).toEqual(['weeklySplitDeltaSave'])
     expect(capacity.who).toBe('owner')
-    expect(capacity.nextAction).toMatch(/3 回保存/u)
+    expect(capacity.nextAction).toMatch(/4 回保存/u)
     expect(capacity.nextAction).toMatch(/全教室/u)
     expect(capacity.summary).not.toMatch(/古い週/u)
     const firstOnHold = DEVELOPMENT_STATUS_LEDGER.findIndex((entry) => entry.stage === 'on-hold')

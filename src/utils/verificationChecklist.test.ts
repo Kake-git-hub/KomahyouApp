@@ -1641,10 +1641,16 @@ describe('第147版(2026-12-04・v1.5.743 で入る): 分割保存の段階 C(�
     expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
   })
 
-  it('操作 = コマを動かして保存 → テンプレを 1 か所変えて保存 → もう一度コマを動かして保存。確認 = 3 回とも「最新データ」・読み込み直しても残る(数字は求めない)', () => {
+  it('操作 = コマを動かして保存 → テンプレを 1 か所変えて保存 → もう一度コマを動かして保存を 2 回(計 4 回)→ 読み込み直す。確認 = どの保存も「最新データ」・読み込み直しても残る(数字は求めない)', () => {
+    // 最終レビュー(2026-12-04): テンプレの保存は量と時間の判定の対象外。普段の保存(3 回目)の時間は 4 回目の記録に入るので、普段の保存を 2 回にする。
+    expect(item!.steps).toHaveLength(3)
     const steps = item!.steps.join(' ')
     expect(steps).toMatch(/コマ.*保存.*テンプレ.*保存.*コマ.*保存/u)
+    expect(item!.steps[2]).toMatch(/2 回/u)
+    expect(item!.steps[2]).toMatch(/読み込み直/u)
     const check = (item!.check ?? []).join(' ')
+    expect(check).toContain('どの保存も')
+    expect(check).not.toContain('3 回とも')
     expect(check).toContain('「最新データ」')
     expect(check).toMatch(/読み込み直/u)
     // 送った量や時間は Claude が保存の記録を読んで確かめる(tools/save-attempts-report.mjs)。オーナーに数字の確認を求めない。

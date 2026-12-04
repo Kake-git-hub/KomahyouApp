@@ -1,9 +1,10 @@
 // 保存の記録(saveAttempts)を読む道具の回帰防止テスト(週単位の分割保存 段階 C の確認・オーナー指示 2026-12-04)。
 // 主目的: (1) 記録の並びから 1 保存 1 行と判定を作る、(2) 差分の保存が 0 件なら終了コード 2、
-//         (3) 300KB 超・端末の合計時間の中央値 5 秒超・失敗の残りはそれぞれ終了コード 1、
+//         (3) 300KB 超・保存の通信の合計(端末)の中央値 5 秒超・失敗の残りはそれぞれ終了コード 1、
 //         (4) base-mismatch → 同じ saveId の成功は「送り直しで成功」と数える、
-//         (5) 端末の合計時間は「次の保存の記録」の previousSaveTotalMs から取る(最後の保存は「次の保存待ち」)、
+//         (5) 保存の通信の合計(端末)は「次の保存の記録」の previousSaveTotalMs から取る(最後の保存は「次の保存待ち」)、
 //         (6) 出す項目は白リストだけ(UID・端末情報・エラー文・中身らしい項目を出さない)。
+//         (7) 300KB・5 秒の判定は普段の差分の保存(週の部品 2 個以下・キーが切られていない)だけ。テンプレの保存などは「判定の対象外(参考)」。
 import { describe, expect, it } from 'vitest'
 import {
   AC6_MAX_REQUEST_BYTES,
@@ -131,7 +132,7 @@ describe('toSaveAttemptRecord(出す項目の白リスト)', () => {
 })
 
 describe('buildSaveAttemptsReport(行)', () => {
-  it('古い順に 1 保存 1 行。端末の合計時間は次の保存の記録から、最後の保存は「次の保存待ち」', () => {
+  it('古い順に 1 保存 1 行。保存の通信の合計(端末)は次の保存の記録から、最後の保存は「次の保存待ち」', () => {
     const shuffled = [typicalThreeSaves()[2], typicalThreeSaves()[0], typicalThreeSaves()[1]]
     const report = buildSaveAttemptsReport(shuffled)
     expect(report.rows.map((row) => row.saveId)).toEqual(['a', 'b', 'c'])
@@ -140,7 +141,7 @@ describe('buildSaveAttemptsReport(行)', () => {
     expect(report.rows[1]).toMatchObject({ timeJst: '2026-12-05 10:05:00', snapshotVersion: 11, sendMode: 'delta', sentPartCount: 1, sentPartKeys: ['week:2026-12-01'], requestKb: 40, serverMs: 900, buildMs: 200, resendCount: 0, result: 'ok' })
   })
 
-  it('失敗した保存には端末の合計時間を付けない(次の記録の値はその前の成功の分)', () => {
+  it('失敗した保存には保存の通信の合計(端末)を付けない(次の記録の値はその前の成功の分)', () => {
     const records = [
       attempt({ saveId: 'a', savedAt: '2026-12-05T01:00:00.000Z' }),
       attempt({ saveId: 'b', savedAt: '2026-12-05T01:01:00.000Z', status: 'stale', verified: false, clientDiag: { attempt: 1, buildMs: 5, previousSaveTotalMs: 3000 } }),
@@ -185,7 +186,7 @@ describe('buildSaveAttemptsReport(判定と終了コード)', () => {
       ['no-remaining-failure', 'ok'],
     ])
     expect(report.verdict.deltaCount).toBe(2)
-    // 中央値は差分の保存で端末の合計時間が分かるもの(b = 2500)だけ。全量(a = 6000)は入れない。
+    // 中央値は差分の保存で保存の通信の合計(端末)が分かるもの(b = 2500)だけ。全量(a = 6000)は入れない。
     expect(report.verdict.clientTotalMedianMs).toBe(2500)
   })
 
@@ -194,7 +195,7 @@ describe('buildSaveAttemptsReport(判定と終了コード)', () => {
     expect(buildSaveAttemptsReport([attempt({ sendMode: 'full' }), attempt({ saveId: 'b', sendMode: 'legacy', savedAt: '2026-12-05T02:00:00.000Z' })]).verdict.exitCode).toBe(2)
   })
 
-  it('差分はあるが端末の合計時間がまだ 1 つも分からない(差分は最後の 1 回だけ) → 2', () => {
+  it('差分はあるが保存の通信の合計(端末)がまだ 1 つも分からない(差分は最後の 1 回だけ) → 2', () => {
     const report = buildSaveAttemptsReport([attempt({ saveId: 'a', sendMode: 'full' }), attempt({ saveId: 'b', savedAt: '2026-12-05T02:00:00.000Z', clientDiag: { attempt: 1, buildMs: 5, previousSaveTotalMs: 9000 } })])
     expect(report.verdict.checks.find((check) => check.id === 'client-total-median').state).toBe('insufficient')
     expect(report.verdict.exitCode).toBe(2)
@@ -211,7 +212,7 @@ describe('buildSaveAttemptsReport(判定と終了コード)', () => {
     expect(buildSaveAttemptsReport(records).verdict.exitCode).toBe(0)
   })
 
-  it(`端末の合計時間の中央値が 5 秒(${CLIENT_TOTAL_MEDIAN_MAX_MS}ms)を超える → 1`, () => {
+  it(`保存の通信の合計(端末)の中央値が 5 秒(${CLIENT_TOTAL_MEDIAN_MAX_MS}ms)を超える → 1`, () => {
     const records = typicalThreeSaves()
     records[2].clientDiag.previousSaveTotalMs = CLIENT_TOTAL_MEDIAN_MAX_MS + 1
     const report = buildSaveAttemptsReport(records)
@@ -271,5 +272,55 @@ describe('formatSaveAttemptsReport / formatJstDateTime', () => {
     const keys = Array.from({ length: 20 }, (_, index) => `week:2026-01-${String(index + 1).padStart(2, '0')}`)
     const text = formatSaveAttemptsReport(buildSaveAttemptsReport([attempt({ sendMode: 'full', sentPartCount: 35, sentPartKeys: keys })]), { classroomId: 'room', sinceIso: '2026-12-05T00:00:00.000Z' })
     expect(text).toContain('他 15')
+  })
+})
+
+describe('判定の対象は「普段の保存」だけ(週の部品 2 個以下の差分・最終レビュー 2026-12-04)', () => {
+  /** ds-1 の 4 回: 1 全量 / 2 テンプレの保存(先の週がまとめて送られる) / 3・4 普段の保存。 */
+  function fourSaves() {
+    const templateWeeks = Array.from({ length: 12 }, (_, index) => `week:2026-12-${String(index + 1).padStart(2, '0')}`)
+    return [
+      attempt({ saveId: 'a', savedAt: '2026-12-05T01:00:00.000Z', sendMode: 'full', sentPartCount: 30, requestBytes: 700 * 1024, clientDiag: { attempt: 1, buildMs: 300 } }),
+      attempt({ saveId: 'b', savedAt: '2026-12-05T01:05:00.000Z', sentPartCount: 13, sentPartKeys: ['core', ...templateWeeks], requestBytes: 900 * 1024, clientDiag: { attempt: 1, buildMs: 200, previousSaveTotalMs: 6000 } }),
+      attempt({ saveId: 'c', savedAt: '2026-12-05T01:10:00.000Z', sentPartCount: 2, sentPartKeys: ['board', 'week:2026-12-01'], clientDiag: { attempt: 1, buildMs: 180, previousSaveTotalMs: 9000 } }),
+      attempt({ saveId: 'd', savedAt: '2026-12-05T01:15:00.000Z', sentPartCount: 1, sentPartKeys: ['week:2026-12-01'], clientDiag: { attempt: 1, buildMs: 150, previousSaveTotalMs: 2500 } }),
+    ]
+  }
+
+  it('テンプレの保存(週の部品が 3 個以上)は 300KB 超・時間が長くても判定に入れない → 0', () => {
+    const report = buildSaveAttemptsReport(fourSaves())
+    expect(report.rows.map((row) => row.judged)).toEqual([false, false, true, true])
+    expect(report.verdict.exitCode).toBe(0)
+    expect(report.verdict.deltaCount).toBe(2)
+    // 中央値は普段の保存 c(= 2500・d の記録から)だけ。テンプレの保存 b(= 9000)は入れない。
+    expect(report.verdict.clientTotalMedianMs).toBe(2500)
+  })
+
+  it('対象外の差分の行には「判定の対象外(参考)」の印を出す', () => {
+    const text = formatSaveAttemptsReport(buildSaveAttemptsReport(fourSaves()), { classroomId: 'room', sinceIso: '2026-12-05T00:00:00.000Z' })
+    const lines = text.split('\n')
+    expect(lines.find((line) => line.includes('10:05:00'))).toContain('判定の対象外(参考)')
+    expect(lines.find((line) => line.includes('10:15:00'))).not.toContain('判定の対象外')
+    expect(text).toContain('保存の通信の合計(端末)')
+    expect(text).not.toContain('端末の合計 ')
+  })
+
+  it('週の部品がちょうど 2 個なら対象・3 個なら対象外', () => {
+    const two = buildSaveAttemptsReport([attempt({ sentPartCount: 3, sentPartKeys: ['core', 'week:2026-12-01', 'week:2026-12-08'] })])
+    expect(two.rows[0].judged).toBe(true)
+    const three = buildSaveAttemptsReport([attempt({ sentPartCount: 3, sentPartKeys: ['week:2026-12-01', 'week:2026-12-08', 'week:2026-12-15'] })])
+    expect(three.rows[0].judged).toBe(false)
+  })
+
+  it('記録されたキーが 20 個で切られている(sentPartCount > 20)保存は対象外', () => {
+    const keys = ['core', 'board', ...Array.from({ length: 18 }, (_, index) => `x${index}`)]
+    const report = buildSaveAttemptsReport([attempt({ sentPartCount: 25, sentPartKeys: keys })])
+    expect(report.rows[0].judged).toBe(false)
+  })
+
+  it('対象の保存が 0 件(差分はテンプレの保存だけ)なら記録が足りない → 2(300KB 超でも 1 にしない)', () => {
+    const report = buildSaveAttemptsReport(fourSaves().slice(0, 2))
+    expect(report.verdict.exitCode).toBe(2)
+    expect(report.verdict.checks.find((check) => check.id === 'delta-request-size').state).toBe('insufficient')
   })
 })
