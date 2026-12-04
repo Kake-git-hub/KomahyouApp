@@ -16,6 +16,9 @@
 
 - feat: 分割保存 段階 C の端末の台帳(教室ごとの「サーバーの目次の部品ハッシュ」・メモリだけ)を追加。読込で目次の教室だけ記録(旧形式の教室は記録しない・INV-14)、保存成功の応答の partHashes を版数と組で記録(無ければその教室を消す・失敗では触らない)、ログアウト・教室を開く・各種の復元・JSON 読込・Feature B 読込・初期設定のリセットで消す(INV-08)。送り方はまだ変えない(classroomSnapshotPartsLedger.ts・workspaceStore.ts・adminFunctions.ts・App.tsx)
 - feat: 分割保存 段階 C の端末の差分送信。開発用教室・テスト教室だけ(新フラグ weeklySplitDeltaSave・development-only)、保存を「変わった部品だけ」(partsSave)で送る。送る部品は毎回手元の中身から分割＋全部品のハッシュで決め(参照で省かない・INV-02)、ハッシュはサーバーと同じ計算(実データ形で突合・INV-14)。食い違いは同じ saveId・同じ中身で 1 回目=返された部品を足して、2 回目=全量、3 回目はあきらめて通常の失敗(INV-03・App の一時エラー 3 回とは別に数える)。非対応・形の不正・手元の検査に落ちた・準備に失敗したときは従来の形(教室データ全体)で 1 回送り直し、保存を止めない。本番の教室は従来の形のまま。失敗時の控え・JSON 退避は従来どおり(INV-07 に触れない)(snapshotPartsSaveRequest.ts・adminFunctions.ts・saveProgressMessages.ts・featureRollout.ts・developmentStatusLedger.ts・INV-14 マトリクス +2 行) INV-02 / INV-03 / INV-07 / INV-14
+- feat: 分割保存 段階 C の確認の道具 `tools/save-attempts-report.mjs`(読み取りだけ・Firestore の runQuery だけ・`--workspace`・`--classroom` 必須)。保存の記録(saveAttempts)を 1 保存 1 行(時刻・版数・送り方・送った部品・送った量・サーバーの時間・端末の合計時間〔次の保存の記録から〕・送り直し・結果)で出し、差分の送った量 300KB 以下・端末の合計時間の中央値 5 秒以内・食い違いのあと同じ saveId で成功・失敗の残りなしを判定(終了コード 0 / 1 / 2)。出す項目は白リストだけ(UID・端末情報・エラー文は出さない)。オーナーは開発用教室でいつもどおり保存するだけ・数字は Claude が読む(オーナー指示 2026-12-04・純関数 save-attempts-report.lib.mjs とテスト)
+- fix: 分割保存 段階 C の端末の軽い直し(Task 5 のレビュー)。食い違いの送り直しで部品の組み直し(圧縮など)に失敗したら、準備の失敗と同じく従来の形で 1 回送る(保存を止めない)。端末の診断の数値も端末で 0〜600000 に収め、送り直しの buildMs は組み直しの時間だけと明記(snapshotPartsSaveRequest.ts) INV-03
+- chore: 確認リストに分割保存 段階 C の確認 ds-1(開発用教室・コマを動かして保存 → テンプレを変えて保存 → もう一度動かして保存し読み込み直す。数字は求めない・版は据え置き)。進行中テーマ台帳の classroom-snapshot-capacity を「開発・テスト教室だけの機能」へ移し(次の一手=オーナーが 3 回保存 → Claude が記録を読む → 全教室へ)、段階 D(古い週の整理)を保留の別の行 snapshot-old-weeks-archive に分けた。仕様 §9 の見出し・§9-17(照合の順・buildMs・確認の道具)、戻し手順(Functions の反映は授業時間外に)・監視の手順(道具の使い方)、記憶を今の状態に更新
 
 ## v1.5.742 (2026-12-04)
 

@@ -36,6 +36,11 @@
   - `capacity-warning` … 保存は成功したが使用率 85% 以上（件名は【容量注意】・**教室ごとに 1 日 1 通**・間引きは `saveFailureAlerts/{classroomId}__capacity`）
 - **教室ごとに 1 時間に 1 通**（`workspaces/{ws}/saveFailureAlerts/{classroomId}.lastSentAt`）。送らなかった分も `occurrenceCount`／`lastOccurredAt` に数える。
   メールの失敗は保存の応答に影響しない（関数ログ `[SaveFailureAlert]`）。純粋ロジックは `functions/src/saveFailureAlert.ts`。
+- **保存の記録を読む道具（2026-12-04・分割保存 段階 C の確認・読み取りだけ）**:
+  `export FIRESTORE_ACCESS_TOKEN=$(node tools/prod-readonly-token.mjs)` → `node tools/save-attempts-report.mjs --workspace main --classroom <id> [--since <ISO 日時>] [--json]`。
+  1 保存 1 行（時刻 JST・版数・送り方 legacy/full/delta・送った部品・送った量・サーバーの時間・端末の合計時間〔次の保存の記録から・最後の保存は「次の保存待ち」〕・送り直し・結果）と判定
+  （差分の送った量 300KB 以下・端末の合計時間の中央値 5 秒以内・食い違い〔base-mismatch〕のあと同じ saveId で成功・失敗の残りなし）。
+  終了コード 0 = よし／1 = だめな項目あり／2 = 記録が足りない（差分の保存がまだ無いなど）。UID・端末情報・エラー文は出さない。`--since` 省略時は 3 日前から。
 
 ### 4. 利用者からの「要望・報告」（自動・実装済み 2026-09-04）
 

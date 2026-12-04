@@ -233,6 +233,13 @@ function nowMs() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
 }
 
+/** diag の数値の上限(サーバーの PARTS_SAVE_CLIENT_DIAG_MAX と同じ・端末でも 0〜600000 の整数に収める)。 */
+const PARTS_SAVE_DIAG_MAX_MS = 600000
+
+function clampDiagMs(value: number): number {
+  return Math.min(PARTS_SAVE_DIAG_MAX_MS, Math.max(0, Math.round(value)))
+}
+
 /**
  * 差分(partsSave)で送り、だめなら決まった形で送り直す・従来の形へ切り替える。callParts / callLegacy は同じ saveId で呼ぶ前提。
  */
@@ -273,10 +280,11 @@ export async function sendSnapshotWithPartsSave<T>(params: {
 
   let mismatchCount = 0
   for (;;) {
+    // buildMs: 1 回目は部品の準備(分割・ハッシュ・圧縮)の時間。送り直しのときは組み直し(足した部品の圧縮など)の時間だけ。
     const diag: PartsSaveDiag = {
       attempt: mismatchCount + 1,
-      buildMs: Math.max(0, Math.round(buildMs)),
-      ...(typeof params.previousSaveTotalMs === 'number' && Number.isFinite(params.previousSaveTotalMs) ? { previousSaveTotalMs: Math.max(0, Math.round(params.previousSaveTotalMs)) } : {}),
+      buildMs: clampDiagMs(buildMs),
+      ...(typeof params.previousSaveTotalMs === 'number' && Number.isFinite(params.previousSaveTotalMs) ? { previousSaveTotalMs: clampDiagMs(params.previousSaveTotalMs) } : {}),
     }
     try {
       const data = await params.callParts({ ...built.body, diag })
@@ -289,11 +297,17 @@ export async function sendSnapshotWithPartsSave<T>(params: {
         if (resend.sendMode === 'give-up') throw new PartsSaveGaveUpError(error)
         // 同じ saveId の送り直しは同じ中身(1 回目に作った分割とハッシュ・手元のデータから作り直さない)。返されたキーを sent へ移すだけ。
         const rebuildStartedAt = nowMs()
-        built = await buildPartsSaveBodyFromPrepared(
-          prepared,
-          { ledgerHashes: params.ledgerHashes, forceSentKeys: resend.sendMode === 'full' ? 'all' : resend.sentKeys },
-          params.deps,
-        )
+        try {
+          built = await buildPartsSaveBodyFromPrepared(
+            prepared,
+            { ledgerHashes: params.ledgerHashes, forceSentKeys: resend.sendMode === 'full' ? 'all' : resend.sentKeys },
+            params.deps,
+          )
+        } catch (rebuildError) {
+          // 組み直し(足した部品の圧縮など)に失敗 → 準備の失敗と同じく従来の形で 1 回(同じ saveId・同じ中身なので照合は通る)。
+          console.warn('[partsSave] 送り直しの部品の組み直しに失敗したため、教室データ全体で保存します。', rebuildError instanceof Error ? rebuildError.message : String(rebuildError))
+          return sendLegacy('prepare-failed', mismatchCount)
+        }
         buildMs = nowMs() - rebuildStartedAt
         continue
       }

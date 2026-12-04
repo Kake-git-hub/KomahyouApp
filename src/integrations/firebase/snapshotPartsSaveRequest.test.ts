@@ -373,6 +373,44 @@ describe('sendSnapshotWithPartsSave(送り方)', () => {
     expect(server.callParts).not.toHaveBeenCalled()
   })
 
+  it('食い違いの送り直しで部品の組み直し(圧縮)に失敗したら、従来の形で 1 回(準備の失敗と同じ道・Task 5 レビュー 1)', async () => {
+    const ledger = await ledgerWith({ 'week:2026-05-18': 'e'.repeat(64) })
+    const server = scriptedServer([mismatch(['core']), 'ok'])
+    let gzipCalls = 0
+    const deps = {
+      hash: hashSnapshotPartInputInBrowser,
+      // 1 回目(週 1 つ)だけ圧縮でき、送り直しで足す core の圧縮は失敗する。
+      gzipBase64: async (json: string) => {
+        gzipCalls += 1
+        if (gzipCalls > 1) throw new Error('gzip failed')
+        return gzipTextToBase64InBrowser(json)
+      },
+    }
+    const outcome = await sendSnapshotWithPartsSave({ payload: buildPayload(), ledgerHashes: ledger, callParts: server.callParts, callLegacy: server.callLegacy, deps })
+    expect(outcome).toMatchObject({ route: 'legacy', legacyReason: 'prepare-failed', mismatchResends: 1 })
+    expect(server.calls.map((call) => call.kind)).toEqual(['parts', 'legacy'])
+  })
+
+  it('diag の数値は端末でも 0〜600000 に収める(前回の合計 ms・組み立ての ms)', async () => {
+    const server = scriptedServer(['ok'])
+    let tick = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => {
+      tick += 1
+      return tick === 1 ? 0 : 5_000_000
+    })
+    try {
+      await sendSnapshotWithPartsSave({ payload: buildPayload(), ledgerHashes: null, previousSaveTotalMs: 9_999_999, callParts: server.callParts, callLegacy: server.callLegacy, deps: realDeps })
+    } finally {
+      spy.mockRestore()
+    }
+    const body = (server.calls[0] as { body: PartsSaveRequestBody }).body
+    expect(body.diag.previousSaveTotalMs).toBe(600000)
+    expect(body.diag.buildMs).toBe(600000)
+    const negative = scriptedServer(['ok'])
+    await sendSnapshotWithPartsSave({ payload: buildPayload(), ledgerHashes: null, previousSaveTotalMs: -5, callParts: negative.callParts, callLegacy: negative.callLegacy, deps: realDeps })
+    expect((negative.calls[0] as { body: PartsSaveRequestBody }).body.diag.previousSaveTotalMs).toBe(0)
+  })
+
   it('STALE(版数衝突)・already-exists・通信の失敗は送り直さずそのまま投げる(App の既存の扱いへ)', async () => {
     for (const error of [
       Object.assign(new Error('STALE_SNAPSHOT:別の端末でこの教室のデータが更新されています'), { code: 'functions/failed-precondition' }),
