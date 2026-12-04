@@ -150,3 +150,26 @@ describe('isDateAssignableForLectureItem', () => {
     expect(isDateAssignableForLectureItem('2026-01-01', {}, [extra])).toBe(true)
   })
 })
+
+describe('戻した在庫・出し直しの扱い', () => {
+  it('欠席や「ストックする」で戻した在庫(manual・A の期間)も、extraRanges に B の期間を渡すと B の期間の日で候補になる', () => {
+    const returned = { startDate: '2026-12-14', endDate: '2027-01-09' }
+    const extra = { startDate: '2027-01-11', endDate: '2027-01-31' }
+    expect(isDateAssignableForLectureItem('2027-01-12', returned, [])).toBe(false)
+    expect(isDateAssignableForLectureItem('2027-01-12', returned, [extra])).toBe(true)
+    expect(isDateAssignableForLectureItem('2027-01-11', returned, [extra])).toBe(true)
+    expect(isDateAssignableForLectureItem('2027-01-31', returned, [extra])).toBe(true)
+    expect(isDateAssignableForLectureItem('2027-02-01', returned, [extra])).toBe(false)
+  })
+
+  it('B に科目数を出し直すと B は対象から外れ、その期間の日の警告が戻る(データで決まる)', () => {
+    const before = session('B', '2027-01-11', '2027-01-31', { s001: input({ unavailableSlots: ['2027-01-12_1'] }) })
+    const after = session('B', '2027-01-11', '2027-01-31', { s001: input({ subjectSlots: { 数: 1 } }) })
+    const range = { startDate: A.startDate, endDate: A.endDate }
+    const resolve = (b: SpecialSessionRow) =>
+      resolveCrossSessionAssignableSessions({ specialSessions: [A, b], sessionId: 'A', studentId: 's001' }).map((s) => ({ startDate: s.startDate, endDate: s.endDate }))
+    expect(isLectureOutsideAllowedPeriods('2027-01-12', range, resolve(before))).toBe(false)
+    expect(resolve(after)).toEqual([])
+    expect(isLectureOutsideAllowedPeriods('2027-01-12', range, resolve(after))).toBe(true)
+  })
+})
