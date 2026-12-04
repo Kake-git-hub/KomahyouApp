@@ -1,7 +1,7 @@
 {
   "name": "komahyouapp",
   "private": true,
-  "version": "1.5.745",
+  "version": "1.5.746",
   "type": "module",
   "scripts": {
     "prebuild": "node tools/clean-dist.mjs",
