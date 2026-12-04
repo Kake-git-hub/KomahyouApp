@@ -99,6 +99,7 @@ import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveSchedule
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
+import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
 import { buildScheduleLessonHistoryResultMessage, formatLessonHistoryErrorMessage, isLessonHistoryClassroomMismatch, LESSON_HISTORY_CLASSROOM_MISMATCH_ERROR, parseScheduleLessonHistoryRequestMessage, type ScheduleLessonHistoryResultMessage } from '../../utils/lessonHistoryMessage'
 import { fetchStudentLessonHistoryViaFunction } from '../../integrations/firebase/adminFunctions'
@@ -11024,7 +11025,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     manualLectureStockCounts,
     manualLectureStockOrigins,
     fallbackLectureStockStudents,
-  }), [fallbackLectureStockStudents, manualLectureStockCounts, manualLectureStockOrigins, rawLectureStockEntries, specialSessions])
+    // 学年ごとの講習期間(§A-2-4): 項目の期間はその生徒の期間(自動割振の候補日・週の用意が追従する)。
+    students,
+  }), [fallbackLectureStockStudents, manualLectureStockCounts, manualLectureStockOrigins, rawLectureStockEntries, specialSessions, students])
 
   const lectureStockEntries = useMemo<GroupedLectureStockEntry[]>(() => {
     const entries = Array.from(lecturePendingItemsByEntryKey.entries())
@@ -11364,11 +11367,6 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     resolvePairConstraintSeverity(teacherId, primaryStudentId, otherStudent) !== 'none'
   ), [resolvePairConstraintSeverity])
 
-  const resolveSpecialSessionById = useCallback((sessionId?: string) => {
-    if (!sessionId) return null
-    return specialSessions.find((session) => session.id === sessionId) ?? null
-  }, [specialSessions])
-
   // 生徒×講習ごとの「ほかの講習の期間」(2026-12-04・lectureCrossSessionAssign.ts)。警告の毎レンダー計算で
   // 講習コマごとに全講習を舐めないよう、specialSessions が変わるまで結果を使い回す(memory komahyou-perf-multi-rule-optimization)。
   const resolveCrossSessionRangesCached = useMemo(() => {
@@ -11384,6 +11382,24 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       return ranges
     }
   }, [specialSessions])
+
+  // 生徒×講習ごとの「その生徒の講習期間」(学年ごとの講習期間・2026-12-04・spec-special-session-submission §A-2-4・INV-09)。
+  // 判定は resolveStudentLecturePeriod の 1 本。警告の毎レンダー計算で講習コマごとに引き直さないよう、
+  // specialSessions と名簿が変わるまで結果を使い回す。項目の無い講習は講習の startDate / endDate(今と同じ)。講習が無ければ null。
+  const resolveStudentLecturePeriodCached = useMemo(() => {
+    const cache = new Map<string, LecturePeriod | null>()
+    const sessionById = new Map(specialSessions.map((session) => [session.id, session]))
+    const studentById = new Map(students.map((student) => [student.id, student]))
+    return (studentId: string | null | undefined, sessionId: string | undefined): LecturePeriod | null => {
+      if (!sessionId) return null
+      const cacheKey = `${studentId ?? ''}\u0000${sessionId}`
+      if (cache.has(cacheKey)) return cache.get(cacheKey) ?? null
+      const session = sessionById.get(sessionId)
+      const period = session ? resolveStudentLecturePeriod(session, studentId ? studentById.get(studentId) : undefined) : null
+      cache.set(cacheKey, period)
+      return period
+    }
+  }, [specialSessions, students])
 
   const buildLecturePendingItems = (entry: GroupedLectureStockEntry) => {
     return lecturePendingItemsByEntryKey.get(entry.key)?.pendingItems.map((item) => ({ ...item })) ?? []
@@ -11836,7 +11852,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   })
 
   // 未消化振替の自動割振。講習(findBestLectureAutoAssignCandidate)と同一の規則・スコア中段を共有し、差分は
-  //   - 対象セルは「トリガーした講習の期間内」のみ(session.startDate〜endDate)
+  //   - 対象セルは「トリガーした講習のその生徒の期間内」のみ(period・学年ごとの講習期間 §A-2-4)
   //   - 振るい順(古い origin)を優先する末尾スコア(講習終了日優先と同じ作り)
   // の2点だけ。matchedItem(=振替元固定の pending item)は科目対応→振るい順→科目名で選ぶ。
   const findBestMakeupAutoAssignCandidate = (params: {
@@ -11844,13 +11860,14 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     pendingItems: MakeupAutoAssignPendingItem[]
     managedStudent: StudentRow
     studentKey: string
-    session: SpecialSessionRow
+    // トリガーした講習のその生徒の期間(resolveStudentLecturePeriod・学年ごとの講習期間 §A-2-4)。
+    period: LecturePeriod
   }): AutoAssignCandidateSearchResult<MakeupAutoAssignPendingItem> => findBestAutoAssignCandidate<MakeupAutoAssignPendingItem>({
     sourceWeeks: params.sourceWeeks,
     managedStudent: params.managedStudent,
     studentKey: params.studentKey,
     selectMatchedItem: ({ cell, teacher, studentGradeOnDate, slotKey, studentUnavailableSlots }) => {
-      if (!isDateWithinRange(cell.dateKey, params.session.startDate, params.session.endDate)) return null
+      if (!isDateWithinRange(cell.dateKey, params.period.startDate, params.period.endDate)) return null
       if (studentUnavailableSlots.has(slotKey)) return null
       return [...params.pendingItems]
         .sort((left, right) => {
@@ -12456,7 +12473,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
           }
 
           if (student.lessonType === 'special') {
-            const session = resolveSpecialSessionById(student.specialSessionId)
+            // その生徒の講習期間(学年ごとの講習期間・§A-2-4・INV-09)。項目の無い講習は講習の期間のまま。
+            const session = resolveStudentLecturePeriodCached(managedStudent?.id ?? student.managedStudentId, student.specialSessionId)
             // ほかの講習の期間(その生徒が出席不可日だけを出した講習)に置いた講習コマには出さない(2026-12-04・フラグに関係なくデータで決まる・INV-09)。
             if (isLectureOutsideAllowedPeriods(cell.dateKey, session, resolveCrossSessionRangesCached(managedStudent?.id ?? student.managedStudentId, student.specialSessionId))) {
               addWarning([currentLocationKey], '絶対事項: 講習期間内割振', true, true)
@@ -12471,7 +12489,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       const text = value.hasConstraintReason ? ['制約違反', ...reasons].join('\n') : reasons.join('\n')
       return [locationKey, { text, highlight: value.shouldHighlight, unavailableHighlight: unavailablePlacementKeys.has(locationKey) }] as const
     }))
-  }, [autoAssignRuleByKey, cells, isRuleApplicableCached, lectureConstraintGroups, managedStudentByAnyName, managedStudentById, managedStudentByRegisteredName, resolveBoardStudentDisplayName, resolveManagedTeacherForDesk, resolveCrossSessionRangesCached, resolvePairConstraintSeverity, resolveRegularTeacherIdsForStudentAnyDay, resolveSpecialSessionById, studentOccurrencesIndex, studentUnavailableSlotsById])
+  }, [autoAssignRuleByKey, cells, isRuleApplicableCached, lectureConstraintGroups, managedStudentByAnyName, managedStudentById, managedStudentByRegisteredName, resolveBoardStudentDisplayName, resolveManagedTeacherForDesk, resolveCrossSessionRangesCached, resolvePairConstraintSeverity, resolveRegularTeacherIdsForStudentAnyDay, resolveStudentLecturePeriodCached, studentOccurrencesIndex, studentUnavailableSlotsById])
 
   const isTeacherWithdrawnOnDate = useCallback((teacherId: string | undefined, teacherName: string, dateKey: string) => {
     if (!teacherName) return false
@@ -14477,7 +14495,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
             pendingItems: remainingMakeupItems,
             managedStudent,
             studentKey,
-            session: makeupSession,
+            period: resolveStudentLecturePeriod(makeupSession, managedStudent),
           })
           const makeupCandidate = makeupSearch.bestCandidate
           if (!makeupCandidate) break

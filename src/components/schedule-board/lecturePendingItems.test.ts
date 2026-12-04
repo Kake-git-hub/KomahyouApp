@@ -7,6 +7,8 @@ import {
   type LecturePendingScopedEntry,
 } from './lectureStock'
 import { lectureSpecialSessions, lectureStockReferenceDate, lectureStudents } from './__fixtures__/sampleLectureStock'
+import { applyLectureGradePeriods } from '../special-data/lectureGradePeriods'
+import type { SpecialSessionRow, SpecialSessionStudentInput } from '../special-data/specialSessionModel'
 
 // 未消化講習の残数（デルタ台帳適用後の pending items）のゴールデン。
 //
@@ -237,5 +239,89 @@ describe('sumLectureStockRequestedCount (未消化講習バッジの単位=コ�
   it('空配列は0・負値は0として扱う', () => {
     expect(sumLectureStockRequestedCount([])).toBe(0)
     expect(sumLectureStockRequestedCount([{ requestedCount: -1 }, { requestedCount: 2 }])).toBe(2)
+  })
+})
+
+// 学年ごとの講習期間(2026-12-04 オーナー確定・spec-special-session-submission §A-2-4・INV-09)。
+// 未消化講習の項目の期間(startDate / endDate)はその生徒の期間(resolveStudentLecturePeriod)。
+// 自動割振の候補日・週の用意は項目の期間に追従する。students を渡さない呼び出しと、項目の無い講習は今と同じ。
+describe('学年ごとの講習期間: 未消化講習の項目の期間 (§A-2-4)', () => {
+  // 2027-03-20 時点で 2011-06-01 生まれ = 中3・2012-06-01 生まれ = 中2
+  const gradeStudents = [
+    { id: 's_m3', birthDate: '2011-06-01' },
+    { id: 's_m2', birthDate: '2012-06-01' },
+  ]
+  function input(subjectSlots: Record<string, number>): SpecialSessionStudentInput {
+    return { unavailableSlots: [], regularBreakSlots: [], subjectSlots, regularOnly: false, countSubmitted: true, updatedAt: '2027-03-01T00:00:00.000Z' }
+  }
+  function springSession(withRows: boolean): SpecialSessionRow {
+    const base: SpecialSessionRow = {
+      id: 'sess_spring', label: '春期講習', startDate: '2027-03-20', endDate: '2027-04-07',
+      teacherInputs: {}, studentInputs: { s_m3: input({ 数: 2 }), s_m2: input({ 英: 1 }) },
+      createdAt: '2027-01-01T00:00:00.000Z', updatedAt: '2027-01-01T00:00:00.000Z',
+    }
+    return withRows
+      ? applyLectureGradePeriods(base, { startDate: '2027-03-20', endDate: '2027-04-07' }, [{ grades: ['中3'], startDate: '2027-03-20', endDate: '2027-04-14' }])
+      : base
+  }
+  const M3_MANUAL_KEY = buildLectureStockKey('s_m3', '数', 'sess_spring')
+  const M2_MANUAL_KEY = buildLectureStockKey('s_m2', '英', 'sess_spring')
+
+  function build(session: SpecialSessionRow, withStudents: boolean) {
+    const raw = buildLectureStockEntries({ specialSessions: [session], students: [], referenceDate: '2027-03-01' })
+    return buildLecturePendingItemsByEntryKey({
+      rawLectureStockEntries: raw,
+      specialSessions: [session],
+      manualLectureStockCounts: { [M3_MANUAL_KEY]: 1, [M2_MANUAL_KEY]: 1 },
+      manualLectureStockOrigins: {
+        [M3_MANUAL_KEY]: [{ displayName: '生徒A', sessionId: 'sess_spring', originDateKey: '2027-03-22', originSlotNumber: 1 }],
+        [M2_MANUAL_KEY]: [{ displayName: '生徒B', sessionId: 'sess_spring', originDateKey: '2027-03-22', originSlotNumber: 2 }],
+      },
+      fallbackLectureStockStudents: {},
+      ...(withStudents ? { students: gradeStudents } : {}),
+    })
+  }
+  function periods(map: Map<string, LecturePendingScopedEntry>, scopeKey: string) {
+    return (map.get(scopeKey)?.pendingItems ?? []).map((item) => `${item.source}:${item.startDate}~${item.endDate}`)
+  }
+
+  it('中3 は提出分も手動で戻した分も 3/20〜4/14・中2 は 3/20〜4/7', () => {
+    const map = build(springSession(true), true)
+    // 提出 数2 + 戻し 1 (残数は今と同じ)
+    expect(periods(map, 's_m3__sess_spring')).toEqual([
+      'session:2027-03-20~2027-04-14',
+      'session:2027-03-20~2027-04-14',
+      'manual:2027-03-20~2027-04-14',
+    ])
+    expect(periods(map, 's_m2__sess_spring')).toEqual([
+      'session:2027-03-20~2027-04-07',
+      'manual:2027-03-20~2027-04-07',
+    ])
+  })
+
+  it('students を渡さないと今と同じ(講習の startDate / endDate = 全体の期間)', () => {
+    const map = build(springSession(true), false)
+    for (const scopeKey of ['s_m3__sess_spring', 's_m2__sess_spring']) {
+      for (const label of periods(map, scopeKey)) expect(label.split(':')[1]).toBe('2027-03-20~2027-04-14')
+    }
+  })
+
+  it('項目の無い講習は students を渡しても今と同じ', () => {
+    const withStudents = build(springSession(false), true)
+    const withoutStudents = build(springSession(false), false)
+    expect(Array.from(withStudents.entries())).toEqual(Array.from(withoutStudents.entries()))
+    for (const label of periods(withStudents, 's_m3__sess_spring')) expect(label.split(':')[1]).toBe('2027-03-20~2027-04-07')
+  })
+
+  it('名簿に居ない生徒は標準の期間(学年が引けない)', () => {
+    const map = buildLecturePendingItemsByEntryKey({
+      rawLectureStockEntries: buildLectureStockEntries({ specialSessions: [springSession(true)], students: [], referenceDate: '2027-03-01' }),
+      specialSessions: [springSession(true)],
+      manualLectureStockCounts: {},
+      manualLectureStockOrigins: {},
+      fallbackLectureStockStudents: {},
+      students: [],
+    })
+    for (const label of periods(map, 's_m3__sess_spring')) expect(label.split(':')[1]).toBe('2027-03-20~2027-04-07')
   })
 })

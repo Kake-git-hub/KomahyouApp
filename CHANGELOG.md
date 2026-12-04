@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- feat: 学年ごとの講習期間(§A-2)の作業 3。未消化講習の項目の期間をその生徒の期間(resolveStudentLecturePeriod)にし、自動割振の候補日・週の用意・モーダルの期間表示が追従する。警告「絶対事項: 講習期間内割振」と「未消化振替も同時に」の候補日もその生徒の期間で見る(生徒×講習で結果を使い回す)。つなぎ機能(ほかの講習期間への割振)はそのまま併用。項目の無い講習・生徒を渡さない呼び出しは今と同じで、残数の数と消化順は変えない(lectureStock.ts / ScheduleBoardScreen.tsx / studentLessonLedger.ts・INV-09 / INV-06)
 - feat: 学年ごとの講習期間(§A-2)の作業 2。フラグ lectureGradePeriods(開発用・テスト教室)の教室だけ、特別講習の作成・編集欄に折りたたみ「学年ごとに期間を変える」(学年ボタン＋期間＋行の追加/削除・新学年の注記・講師の期間)を出す。保存は行の検査→全体の期間の計算→全体の期間で重なり検査。一覧に学年ごとの期間を添え、Excel は列を増やさず開始日・終了日=標準の期間として往復し既存講習の行を残す。フラグ OFF の教室でも項目のある講習の編集保存で項目を落とさない。編集保存の直前の確認の差し込み口 confirmStudentPeriodChange を用意(SpecialSessionScreen.tsx・INV-09)
 - feat: 学年ごとの講習期間(§A-2)の作業 1。講習に任意項目 studentBasePeriod / gradePeriods の型を足し、生徒の期間を決める 1 本の関数 resolveStudentLecturePeriod(開始日の学年を生年月日だけで引く)・全体の期間の計算・行の検査・一覧の添え書き・新学年の注記を純関数で用意(lectureGradePeriods.ts＋テスト)。まだどこからも呼ばないので動作は変わらない(INV-09)
 - docs: 学年ごとの講習期間をオーナー確定(2026-12-04・Q1〜Q5 すべておすすめ)。正本 spec-special-session-submission §A-2 を新設し、実装計画 docs/plan-2026-12-04-lecture-grade-periods.md を作成。設計案の写しは削除。spec-auto-assign-rules §D-2 につなぎ機能の 2 段の撤去予定を追記、spec-index と進行中テーマ台帳(2 行)を追随(コードの動作は変えない)

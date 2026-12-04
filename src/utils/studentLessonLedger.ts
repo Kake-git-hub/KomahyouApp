@@ -203,6 +203,8 @@ export function buildStudentLessonLedger(params: { payload: AppSnapshotPayload; 
     manualLectureStockCounts: boardState.manualLectureStockCounts ?? {},
     manualLectureStockOrigins: boardState.manualLectureStockOrigins ?? {},
     fallbackLectureStockStudents: boardState.fallbackLectureStockStudents ?? {},
+    // 学年ごとの講習期間(§A-2-4): 盤面画面と同じく生徒を渡す(項目の期間をその生徒の期間にする)。
+    students,
   })
   const lectureRows: StudentLessonLedgerLectureRow[] = []
   for (const scoped of lecturePending.values()) {
