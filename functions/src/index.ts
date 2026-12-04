@@ -11,6 +11,7 @@ import { setGlobalOptions } from 'firebase-functions/v2/options'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
 import { isDevelopmentClassroomIdentity, resolveDevelopmentClassroomId } from './developmentClassroomIdentity'
+import { countClassroomManagementData } from './classroomManagementCount'
 // 保護者向け固定QR: 日程計算の権威は src/utils/parentSchedule.ts。functions へは prebuild(sync-shared)で複製した
 // generated/parentSchedule.ts を使う(手書きコピーの持ち込み禁止・docs/spec-parent-portal.md §D)。
 import {
@@ -64,7 +65,7 @@ import { buildSaveFailureAlertMail, resolveSaveFailureAlertThrottle, SAVE_FAILUR
 import { classifySnapshotWriteFailure, estimateFirestoreDocumentBytes, FIRESTORE_DOCUMENT_MAX_BYTES, isSnapshotNearCapacity, resolveSnapshotCapacityRatio, SNAPSHOT_GZIP_LEVEL, SNAPSHOT_TOO_LARGE_ERROR_MARKER } from './snapshotCapacity'
 import { assembleSnapshotPartsManifest, decodeSnapshotPartDoc, describeSnapshotAssemblyFailure, hashSnapshotPartInput, isSnapshotPartsAssemblyError, isSnapshotPartsManifest, SnapshotPartsAssemblyError } from './snapshotPartsReader'
 import { buildSnapshotPartHashInput, listSnapshotPartReferences, resolveSnapshotPartGcActions, SNAPSHOT_PARTS_HASH_SCHEME, SNAPSHOT_PARTS_STORAGE_FORMAT, SNAPSHOT_PARTS_SUBCOLLECTION, validateSnapshotPartsManifest } from './generated/classroomSnapshotParts'
-import { buildQrMergedCorePart, buildQrMergeWriterId, buildSnapshotParts, mergeLectureSubmissionIntoPayload, planSnapshotPartsCommit, resolveReferencedSnapshotPartDocIds, resolveSnapshotPartsCapacityNotices, shouldRollbackManifestAfterReadbackFailure, SNAPSHOT_MANIFEST_SELECT_FIELDS, verifySnapshotPartsReadback, type LectureSubmissionMergeInput } from './snapshotPartsWriter'
+import { buildQrMergedCorePart, buildQrMergeWriterId, buildSnapshotParts, mergeLectureSubmissionIntoPayload, planSnapshotPartsCommit, resolveReferencedSnapshotPartDocIds, resolveSnapshotPartsCapacityNotices, shouldRollbackManifestAfterReadbackFailure, SNAPSHOT_MANIFEST_SELECT_FIELDS, toSnapshotPartsToWrite, verifySnapshotPartsReadback, type LectureSubmissionMergeInput } from './snapshotPartsWriter'
 import { buildClientTooOldMessage, isClientNewEnoughForSnapshotParts, isWeeklySplitSnapshotStorageEnabledForClassroom, resolveSnapshotWriteFormat, SNAPSHOT_PARTS_MIN_CLIENT_APP_VERSION } from './snapshotStorageFormat'
 import type { NormalizedDeveloperReportTraceEntry } from './developerReport'
 import { isDeveloperMember, sortBillingWorkspaces, summarizeBillingWorkspace, type BillingWorkspaceSummary } from './billingWorkspaces'
@@ -429,39 +430,6 @@ function stableStringify(value: unknown): string {
 
 function hashSnapshotPayload(payload: Record<string, unknown>) {
   return createHash('sha256').update(stableStringify(payload), 'utf8').digest('hex')
-}
-
-function countRegularTemplateEntries(template: unknown) {
-  if (!template || typeof template !== 'object' || !Array.isArray((template as { cells?: unknown[] }).cells)) return 0
-  return ((template as { cells: unknown[] }).cells).reduce<number>((cellTotal, cell) => {
-    if (!cell || typeof cell !== 'object' || !Array.isArray((cell as { desks?: unknown[] }).desks)) return cellTotal
-    return cellTotal + ((cell as { desks: unknown[] }).desks).reduce<number>((deskTotal, desk) => {
-      if (!desk || typeof desk !== 'object') return deskTotal
-      const students = Array.isArray((desk as { students?: unknown[] }).students)
-        ? (desk as { students: unknown[] }).students.filter(Boolean).length
-        : 0
-      const teacher = typeof (desk as { teacherId?: unknown }).teacherId === 'string' && (desk as { teacherId: string }).teacherId.trim() ? 1 : 0
-      return deskTotal + students + teacher
-    }, 0)
-  }, 0)
-}
-
-function countClassroomManagementData(payload: Record<string, unknown>) {
-  const settings = payload.classroomSettings && typeof payload.classroomSettings === 'object'
-    ? payload.classroomSettings as Record<string, unknown>
-    : {}
-  return [
-    payload.managers,
-    payload.teachers,
-    payload.students,
-    payload.regularLessons,
-    payload.groupLessons,
-    settings.regularLessonTemplateHistory,
-    settings.preTemplateRegularLessons,
-    settings.initialSetupMakeupStocks,
-    settings.initialSetupLectureStocks,
-  ].reduce<number>((total, rows) => total + (Array.isArray(rows) ? rows.length : 0), 0)
-    + countRegularTemplateEntries(settings.regularLessonTemplate)
 }
 
 async function assertNoSnapshotDataLoss(params: {
@@ -2585,8 +2553,7 @@ async function saveClassroomSnapshotAsParts(params: {
         savedAt,
         updatedBy,
         incomingBaseVersion: params.incomingBaseVersion,
-        built,
-        managementCount,
+        toWrite: toSnapshotPartsToWrite(built, managementCount),
         dataByteLength,
         createdAt: new Date().toISOString(),
       })
@@ -2633,6 +2600,12 @@ async function saveClassroomSnapshotAsParts(params: {
   }
   if (plan.outcome === 'too-large') {
     throw await buildTooLargeError(`${plan.detail}・教室データ(非圧縮)=${dataByteLength}`, plan.maxDocumentBytes)
+  }
+  if (plan.outcome === 'base-mismatch') {
+    // 従来の形(全部品を送った・unchanged が空)では起きない。partsSave の受け付け(段階 C の配線)で PARTS_BASE_MISMATCH にする。
+    // それまでは到達しない内部エラーとして扱い、started のまま残さない。
+    await recordSaveAttemptFailure('write-failed', `unexpected base-mismatch: ${plan.keys.join(', ')}`)
+    throw new HttpsError('internal', '保存に失敗しました。もう一度保存してください。', { reason: 'unexpected-parts-base-mismatch' })
   }
 
   // 読み戻し検証(§9-4-4 7): 目次と、この保存で書いた部品すべて。確定済みの再送(already-committed)は目次が指す部品を全部読み直す。

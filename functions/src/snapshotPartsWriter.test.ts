@@ -1,5 +1,6 @@
 // 週単位の分割保存 段階 B: サーバーの書き手の純ロジック(docs/spec-save-restore.md §9-4・§9-6・AC-9〜AC-17)。
 import { randomBytes } from 'node:crypto'
+import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   assembleClassroomSnapshotFromParts,
@@ -18,6 +19,8 @@ import {
   buildQrMergeWriterId,
   buildSaveWriterId,
   buildSnapshotParts,
+  buildSnapshotPartsFromPartsSave,
+  compressSnapshotPartJson,
   mergeLectureSubmissionIntoPayload,
   planSnapshotPartsCommit,
   resolveReferencedSnapshotPartDocIds,
@@ -28,9 +31,13 @@ import {
   SNAPSHOT_PART_SPLIT_NOTICE_BYTES,
   SNAPSHOT_PARTS_TX_MAX_WRITES,
   SNAPSHOT_PARTS_TX_NOTICE_WRITES,
+  toSnapshotPartsToWrite,
   verifySnapshotPartsReadback,
+  type BuiltSnapshotParts,
   type SnapshotPartsCommitPlan,
+  type SnapshotPartsToWrite,
 } from './snapshotPartsWriter'
+import { countClassroomManagementData } from './classroomManagementCount'
 import { buildSnapshotPartDocId, validateSnapshotPartsManifest } from './generated/classroomSnapshotParts'
 
 const SNAPSHOT_PATH = 'workspaces/main/classroomSnapshots/c1'
@@ -47,9 +54,18 @@ function buildPayload(options: { studentName?: string; weekCount?: number; extra
   }
 }
 
-function commitInput(overrides: Partial<Parameters<typeof planSnapshotPartsCommit>[0]> & { payload?: Record<string, unknown> } = {}) {
-  const payload = overrides.payload ?? buildPayload()
-  const built = overrides.built ?? buildSnapshotParts(payload)
+type CommitInputOverrides = Partial<Omit<Parameters<typeof planSnapshotPartsCommit>[0], 'toWrite'>> & {
+  payload?: Record<string, unknown>
+  built?: BuiltSnapshotParts
+  managementCount?: number
+  toWrite?: SnapshotPartsToWrite
+}
+
+/** 従来の形(built・managementCount)は toSnapshotPartsToWrite で包むだけ(段階 C 前のテストの期待値は変えない)。 */
+function commitInput(overrides: CommitInputOverrides = {}) {
+  const { payload: payloadOverride, built: builtOverride, managementCount, toWrite, ...rest } = overrides
+  const payload = payloadOverride ?? buildPayload()
+  const built = builtOverride ?? buildSnapshotParts(payload)
   return {
     currentDoc: null,
     classroomId: 'c1',
@@ -58,11 +74,10 @@ function commitInput(overrides: Partial<Parameters<typeof planSnapshotPartsCommi
     savedAt: '2026-10-28T00:00:00.000Z',
     updatedBy: 'uid-manager',
     incomingBaseVersion: undefined,
-    built,
-    managementCount: 2,
+    toWrite: toWrite ?? toSnapshotPartsToWrite(built, managementCount ?? 2),
     dataByteLength: 1000,
     createdAt: '2026-10-28T00:00:01.000Z',
-    ...overrides,
+    ...rest,
   }
 }
 
@@ -440,5 +455,337 @@ describe('容量の通知(§9-3-7)', () => {
     expect(resolveSnapshotPartsCapacityNotices({ ...plan, boardPartBytes: SNAPSHOT_PART_SPLIT_NOTICE_BYTES + 1 })).toMatchObject({ splitCapacityNotice: true, detail: expect.stringContaining('board') })
     expect(resolveSnapshotPartsCapacityNotices({ ...plan, writeCount: SNAPSHOT_PARTS_TX_NOTICE_WRITES })).toMatchObject({ splitCapacityNotice: true, detail: expect.stringContaining('件数') })
     expect(resolveSnapshotPartsCapacityNotices({ ...plan, maxDocumentBytes: Math.ceil(FIRESTORE_DOCUMENT_MAX_BYTES * 0.85), maxDocumentPartKey: 'core' })).toMatchObject({ capacityWarning: true })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 段階 C: partsSave(変わった部品だけ送る)の組み立てと、照合つきの書き込み判定(§9-4-1・§9-4-4・AC-6/11/13/14/16・INV-03/07/14)
+// ---------------------------------------------------------------------------
+
+const gunzipDeps = { gunzipBase64: (data: string) => gunzipSync(Buffer.from(data, 'base64')).toString('utf8') }
+
+/**
+ * 教室データから partsSave の本体を作る(端末がすること)。unchangedHashes に入れたキーは送らず、その値を申告する。
+ * それ以外は sent に入れる(encoding は json か gzip-base64)。
+ */
+function partsSaveOf(payload: Record<string, unknown>, options: { unchangedHashes?: Record<string, string>; encoding?: 'json' | 'gzip-base64' } = {}) {
+  const built = buildSnapshotParts(payload)
+  const unchanged = options.unchangedHashes ?? {}
+  const sent: Record<string, { encoding: string; data: string }> = {}
+  for (const part of built.parts) {
+    if (Object.prototype.hasOwnProperty.call(unchanged, part.partKey)) continue
+    sent[part.partKey] = options.encoding === 'gzip-base64'
+      ? { encoding: 'gzip-base64', data: compressSnapshotPartJson(part.json) }
+      : { encoding: 'json', data: part.json }
+  }
+  return {
+    format: 'weekly-parts-v1',
+    ui: built.split.ui,
+    hasBoardState: built.split.hasBoardState,
+    weekKeys: built.split.weeks.map((week) => week.key),
+    sent,
+    unchanged: { ...unchanged },
+  }
+}
+
+function decodeOk(raw: unknown): SnapshotPartsToWrite {
+  const decoded = buildSnapshotPartsFromPartsSave(raw, gunzipDeps)
+  if (!decoded.ok) throw new Error(`ok ではない: ${decoded.reason}`)
+  return decoded.value
+}
+
+function decodeReason(raw: unknown): string {
+  const decoded = buildSnapshotPartsFromPartsSave(raw, gunzipDeps)
+  if (decoded.ok) throw new Error('ok になってしまった')
+  return decoded.reason
+}
+
+/** 最初の保存(全量)を確定させ、目次と部品置き場を返す。 */
+function commitFirst(payload: Record<string, unknown> = buildPayload()) {
+  const store = new Map<string, Record<string, unknown>>()
+  const plan = planSnapshotPartsCommit(commitInput({ payload, incomingBaseVersion: 0 }))
+  const manifest = applyPlan(store, plan)
+  return { store, manifest }
+}
+
+function manifestHashes(manifest: SnapshotPartsManifest): Record<string, string> {
+  const map: Record<string, string> = {}
+  for (const ref of listSnapshotPartReferences(manifest)) map[ref.partKey] = ref.hash
+  return map
+}
+
+function pick(record: Record<string, string>, keys: string[]): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const key of keys) result[key] = record[key]
+  return result
+}
+
+describe('toSnapshotPartsToWrite(従来の形を書く材料へ)', () => {
+  it('全部品を送った形(unchanged は空)。並び・ハッシュ・全体ハッシュは buildSnapshotParts のまま', () => {
+    const built = buildSnapshotParts(buildPayload())
+    const toWrite = toSnapshotPartsToWrite(built, 7)
+    expect(toWrite.layout).toEqual({ ui: built.split.ui, hasBoardState: true, weekKeys: ['2026-05-11', '2026-05-18', '2026-05-25'] })
+    expect(toWrite.parts).toBe(built.parts)
+    expect(toWrite.unchanged).toEqual({})
+    expect(toWrite.partHashes).toEqual(built.partHashes)
+    expect(toWrite.compositeHash).toBe(built.compositeHash)
+    expect(toWrite.sentCoreManagementCount).toBe(7)
+    expect(toWrite.sentRawBytes).toBe(built.parts.reduce((total, part) => total + part.rawBytes, 0))
+  })
+})
+
+describe('buildSnapshotPartsFromPartsSave(partsSave の検査・解凍・ハッシュ計算)', () => {
+  it('json と gzip-base64 の両方で、全量を送った結果の partHashes・compositeHash が従来の形(buildSnapshotParts)と一致する(AC-16)', () => {
+    const payload = buildPayload()
+    const built = buildSnapshotParts(payload)
+    for (const encoding of ['json', 'gzip-base64'] as const) {
+      const toWrite = decodeOk(partsSaveOf(payload, { encoding }))
+      expect(toWrite.partHashes).toEqual(built.partHashes)
+      expect(toWrite.compositeHash).toBe(built.compositeHash)
+      expect(toWrite.parts.map((part) => part.partKey)).toEqual(built.parts.map((part) => part.partKey))
+      expect(toWrite.parts.map((part) => part.compressedData)).toEqual(built.parts.map((part) => part.compressedData))
+      expect(toWrite.unchanged).toEqual({})
+      expect(toWrite.sentCoreManagementCount).toBe(countClassroomManagementData(built.split.core))
+      expect(toWrite.sentRawBytes).toBe(built.parts.reduce((total, part) => total + part.rawBytes, 0))
+      expect(toWrite.layout).toEqual(toSnapshotPartsToWrite(built, 2).layout)
+    }
+  })
+
+  it('送られた部品のハッシュは中身からの計算値(申告の hash を混ぜても変わらない)。送らない部品は申告値。core を送らなければ件数は null', () => {
+    const payload = buildPayload()
+    const built = buildSnapshotParts(payload)
+    const fake = 'f'.repeat(64)
+    const body = partsSaveOf(payload, { unchangedHashes: { core: fake } })
+    ;(body.sent['week:2026-05-11'] as Record<string, unknown>).hash = fake
+    const toWrite = decodeOk(body)
+    expect(toWrite.partHashes['week:2026-05-11']).toBe(built.partHashes['week:2026-05-11'])
+    expect(toWrite.parts.find((part) => part.partKey === 'week:2026-05-11')!.hash).toBe(built.partHashes['week:2026-05-11'])
+    expect(toWrite.partHashes.core).toBe(fake)
+    expect(toWrite.unchanged).toEqual({ core: fake })
+    expect(toWrite.parts.map((part) => part.partKey)).toEqual(['board', 'week:2026-05-11', 'week:2026-05-18', 'week:2026-05-25'])
+    expect(toWrite.sentCoreManagementCount).toBeNull()
+    expect(toWrite.compositeHash).toBe(sha256Hex(stableStringifySnapshotValue({
+      f: 'weekly-parts-v1', ui: built.split.ui, hasBoardState: true, core: fake, board: built.partHashes.board,
+      weeks: built.split.weeks.map((week) => [week.key, built.partHashes[`week:${week.key}`]]),
+    })))
+  })
+
+  it('信用できない入力の形: 本体・sent がオブジェクトでない／sent の値が {encoding, data} でない → ok:false', () => {
+    const body = partsSaveOf(buildPayload())
+    expect(decodeReason(null)).toBe('format')
+    expect(decodeReason('x')).toBe('format')
+    expect(decodeReason([])).toBe('format')
+    expect(decodeReason({ ...body, sent: undefined })).toBe('sent-invalid')
+    expect(decodeReason({ ...body, sent: [] })).toBe('sent-invalid')
+    expect(decodeReason({ ...body, sent: 'core' })).toBe('sent-invalid')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: null } })).toBe('sent-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'brotli', data: '{}' } } })).toBe('sent-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'json', data: 1 } } })).toBe('sent-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: 'json' } })).toBe('sent-invalid:core')
+  })
+
+  it('形の不正(Task 1 の各理由)は解凍の前に落とす', () => {
+    const payload = buildPayload()
+    const body = partsSaveOf(payload)
+    const hashes = buildSnapshotParts(payload).partHashes
+    expect(decodeReason({ ...body, format: 'weekly-parts-v2' })).toBe('format')
+    expect(decodeReason({ ...body, unchanged: undefined })).toBe('format')
+    expect(decodeReason({ ...body, weekKeys: [...body.weekKeys, '2026-05-11'] })).toBe('week-keys-duplicate')
+    expect(decodeReason({ ...body, weekKeys: ['2026/05/11', '2026-05-18', '2026-05-25'] })).toBe('part-key-invalid')
+    expect(decodeReason({ ...body, unchanged: { core: hashes.core } })).toBe('key-twice:core')
+    const { ['week:2026-05-25']: _dropped, ...withoutLastWeek } = body.sent
+    expect(decodeReason({ ...body, sent: withoutLastWeek })).toBe('key-missing:week:2026-05-25')
+    expect(decodeReason({ ...body, sent: { ...body.sent, 'week:2026-06-01': { encoding: 'json', data: '[]' } } })).toBe('key-extra:week:2026-06-01')
+    const withoutCore = partsSaveOf(payload, { unchangedHashes: { core: 'XYZ' } })
+    expect(decodeReason(withoutCore)).toBe('hash-invalid:core')
+  })
+
+  it('ui は plain object(配列・null・文字列は ui-invalid・目次の検査と同じ基準)', () => {
+    const body = partsSaveOf(buildPayload())
+    expect(decodeReason({ ...body, ui: [] })).toBe('ui-invalid')
+    expect(decodeReason({ ...body, ui: null })).toBe('ui-invalid')
+    expect(decodeReason({ ...body, ui: 'board' })).toBe('ui-invalid')
+    expect(decodeReason({ ...body, ui: undefined })).toBe('ui-invalid')
+    expect(decodeOk({ ...body, ui: {} }).layout.ui).toEqual({})
+  })
+
+  it('JSON でない data・解凍できない gzip → ok:false', () => {
+    const body = partsSaveOf(buildPayload())
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'json', data: '{not json' } } })).toBe('json-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'gzip-base64', data: 'bm90IGd6aXA=' } } })).toBe('decode-failed:core')
+    const gzNotJson = compressSnapshotPartJson('{not json')
+    expect(decodeReason({ ...body, sent: { ...body.sent, board: { encoding: 'gzip-base64', data: gzNotJson } } })).toBe('json-invalid:board')
+  })
+
+  it('core・board がオブジェクトでない／週が配列でない／週キーの照合に落ちる → ok:false', () => {
+    const body = partsSaveOf(buildPayload())
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'json', data: '[]' } } })).toBe('content-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'json', data: 'null' } } })).toBe('content-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, board: { encoding: 'json', data: '"x"' } } })).toBe('content-invalid:board')
+    expect(decodeReason({ ...body, sent: { ...body.sent, 'week:2026-05-11': { encoding: 'json', data: '{"cells":[]}' } } })).toBe('content-invalid:week:2026-05-11')
+    // 別の週の中身を申告キーに入れる(週キーの日付部分が合わない)。
+    expect(decodeReason({ ...body, sent: { ...body.sent, 'week:2026-05-11': body.sent['week:2026-05-18'] } })).toBe('week-key-mismatch:week:2026-05-11')
+    // core に盤面・画面の項目が混ざる／board に週・ui の項目が混ざる(組み立て直すと別の教室データになる)。
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'json', data: '{"students":[],"boardState":null}' } } })).toBe('content-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, core: { encoding: 'json', data: '{"screen":"board"}' } } })).toBe('content-invalid:core')
+    expect(decodeReason({ ...body, sent: { ...body.sent, board: { encoding: 'json', data: '{"weeks":[]}' } } })).toBe('content-invalid:board')
+    expect(decodeReason({ ...body, sent: { ...body.sent, board: { encoding: 'json', data: '{"weekIndex":0}' } } })).toBe('content-invalid:board')
+  })
+
+  it('盤面なしの教室(core だけ)も受ける', () => {
+    const payload = { ...buildPayload(), boardState: null }
+    const built = buildSnapshotParts(payload)
+    const toWrite = decodeOk(partsSaveOf(payload))
+    expect(toWrite.layout).toEqual({ ui: built.split.ui, hasBoardState: false, weekKeys: [] })
+    expect(toWrite.compositeHash).toBe(built.compositeHash)
+  })
+})
+
+describe('planSnapshotPartsCommit(差分・照合つき)', () => {
+  it('unchanged の申告が目次と全部同じ → commit。書くのは sent のうち目次とハッシュが違う部品だけ、unchanged は目次の文書をそのまま参照(AC-6)', () => {
+    const { store, manifest } = commitFirst()
+    const edited = buildPayload()
+    ;(edited.boardState.weeks[1][0] as Record<string, unknown>).memo = '変更'
+    const hashes = manifestHashes(manifest)
+    // board は中身が同じでも送る(再利用される)。週 2 だけ変わった。
+    const toWrite = decodeOk(partsSaveOf(edited, { unchangedHashes: pick(hashes, ['core', 'week:2026-05-11', 'week:2026-05-25']) }))
+    const plan = planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite, dataByteLength: undefined }))
+    expect(plan.outcome).toBe('commit')
+    if (plan.outcome !== 'commit') return
+    expect(plan.writtenPartKeys).toEqual(['week:2026-05-18'])
+    expect(plan.reusedPartKeys).toEqual(['core', 'board', 'week:2026-05-11', 'week:2026-05-25'])
+    expect(plan.writeCount).toBe(2)
+    expect(plan.manifest.parts.core).toEqual(manifest.parts.core)
+    expect(plan.manifest.parts.board).toEqual(manifest.parts.board)
+    expect(plan.manifest.weeks[0]).toEqual(manifest.weeks[0])
+    expect(plan.manifest.weeks[2]).toEqual(manifest.weeks[2])
+    expect(plan.manifest.weeks[1].docId).toBe(`week~2026-05-18~v2~${buildSaveWriterId('save-0002')}`)
+    // 全体ハッシュは全量で計算した値と同じ。core を送っていないので件数は目次から引き継ぐ。
+    expect(plan.manifest.compositeHash).toBe(buildSnapshotParts(edited).compositeHash)
+    expect(sha256Hex(buildSnapshotCompositeHashInputFromManifest(plan.manifest))).toBe(plan.manifest.compositeHash)
+    expect(plan.managementCount).toBe(2)
+    expect(plan.manifest.managementCount).toBe(2)
+    // dataByteLength は 目次の rawBytes(送っていない部品)＋送った部品の rawBytes。
+    const editedBuilt = buildSnapshotParts(edited)
+    const expectedBytes = editedBuilt.parts.reduce((total, part) => total + part.rawBytes, 0)
+    expect(plan.dataByteLength).toBe(expectedBytes)
+    expect(plan.manifest.dataByteLength).toBe(expectedBytes)
+    // 組み立てると編集後の教室データ。
+    applyPlan(store, plan)
+    const assembled = assembleClassroomSnapshotFromParts(plan.manifest, (ref) => {
+      const doc = store.get(ref.docId)
+      if (!doc) return null
+      const content = decodeSnapshotPartDoc(doc)
+      return { content, hash: hashSnapshotPartInput(buildSnapshotPartHashInput(content)) }
+    })
+    expect(stableStringifySnapshotValue(assembled)).toBe(stableStringifySnapshotValue(edited))
+  })
+
+  it('従来の形の commit も managementCount・dataByteLength(目次に入れた値)を結果に載せる。dataByteLength を渡せばその値', () => {
+    const plan = planSnapshotPartsCommit(commitInput({ incomingBaseVersion: 0 }))
+    if (plan.outcome !== 'commit') throw new Error('commit ではない')
+    expect(plan.managementCount).toBe(2)
+    expect(plan.dataByteLength).toBe(1000)
+    expect(plan.manifest.dataByteLength).toBe(1000)
+  })
+
+  it('申告が 1 つ違う(QR マージで core が変わった)→ base-mismatch でそのキーだけ返り、書き込み 0 件(AC-13・INV-07)', () => {
+    const { store, manifest } = commitFirst()
+    const core = decodeSnapshotPartDoc(store.get(manifest.parts.core.docId)) as Record<string, unknown>
+    const merged = mergeLectureSubmissionIntoPayload(core, { sessionId: 'ss1', personType: 'student', personId: 's1', token: 't', now: '2026-10-28T01:00:00.000Z', unavailableSlots: [], subjectSlots: {}, subjectDurations: {}, groupClassParticipation: {}, optionChecks: {}, regularOnly: false })!
+    const qr = buildQrMergedCorePart({ manifest, classroomId: 'c1', mergedCore: merged, managementCount: 2, now: '2026-10-28T01:00:00.000Z', writerId: buildQrMergeWriterId(1, 'abc') })!
+    // 端末は QR マージ前の目次のハッシュを知っている。
+    const hashes = manifestHashes(manifest)
+    const toWrite = decodeOk(partsSaveOf(buildPayload(), { unchangedHashes: pick(hashes, ['core', 'board', 'week:2026-05-11']) }))
+    const plan = planSnapshotPartsCommit(commitInput({ currentDoc: qr.manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite }))
+    expect(plan).toEqual({ outcome: 'base-mismatch', keys: ['core'] })
+    // core を足して送り直せば commit(手元の core が正)。
+    const resend = decodeOk(partsSaveOf(buildPayload(), { unchangedHashes: pick(hashes, ['board', 'week:2026-05-11']) }))
+    const ok = planSnapshotPartsCommit(commitInput({ currentDoc: qr.manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: resend }))
+    expect(ok.outcome).toBe('commit')
+    if (ok.outcome !== 'commit') return
+    expect(ok.writtenPartKeys).toEqual(['core'])
+  })
+
+  it('判定の順: 確定済みの再送 → A1(STALE)→ base-mismatch(AC-11・AC-12)', () => {
+    const { manifest } = commitFirst()
+    const wrong = decodeOk(partsSaveOf(buildPayload(), { unchangedHashes: { core: 'a'.repeat(64) } }))
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0002', incomingBaseVersion: 0, toWrite: wrong })))
+      .toEqual({ outcome: 'stale', previousVersion: 1, incomingBaseVersion: 0 })
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0001', incomingBaseVersion: 0, toWrite: wrong })))
+      .toEqual({ outcome: 'already-committed', manifest })
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: wrong })))
+      .toEqual({ outcome: 'base-mismatch', keys: ['core'] })
+  })
+
+  it('目次が旧形式・文書なし・壊れている で unchanged が 1 つでもある → base-mismatch で unchanged の全キー(並びの順・Review Focus 3)', () => {
+    const { manifest } = commitFirst()
+    const hashes = manifestHashes(manifest)
+    const toWrite = decodeOk(partsSaveOf(buildPayload(), { unchangedHashes: pick(hashes, ['week:2026-05-25', 'core', 'week:2026-05-11']) }))
+    const broken = { storageFormat: 'weekly-parts', storageFormatVersion: 1, version: 1, saveId: 'old', managementCount: 2, hasBoardState: true, ui: {}, parts: {}, weeks: [], compositeHash: 'x' }
+    const legacy = { schemaVersion: 1, version: 1, dataEncoding: 'gzip-base64', compressedData: 'x' }
+    for (const currentDoc of [null, legacy, broken]) {
+      // 版数照合は通す(旧クライアントと同じく baseVersion なし)。照合の対象は unchanged だけ。
+      expect(planSnapshotPartsCommit(commitInput({ currentDoc, saveId: 'save-0002', incomingBaseVersion: undefined, toWrite })))
+        .toEqual({ outcome: 'base-mismatch', keys: ['core', 'week:2026-05-11', 'week:2026-05-25'] })
+    }
+    // 全量(unchanged が空)なら従来どおり全部品を書く(読める状態へ戻す)。
+    const full = decodeOk(partsSaveOf(buildPayload()))
+    const plan = planSnapshotPartsCommit(commitInput({ currentDoc: broken, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: full }))
+    expect(plan.outcome).toBe('commit')
+    if (plan.outcome !== 'commit') return
+    expect(plan.writtenPartKeys).toHaveLength(5)
+  })
+
+  it('core が unchanged → 目次の managementCount を引き継ぎ、空データ拒否に当たらない。0 件の core を送る → 拒否(AC-14・Review Focus 4)', () => {
+    const { manifest } = commitFirst()
+    const hashes = manifestHashes(manifest)
+    const withCount = { ...manifest, managementCount: 5 }
+    const keepCore = decodeOk(partsSaveOf(buildPayload(), { unchangedHashes: pick(hashes, ['core']) }))
+    const kept = planSnapshotPartsCommit(commitInput({ currentDoc: withCount, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: keepCore }))
+    expect(kept.outcome).toBe('commit')
+    if (kept.outcome !== 'commit') return
+    expect(kept.managementCount).toBe(5)
+    expect(kept.manifest.managementCount).toBe(5)
+
+    const emptyPayload = { ...buildPayload(), teachers: [], students: [] }
+    const emptyCore = decodeOk(partsSaveOf(emptyPayload, { unchangedHashes: pick(hashes, ['board', 'week:2026-05-11', 'week:2026-05-18', 'week:2026-05-25']) }))
+    expect(emptyCore.sentCoreManagementCount).toBe(0)
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: emptyCore })))
+      .toEqual({ outcome: 'empty-management-data', previousManagementCount: 2 })
+    // 前回も 0 件なら通す(従来どおり)。
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: { ...manifest, managementCount: 0 }, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: emptyCore })).outcome).toBe('commit')
+  })
+
+  it('core が unchanged なのに目次の managementCount が数でない → core を送り直させる(base-mismatch・件数を推測で埋めない)', () => {
+    const { manifest } = commitFirst()
+    const hashes = manifestHashes(manifest)
+    const { managementCount: _dropped, ...withoutCount } = manifest
+    const keepCore = decodeOk(partsSaveOf(buildPayload(), { unchangedHashes: pick(hashes, ['core']) }))
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: withoutCount, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: keepCore })))
+      .toEqual({ outcome: 'base-mismatch', keys: ['core'] })
+  })
+
+  it('目次に無い週キーを unchanged で申告 → base-mismatch。目次にある週を並びから外す(週の削除)→ commit で目次から消える', () => {
+    const { manifest } = commitFirst()
+    const hashes = manifestHashes(manifest)
+    const fourWeeks = buildPayload({ weekCount: 4 })
+    const fourBuilt = buildSnapshotParts(fourWeeks)
+    const extraWeekPartKey = `week:${fourBuilt.split.weeks[3].key}`
+    expect(manifest.weeks.map((week) => `week:${week.key}`)).not.toContain(extraWeekPartKey)
+    const unknownWeek = decodeOk(partsSaveOf(fourWeeks, { unchangedHashes: { ...pick(hashes, ['core', 'board']), [extraWeekPartKey]: fourBuilt.partHashes[extraWeekPartKey] } }))
+    expect(planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: unknownWeek })))
+      .toEqual({ outcome: 'base-mismatch', keys: [extraWeekPartKey] })
+
+    const twoWeeks = buildPayload({ weekCount: 2 })
+    const removed = decodeOk(partsSaveOf(twoWeeks, { unchangedHashes: pick(hashes, ['core', 'board', 'week:2026-05-11', 'week:2026-05-18']) }))
+    expect(removed.parts).toEqual([])
+    const plan = planSnapshotPartsCommit(commitInput({ currentDoc: manifest, saveId: 'save-0002', incomingBaseVersion: 1, toWrite: removed }))
+    expect(plan.outcome).toBe('commit')
+    if (plan.outcome !== 'commit') return
+    expect(plan.writtenPartKeys).toEqual([])
+    expect(plan.writeCount).toBe(1)
+    expect(plan.manifest.weeks.map((week) => week.key)).toEqual(['2026-05-11', '2026-05-18'])
+    expect(plan.manifest.compositeHash).toBe(buildSnapshotParts(twoWeeks).compositeHash)
   })
 })

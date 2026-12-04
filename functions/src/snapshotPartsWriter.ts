@@ -3,8 +3,11 @@
 // index.ts の saveClassroomSnapshotFromCallable / lectureSubmissionApi は Firestore の読み書き(トランザクション)だけを担い、
 // 「何を書くか・書いてよいか」の判定はここの純関数で決める(§9-13 ユニット「保存の判定」・AC-9〜15)。
 //  - buildSnapshotParts        … 教室データ全体を共有純関数で部品に分け、部品ごとに SHA-256・gzip(level 9)・全体ハッシュを作る。
+//  - toSnapshotPartsToWrite / buildSnapshotPartsFromPartsSave … 従来の形(全体)と partsSave(変わった部品だけ・段階 C)を同じ「書く材料」にする。
+//                                partsSave は検査 → 解凍 → JSON 解析 → sanitize → 中身からハッシュ(申告値は送っていない部品にだけ使う・§9-4-4 2〜3)。
 //  - planSnapshotPartsCommit   … トランザクションの中で「目次 + 送られた部品」から 確定済みの再送 / STALE / 空データ / 上限超過 /
 //                                書く部品(新 ID)と再利用する部品 と 新しい目次 を決める(§9-4-4 6・§9-4-5・§9-4-6)。
+//                                段階 C: unchanged の申告ハッシュを目次と照合し、違えば base-mismatch(何も書かない・§9-4-4 6-4)。
 //  - verifySnapshotPartsReadback … 読み戻し検証(目次の saveId・version・全体ハッシュ ＋ この保存で書いた部品すべて・§9-4-4 7)。
 //  - mergeLectureSubmissionIntoPayload / buildQrMergedCorePart … QR 提出のマージ(K-9: 版数・savedAt・saveId 据え置き・§9-6)。
 //  - resolveSnapshotPartsCapacityNotices … 85% の容量注意と 50% の「第 2 段着手の合図」(§9-3-7)。
@@ -17,13 +20,19 @@
 import { gzipSync } from 'node:zlib'
 import {
   buildSnapshotCompositeHashInput,
+  buildSnapshotCompositeHashInputFromLayout,
   buildSnapshotCompositeHashInputFromManifest,
   buildSnapshotPartDocId,
   buildSnapshotPartHashInput,
   buildSnapshotWeekPartKey,
   isSnapshotPartsManifest,
+  isSnapshotWeekContentForKey,
   listSnapshotPartContents,
+  listSnapshotPartKeysForLayout,
   listSnapshotPartReferences,
+  normalizeSnapshotUiState,
+  parseSnapshotPartKey,
+  SNAPSHOT_BOARD_UI_FIELDS,
   SNAPSHOT_PART_ENCODING,
   SNAPSHOT_PART_KEY_BOARD,
   SNAPSHOT_PART_KEY_CORE,
@@ -33,12 +42,16 @@ import {
   sanitizeSnapshotValue,
   splitClassroomSnapshotPayload,
   validateSnapshotPartsManifest,
+  validateSnapshotPartsSaveShape,
   type SnapshotPartDoc,
   type SnapshotPartInfo,
   type SnapshotPartKind,
   type SnapshotPartsManifest,
+  type SnapshotPartsSaveLayout,
+  type SnapshotUiState,
   type SplitClassroomSnapshot,
 } from './generated/classroomSnapshotParts'
+import { countClassroomManagementData } from './classroomManagementCount'
 import { resolveOptimisticVersionDecision } from './optimisticVersion'
 import { estimateFirestoreDocumentBytes, FIRESTORE_DOCUMENT_MAX_BYTES, SNAPSHOT_CAPACITY_WARNING_RATIO, SNAPSHOT_GZIP_LEVEL } from './snapshotCapacity'
 import { decodeSnapshotPartDoc, hashSnapshotPartInput } from './snapshotPartsReader'
@@ -131,6 +144,142 @@ export function buildSnapshotParts(payload: Record<string, unknown>): BuiltSnaps
 }
 
 // ---------------------------------------------------------------------------
+// 書く材料(従来の形も partsSave も同じ型・段階 C)
+// ---------------------------------------------------------------------------
+
+/** 書く材料。従来の形も差分も同じ型(従来の形は unchanged が空)。 */
+export type SnapshotPartsToWrite = {
+  layout: SnapshotPartsSaveLayout
+  /** 送られた(または全量から作った)部品だけ。並びの順。 */
+  parts: BuiltSnapshotPart[]
+  /** 送らない部品の申告ハッシュ(部品キー → ハッシュ)。 */
+  unchanged: Record<string, string>
+  /** 全部品キー → ハッシュ(parts は中身からの計算値・unchanged は申告値)。 */
+  partHashes: Record<string, string>
+  compositeHash: string
+  /** core を送ったときだけその中身の管理データ件数。送っていなければ null(目次の値を引き継ぐ)。 */
+  sentCoreManagementCount: number | null
+  /** 送られた部品の rawBytes の合計。 */
+  sentRawBytes: number
+}
+
+/** 従来の形(教室データ全体から作った部品)を「全部品を送った」書く材料にする。 */
+export function toSnapshotPartsToWrite(built: BuiltSnapshotParts, managementCount: number): SnapshotPartsToWrite {
+  return {
+    layout: { ui: built.split.ui, hasBoardState: built.split.hasBoardState, weekKeys: built.split.weeks.map((week) => week.key) },
+    parts: built.parts,
+    unchanged: {},
+    partHashes: built.partHashes,
+    compositeHash: built.compositeHash,
+    sentCoreManagementCount: managementCount,
+    sentRawBytes: built.parts.reduce((total, part) => total + part.rawBytes, 0),
+  }
+}
+
+export type DecodedPartsSave = { ok: true; value: SnapshotPartsToWrite } | { ok: false; reason: string }
+
+function isRecordObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** core に入ってはいけない項目(分割で board / ui へ行く。混ざると組み立て直したとき別の教室データになる)。 */
+const CORE_FORBIDDEN_FIELDS = ['boardState', 'screen'] as const
+/** board に入ってはいけない項目(週と ui は別に持つ)。 */
+const BOARD_FORBIDDEN_FIELDS = ['weeks', ...SNAPSHOT_BOARD_UI_FIELDS] as const
+
+/**
+ * partsSave(§9-4-1)を検査・解凍・sanitize・ハッシュ計算する(§9-4-4 2〜3)。gunzip は外から渡す。だめなら理由の短い印:
+ * 'format'(本体がオブジェクトでない・または validateSnapshotPartsSaveShape の各理由) | 'sent-invalid' | 'sent-invalid:<k>' | 'ui-invalid' |
+ * 'decode-failed:<k>' | 'json-invalid:<k>' | 'content-invalid:<k>' | 'week-key-mismatch:<k>'。
+ * ★送られた部品のハッシュは**中身からの計算値**だけ(端末の申告は使わない)。申告値は送っていない部品(unchanged)にだけ使い、
+ *   その照合は目次と突き合わせる planSnapshotPartsCommit が行う(INV-14)。
+ */
+export function buildSnapshotPartsFromPartsSave(raw: unknown, deps: { gunzipBase64: (data: string) => string }): DecodedPartsSave {
+  if (!isRecordObject(raw)) return { ok: false, reason: 'format' }
+  // 信用できない入力: sent はオブジェクト、各値は { encoding: 'json' | 'gzip-base64', data: 文字列 }。
+  const sentRaw = raw.sent
+  if (!isRecordObject(sentRaw)) return { ok: false, reason: 'sent-invalid' }
+  const sentKeys = Object.keys(sentRaw)
+  for (const key of sentKeys) {
+    const entry = sentRaw[key]
+    if (!isRecordObject(entry) || (entry.encoding !== 'json' && entry.encoding !== SNAPSHOT_PART_ENCODING) || typeof entry.data !== 'string') {
+      return { ok: false, reason: `sent-invalid:${key}` }
+    }
+  }
+  const unchangedRaw = raw.unchanged
+  const shapeError = validateSnapshotPartsSaveShape({
+    format: raw.format,
+    hasBoardState: raw.hasBoardState,
+    weekKeys: raw.weekKeys,
+    sentKeys,
+    unchanged: unchangedRaw as Record<string, unknown>,
+  })
+  if (shapeError) return { ok: false, reason: shapeError }
+  // ui は plain object(目次の検査 validateSnapshotPartsManifest と同じ基準: 配列・null・文字列は不可)。
+  const uiRaw = raw.ui
+  if (!uiRaw || typeof uiRaw !== 'object' || Array.isArray(uiRaw)) return { ok: false, reason: 'ui-invalid' }
+
+  const layout: SnapshotPartsSaveLayout = {
+    // 目次には平文で書くので、従来の形と同じく sanitize → JSON 往復で正規化する(splitClassroomSnapshotPayload と同じ)。
+    ui: normalizeSnapshotUiState((sanitizeSnapshotValue(uiRaw) ?? {}) as SnapshotUiState),
+    hasBoardState: raw.hasBoardState as boolean,
+    weekKeys: [...(raw.weekKeys as string[])],
+  }
+  const unchanged: Record<string, string> = {}
+  for (const [key, hash] of Object.entries(unchangedRaw as Record<string, unknown>)) unchanged[key] = hash as string
+
+  const sentSet = new Set(sentKeys)
+  const parts: BuiltSnapshotPart[] = []
+  const partHashes: Record<string, string> = {}
+  let sentCoreManagementCount: number | null = null
+  let sentRawBytes = 0
+  for (const partKey of listSnapshotPartKeysForLayout(layout)) {
+    if (!sentSet.has(partKey)) {
+      partHashes[partKey] = unchanged[partKey]
+      continue
+    }
+    const parsedKey = parseSnapshotPartKey(partKey)
+    if (!parsedKey) return { ok: false, reason: `content-invalid:${partKey}` }
+    const entry = sentRaw[partKey] as { encoding: string; data: string }
+    let text: string
+    if (entry.encoding === SNAPSHOT_PART_ENCODING) {
+      try {
+        text = deps.gunzipBase64(entry.data)
+      } catch {
+        return { ok: false, reason: `decode-failed:${partKey}` }
+      }
+    } else {
+      text = entry.data
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      return { ok: false, reason: `json-invalid:${partKey}` }
+    }
+    const content = sanitizeSnapshotValue(parsed) ?? null
+    if (parsedKey.kind === 'week') {
+      if (!Array.isArray(content)) return { ok: false, reason: `content-invalid:${partKey}` }
+      if (!isSnapshotWeekContentForKey(content, parsedKey.key)) return { ok: false, reason: `week-key-mismatch:${partKey}` }
+    } else {
+      if (!isRecordObject(content)) return { ok: false, reason: `content-invalid:${partKey}` }
+      const forbidden: readonly string[] = parsedKey.kind === 'core' ? CORE_FORBIDDEN_FIELDS : BOARD_FORBIDDEN_FIELDS
+      if (forbidden.some((field) => Object.prototype.hasOwnProperty.call(content, field))) return { ok: false, reason: `content-invalid:${partKey}` }
+      if (parsedKey.kind === 'core') sentCoreManagementCount = countClassroomManagementData(content)
+    }
+    const json = JSON.stringify(content)
+    const hash = sha256Hex(buildSnapshotPartHashInput(content))
+    const compressedData = compressSnapshotPartJson(json)
+    const rawBytes = Buffer.byteLength(json, 'utf8')
+    parts.push({ partKey, kind: parsedKey.kind, key: parsedKey.key, hash, json, compressedData, rawBytes, storedBytes: compressedData.length })
+    partHashes[partKey] = hash
+    sentRawBytes += rawBytes
+  }
+  const compositeHash = sha256Hex(buildSnapshotCompositeHashInputFromLayout(layout, partHashes))
+  return { ok: true, value: { layout, parts, unchanged, partHashes, compositeHash, sentCoreManagementCount, sentRawBytes } }
+}
+
+// ---------------------------------------------------------------------------
 // 保存の判定(トランザクションの中で呼ぶ・純関数)
 // ---------------------------------------------------------------------------
 
@@ -145,6 +294,8 @@ export type SnapshotPartWrite = {
 export type SnapshotPartsCommitPlan =
   | { outcome: 'already-committed'; manifest: SnapshotPartsManifest }
   | { outcome: 'stale'; previousVersion: number; incomingBaseVersion: number }
+  /** unchanged の申告が目次と食い違う(目次に無い・ハッシュが違う・目次が旧形式/無い/壊れている)。keys は送り直してほしい部品キー(並びの順)。 */
+  | { outcome: 'base-mismatch'; keys: string[] }
   | { outcome: 'empty-management-data'; previousManagementCount: number }
   | { outcome: 'too-large'; detail: string; maxDocumentBytes: number; maxDocumentPartKey: string; writeCount: number; totalBytes: number }
   | {
@@ -162,6 +313,10 @@ export type SnapshotPartsCommitPlan =
     manifestBytes: number
     corePartBytes: number
     boardPartBytes: number
+    /** 目次に入れた管理データ件数(core を送っていなければ目次から引き継いだ値)。 */
+    managementCount: number
+    /** 目次に入れた教室データの非圧縮バイト(参考値)。 */
+    dataByteLength: number
   }
 
 export type SnapshotPartsCommitInput = {
@@ -174,11 +329,13 @@ export type SnapshotPartsCommitInput = {
   savedAt: string
   updatedBy: string
   incomingBaseVersion: number | undefined
-  built: BuiltSnapshotParts
-  /** 新しい core の管理データ件数(countClassroomManagementData)。 */
-  managementCount: number
-  /** 組み立て後の JSON の総バイト(非圧縮・参考値)。 */
-  dataByteLength: number
+  /** 書く材料(従来の形は toSnapshotPartsToWrite・partsSave は buildSnapshotPartsFromPartsSave)。 */
+  toWrite: SnapshotPartsToWrite
+  /**
+   * 教室データ全体の JSON の総バイト(非圧縮・参考値)。従来の形は呼び出し側が全体から数えた値を渡す(段階 B と同じ値を目次に入れる)。
+   * 省略時は「目次の rawBytes(送っていない部品)＋送られた部品の rawBytes」の合計。
+   */
+  dataByteLength?: number
   createdAt: string
   schemaVersion?: number
 }
@@ -196,6 +353,7 @@ function readManifestPartInfos(manifest: SnapshotPartsManifest): Map<string, Sna
 /**
  * 目次と送られた部品から、書くもの・再利用するものと新しい目次を決める(§9-4-4 6-1〜6-8)。
  * 順序: 確定済みの再送(目次の saveId が同じ) → A1 版数照合(isReplay は使わない=「記録はあるが未検証」では飛ばさない・§9-4-6) →
+ * unchanged の申告の照合(段階 C・違えば base-mismatch で何も書かない) →
  * 空データ上書き拒否(目次の managementCount) → 再利用/新規の振り分け → 上限判定 → 新しい目次。
  */
 export function planSnapshotPartsCommit(input: SnapshotPartsCommitInput): SnapshotPartsCommitPlan {
@@ -215,13 +373,37 @@ export function planSnapshotPartsCommit(input: SnapshotPartsCommitInput): Snapsh
   }
   const nextVersion = decision.nextVersion
 
+  const toWrite = input.toWrite
+  const layoutKeys = listSnapshotPartKeysForLayout(toWrite.layout)
+  const validManifest = currentManifest && validateSnapshotPartsManifest(currentManifest).ok ? currentManifest : null
+
+  // 6-4(段階 C): unchanged の申告ハッシュを目次と照合。違うキーがあれば何も書かずに base-mismatch(端末がそのキーを足して送り直す)。
+  // 目次が旧形式・文書なし・壊れているときは、unchanged の部品を参照できない(部品の無い教室を作らない・INV-14)ので全キーを返す。
+  const unchangedKeys = layoutKeys.filter((key) => Object.prototype.hasOwnProperty.call(toWrite.unchanged, key))
+  if (unchangedKeys.length > 0) {
+    if (!validManifest) return { outcome: 'base-mismatch', keys: unchangedKeys }
+    const manifestInfos = readManifestPartInfos(validManifest)
+    const mismatched = unchangedKeys.filter((key) => manifestInfos.get(key)?.hash !== toWrite.unchanged[key])
+    // core を送らない保存は目次の件数を引き継ぐ。目次に件数が無ければ推測で埋めず core を送り直させる(空データ上書き拒否を効かせる)。
+    if (Object.prototype.hasOwnProperty.call(toWrite.unchanged, SNAPSHOT_PART_KEY_CORE) && typeof validManifest.managementCount !== 'number' && !mismatched.includes(SNAPSHOT_PART_KEY_CORE)) {
+      mismatched.unshift(SNAPSHOT_PART_KEY_CORE)
+    }
+    if (mismatched.length > 0) return { outcome: 'base-mismatch', keys: layoutKeys.filter((key) => mismatched.includes(key)) }
+  }
+
   // 6-6: 空データ上書き拒否(分割形式の目次は managementCount で・旧形式は呼び出し側が事前に 1 回解凍して数えている)。
-  if (currentManifest && typeof currentManifest.managementCount === 'number' && input.managementCount <= 0 && currentManifest.managementCount > 0) {
+  // core を送った保存だけが件数を変えうる(送っていなければ目次の件数を引き継ぐ・§9-4-6)。
+  const managementCount = toWrite.sentCoreManagementCount
+    ?? (validManifest && typeof validManifest.managementCount === 'number' ? validManifest.managementCount : null)
+  // ここへ null で来るのは「core を送らず目次に件数も無い」だけで、上の照合で base-mismatch にしている(念のため推測で埋めない)。
+  if (managementCount === null) return { outcome: 'base-mismatch', keys: [SNAPSHOT_PART_KEY_CORE] }
+  if (currentManifest && typeof currentManifest.managementCount === 'number' && toWrite.sentCoreManagementCount !== null && toWrite.sentCoreManagementCount <= 0 && currentManifest.managementCount > 0) {
     return { outcome: 'empty-management-data', previousManagementCount: currentManifest.managementCount }
   }
 
   // 6-5: 目次と同じハッシュの部品は既存の文書を再利用。旧形式(または目次が壊れている)なら全部品を書く。
-  const previousInfos = currentManifest && validateSnapshotPartsManifest(currentManifest).ok ? readManifestPartInfos(currentManifest) : new Map<string, SnapshotPartInfo>()
+  const previousInfos = validManifest ? readManifestPartInfos(validManifest) : new Map<string, SnapshotPartInfo>()
+  const sentByKey = new Map(toWrite.parts.map((part) => [part.partKey, part]))
   const partWrites: SnapshotPartWrite[] = []
   const writtenPartKeys: string[] = []
   const reusedPartKeys: string[] = []
@@ -231,7 +413,17 @@ export function planSnapshotPartsCommit(input: SnapshotPartsCommitInput): Snapsh
   let maxDocumentPartKey = ''
   let corePartBytes = 0
   let boardPartBytes = 0
-  for (const part of input.built.parts) {
+  for (const partKey of layoutKeys) {
+    if (Object.prototype.hasOwnProperty.call(toWrite.unchanged, partKey)) {
+      // 送られていない部品は目次の文書をそのまま参照する(照合済み)。
+      const previous = previousInfos.get(partKey)
+      if (!previous) throw new Error(`送られていない部品が目次にありません: ${partKey}`)
+      infoByPartKey.set(partKey, previous)
+      reusedPartKeys.push(partKey)
+      continue
+    }
+    const part = sentByKey.get(partKey)
+    if (!part) throw new Error(`部品がありません: ${partKey}`)
     const previous = previousInfos.get(part.partKey)
     if (previous && previous.hash === part.hash) {
       infoByPartKey.set(part.partKey, previous)
@@ -264,10 +456,14 @@ export function planSnapshotPartsCommit(input: SnapshotPartsCommitInput): Snapsh
     if (part.partKey === SNAPSHOT_PART_KEY_BOARD) boardPartBytes = documentBytes
   }
 
-  const split = input.built.split
+  const layout = toWrite.layout
   const core = infoByPartKey.get(SNAPSHOT_PART_KEY_CORE)
   if (!core) throw new Error('core 部品がありません')
-  const board = split.hasBoardState ? infoByPartKey.get(SNAPSHOT_PART_KEY_BOARD) : undefined
+  const board = layout.hasBoardState ? infoByPartKey.get(SNAPSHOT_PART_KEY_BOARD) : undefined
+  const dataByteLength = input.dataByteLength ?? layoutKeys.reduce((total, partKey) => {
+    const rawBytes = infoByPartKey.get(partKey)?.rawBytes
+    return total + (typeof rawBytes === 'number' && Number.isFinite(rawBytes) ? rawBytes : 0)
+  }, 0)
   const manifest: SnapshotPartsManifest = {
     schemaVersion: input.schemaVersion ?? 1,
     storageFormat: SNAPSHOT_PARTS_STORAGE_FORMAT,
@@ -277,16 +473,16 @@ export function planSnapshotPartsCommit(input: SnapshotPartsCommitInput): Snapsh
     updatedAt: input.savedAt,
     updatedBy: input.updatedBy,
     saveId: input.saveId,
-    compositeHash: input.built.compositeHash,
-    managementCount: input.managementCount,
-    dataByteLength: input.dataByteLength,
-    hasBoardState: split.hasBoardState,
-    ui: split.ui,
+    compositeHash: toWrite.compositeHash,
+    managementCount,
+    dataByteLength,
+    hasBoardState: layout.hasBoardState,
+    ui: layout.ui as SnapshotUiState,
     parts: board ? { core, board } : { core },
-    weeks: split.weeks.map((week) => {
-      const info = infoByPartKey.get(buildSnapshotWeekPartKey(week.key))
-      if (!info) throw new Error(`週の部品がありません: ${week.key}`)
-      return { key: week.key, ...info }
+    weeks: layout.weekKeys.map((weekKey) => {
+      const info = infoByPartKey.get(buildSnapshotWeekPartKey(weekKey))
+      if (!info) throw new Error(`週の部品がありません: ${weekKey}`)
+      return { key: weekKey, ...info }
     }),
     lastWriter: 'save',
   }
@@ -328,6 +524,8 @@ export function planSnapshotPartsCommit(input: SnapshotPartsCommitInput): Snapsh
     manifestBytes,
     corePartBytes,
     boardPartBytes,
+    managementCount,
+    dataByteLength,
   }
 }
 
