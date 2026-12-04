@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  buildExtendedStudentNamesLine,
   buildPeriodExtensionConfirmText,
   buildStudentPeriodSignatureMap,
   confirmLecturePeriodExtension,
@@ -120,6 +121,36 @@ describe('期間を伸ばすときの確認 (§A-2-5・INV-07)', () => {
     expect(declined).toHaveBeenCalledWith('中3 の期間を 4/21 まで伸ばします。提出済みの 2 人は、伸ばした日を出られる日として扱います。')
     const accepted = vi.fn(() => true)
     expect(confirmLecturePeriodExtension(before, after, STUDENTS, accepted)).toBe(true)
+  })
+})
+
+describe('伸ばすときの確認に提出済みの生徒の一覧を添える (§A-2-5「人数と一覧を見せる」)', () => {
+  const NAMES: Record<string, string> = { s_m3_a: '生徒A', s_m3_b: '生徒B', s_m3_pending: '生徒C', s_m2: '生徒D' }
+  const nameOf = (studentId: string) => NAMES[studentId] ?? ''
+
+  it('一覧は期間が伸びる提出済みの生徒の表示名を並べる(未提出・伸びない学年は入れない)', () => {
+    const extended = listExtendedSubmittedStudents(sessionWithMiddle3Until('2027-04-14'), sessionWithMiddle3Until('2027-04-21'), STUDENTS)
+    expect(buildExtendedStudentNamesLine(extended, nameOf)).toBe('対象: 生徒A、生徒B')
+  })
+
+  it('11 人以上なら先頭 10 人＋「ほか N 人」', () => {
+    const many = Array.from({ length: 13 }, (_, index) => ({ studentId: `s${index + 1}`, grade: '', startDate: '2027-03-20', endDate: '2027-04-10', startExtended: false, endExtended: true }))
+    const line = buildExtendedStudentNamesLine(many, (studentId) => `生徒${studentId.slice(1)}`)
+    expect(line).toBe('対象: 生徒1、生徒2、生徒3、生徒4、生徒5、生徒6、生徒7、生徒8、生徒9、生徒10 ほか 3 人')
+    const ten = many.slice(0, 10)
+    expect(buildExtendedStudentNamesLine(ten, (studentId) => `生徒${studentId.slice(1)}`)).toBe('対象: 生徒1、生徒2、生徒3、生徒4、生徒5、生徒6、生徒7、生徒8、生徒9、生徒10')
+  })
+
+  it('表示名が引けない生徒は生徒 ID で出す・空の一覧は空文字', () => {
+    const extended = listExtendedSubmittedStudents(sessionWithMiddle3Until('2027-04-14'), sessionWithMiddle3Until('2027-04-21'), STUDENTS)
+    expect(buildExtendedStudentNamesLine(extended, (studentId) => (studentId === 's_m3_a' ? '生徒A' : ''))).toBe('対象: 生徒A、s_m3_b')
+    expect(buildExtendedStudentNamesLine([], nameOf)).toBe('')
+  })
+
+  it('確認の差し込み口に表示名の引き方を渡すと、確認文の下に一覧を添える', () => {
+    const confirm = vi.fn(() => true)
+    expect(confirmLecturePeriodExtension(sessionWithMiddle3Until('2027-04-14'), sessionWithMiddle3Until('2027-04-21'), STUDENTS, confirm, nameOf)).toBe(true)
+    expect(confirm).toHaveBeenCalledWith('中3 の期間を 4/21 まで伸ばします。提出済みの 2 人は、伸ばした日を出られる日として扱います。\n対象: 生徒A、生徒B')
   })
 })
 

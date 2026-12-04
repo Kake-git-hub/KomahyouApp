@@ -116,17 +116,36 @@ export function buildPeriodExtensionConfirmText(extended: readonly ExtendedSubmi
   return `${phrases.join('、')}伸ばします。提出済みの ${extended.length} 人は、伸ばした日を出られる日として扱います。`
 }
 
+/** 確認文の下に添える一覧に出す人数の上限。超えた分は「ほか N 人」。 */
+const EXTENDED_STUDENT_NAMES_LIMIT = 10
+
+/**
+ * 伸ばすときの確認に添える、期間が伸びる提出済みの生徒の一覧(§A-2-5「提出済みの人数と一覧を見せる」)。
+ * 例「対象: 生徒A、生徒B」・11 人以上は先頭 10 人＋「 ほか N 人」。表示名が引けない生徒は生徒 ID。空なら ''。
+ */
+export function buildExtendedStudentNamesLine(extended: readonly ExtendedSubmittedStudent[], resolveStudentName: (studentId: string) => string): string {
+  if (extended.length === 0) return ''
+  const names = extended.slice(0, EXTENDED_STUDENT_NAMES_LIMIT).map((entry) => resolveStudentName(entry.studentId).trim() || entry.studentId)
+  const rest = extended.length - names.length
+  return `対象: ${names.join('、')}${rest > 0 ? ` ほか ${rest} 人` : ''}`
+}
+
 /**
  * 特別講習画面の「編集完了」の確認の差し込み口(confirmStudentPeriodChange)の中身。
  * 提出済みで期間が伸びる生徒が 1 人以上のときだけ confirm を呼び、その答えを返す。いなければ確認なしで true。
+ * App.tsx は resolveStudentName(表示名)を渡し、人数に加えて一覧を見せる。
  */
 export function confirmLecturePeriodExtension(
   before: SpecialSessionRow,
   after: SpecialSessionRow,
   students: readonly PeriodStudent[],
   confirm: (text: string) => boolean,
+  /** 渡すと確認文の下に生徒の一覧(buildExtendedStudentNamesLine)を添える。 */
+  resolveStudentName?: (studentId: string) => string,
 ): boolean {
   const extended = listExtendedSubmittedStudents(before, after, students)
   if (extended.length === 0) return true
-  return confirm(buildPeriodExtensionConfirmText(extended, after))
+  const text = buildPeriodExtensionConfirmText(extended, after)
+  const namesLine = resolveStudentName ? buildExtendedStudentNamesLine(extended, resolveStudentName) : ''
+  return confirm(namesLine ? `${text}\n${namesLine}` : text)
 }

@@ -6482,8 +6482,8 @@ function AuthenticatedApp() {
         schedulePublishToggleEnabled={isFeatureEnabledForClassroom('lectureSchedulePublishToggle', actingClassroom)}
         teacherOnlyEnabled={isFeatureEnabledForClassroom('teacherOnlySpecialSession', actingClassroom)}
         gradePeriodsEnabled={isFeatureEnabledForClassroom('lectureGradePeriods', actingClassroom)}
-        // 期間を伸ばすときの確認(§A-2-5): 提出済みで期間が伸びる生徒が 1 人以上のときだけ出す。断ると編集を始めた時点へ戻る(画面側)。
-        confirmStudentPeriodChange={(before, after) => confirmLecturePeriodExtension(before, after, students, (text) => window.confirm(text))}
+        // 期間を伸ばすときの確認(§A-2-5): 提出済みで期間が伸びる生徒が 1 人以上のときだけ出し、人数と表示名の一覧を見せる。断ると編集を始めた時点へ戻る(画面側)。
+        confirmStudentPeriodChange={(before, after) => confirmLecturePeriodExtension(before, after, students, (text) => window.confirm(text), (studentId) => { const student = students.find((row) => row.id === studentId); return student ? getStudentDisplayName(student) : '' })}
       />
     )
   }

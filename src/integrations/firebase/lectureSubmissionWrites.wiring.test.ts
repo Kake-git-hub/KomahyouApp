@@ -52,7 +52,7 @@ describe('配布情報の後追い反映(App.tsx → lectureSubmission.ts)', () 
     expect(APP.match(/updateSubmissionOccupiedSlots\(/g)?.length).toBe(1)
   })
 
-  it('特別講習画面へ「伸ばすときの確認」を渡す(提出済みで期間が伸びる生徒がいるときだけ window.confirm)', () => {
-    expect(APP).toContain('confirmStudentPeriodChange={(before, after) => confirmLecturePeriodExtension(before, after, students, (text) => window.confirm(text))}')
+  it('特別講習画面へ「伸ばすときの確認」を渡す(提出済みで期間が伸びる生徒がいるときだけ window.confirm・人数と表示名の一覧を見せる)', () => {
+    expect(APP).toContain("confirmStudentPeriodChange={(before, after) => confirmLecturePeriodExtension(before, after, students, (text) => window.confirm(text), (studentId) => { const student = students.find((row) => row.id === studentId); return student ? getStudentDisplayName(student) : '' })}")
   })
 })
