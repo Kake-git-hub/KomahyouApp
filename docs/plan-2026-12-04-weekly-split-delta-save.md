@@ -182,16 +182,29 @@ export function isPartsFormatUnsupportedError(error: unknown): boolean       // 
 - [ ] 落ちるのを確かめる → 実装。gzip は `boardShare.ts` の `CompressionStream` の書き方に合わせる。差分で送るのは `isFeatureEnabledForClassroom('weeklySplitDeltaSave', …)` が真で、台帳の教室が分割形式のときだけ。
 - [ ] `npm run lint`・`npm run test`・`npm run build`・`node tools/ui-patrol.mjs`(保存の経路を触ったので `--incidents` も)。regression-reviewer(INV-02 / 03 / 07 / 08 / 14・全体レビュー)。
 
-### Task 6: 確認リスト・進行中テーマ台帳・記録
+### Task 6: 確認の道具(読み取りだけ)・確認リスト・進行中テーマ台帳・記録
 
-**Files:** Modify: `src/utils/verificationChecklist.ts`(＋テスト)、`src/utils/developmentStatusLedger.ts`、`CHANGELOG.md`、`.claude/memory/komahyou-snapshot-1mib-capacity-incident.md`(索引も)
+オーナー指示 2026-12-04: 「開発用教室から始める形でよい。確認が面倒にならないように、必要なデータを吐き出せるデバッグ様式にする」。
+→ オーナーは開発用教室で**いつもどおり保存するだけ**。数字(送り方・送った量・かかった時間・送り直し)は保存の記録に残し、Claude が道具で読んで判定する。
 
-- [ ] 確認リスト(開発用教室・テスト教室): (1) コマを 1 つ動かして保存 → 数秒で「最新データ」になり、読み込み直しても残る。(2) テンプレを保存 → 成功し、読み込み直しても残る。(3) 講師の提出用 QR から提出 → そのあとの保存が何も出さずに成功し、提出が残る。
-- [ ] 台帳 `classroom-snapshot-capacity` を「開発・テスト教室だけの機能」の段階へ(フラグの scope とそろえる・次の一手 = 確認リストが OK なら全教室へ)。
-- [ ] Task 5 と同じ push で main へ → ライブ確認 → Claude が開発用教室の `saveAttempts` を読み、`sendMode`・`sentPartCount`・`requestBytes`(AC-6: 300KB 以下)を報告する。
+**Files:** Create: `tools/save-attempts-report.mjs`・`tools/save-attempts-report.lib.mjs`・`tools/save-attempts-report.test.mjs` / Modify: `src/utils/verificationChecklist.ts`(＋テスト)、`src/utils/developmentStatusLedger.ts`、`CHANGELOG.md`、`docs/runbooks/`(道具の使い方 1 節)、`.claude/memory/komahyou-snapshot-1mib-capacity-incident.md`(索引も)
+
+**Interfaces — Consumes:** `saveAttempts` の項目(Task 3 で記録): `sendMode`・`sentPartCount`・`sentPartKeys`(最大 20 個)・`requestBytes`・`serverMs`・`status`(`base-mismatch` を含む)・`mismatchKeys`・`clientDiag: { attempt, buildMs, previousSaveTotalMs }`(Task 5 で端末が `partsSave.diag` として送る。サーバーは数値だけを 0〜600000 に丸めて記録・ほかの項目は捨てる)。
+
+**Produces:** `node tools/save-attempts-report.mjs --workspace main --classroom <id> [--since <ISO 日時>] [--json]`
+- 読み取り(GET / runQuery)だけ。`FIRESTORE_ACCESS_TOKEN`(`tools/prod-readonly-token.mjs`)を使う。`--workspace` 必須(既存の道具と同じ)。
+- 1 保存 1 行: 時刻(JST)・版数・`sendMode`・送った部品数とキー・`requestBytes`(KB)・`serverMs`・端末の合計時間(次の保存の `previousSaveTotalMs`)・送り直しの回数・結果。
+- 末尾に判定: 差分の保存の `requestBytes` が 300KB 以下か(AC-6)／端末の合計時間の中央値が 5 秒以内か／`base-mismatch` のあと同じ saveId で成功しているか／失敗が残っていないか。全部よければ終了コード 0、だめなら 1、記録が足りなければ 2。
+- 生徒名などの中身は出さない(記録に無い)。
+
+- [ ] **テストを先に書く**(`.lib.mjs` の純関数): 記録の並びから行と判定を作る／差分 0 件は終了コード 2／300KB 超・5 秒超・失敗の残りはそれぞれ 1／`base-mismatch` → 同じ saveId の成功は「送り直しで成功」と数える。
+- [ ] 実装。`tools/invoked-directly.mjs` の作法に合わせる。
+- [ ] 確認リストは**1 項目だけ**(開発用教室・テスト教室): 操作 = 「コマを 1 つ動かして保存 → テンプレを 1 か所変えて保存 → もう一度コマを動かして保存」、確認 = 「3 回とも『最新データ』になり、読み込み直しても残っている」。数字の確認はオーナーに求めない。
+- [ ] 台帳 `classroom-snapshot-capacity` を「開発・テスト教室だけの機能」の段階へ(フラグの scope とそろえる・次の一手 = 記録を読んで問題が無ければ全教室へ)。
+- [ ] Task 5 と同じ push で main へ → ライブ確認 → オーナーが保存したあと Claude が道具で開発用教室の記録を読み、結果を報告する。QR 提出直後の保存(Review Focus 1)は自動テストで守り、実機では記録に `base-mismatch` → 成功が出たら読む。
 
 ## Self-Review(2026-12-04)
 
 - 仕様 §9-4-1〜7・AC-6〜16 は Task 1〜5 に割り当て済み。AC-7・8・23(時間の目標・暫定)は Task 6 の実測で確かめる(staging の本番サイズでの計測は必須にしない＝2026-11-05 オーナー指示。必要なら全教室へ上げる前に行う)。
-- 仕様と違う点は 2 つ(端末のフラグで段階導入・照合の鍵を全体ハッシュへ)。どちらも Task 0 で仕様へ書き足す。前者はオーナーの確認が要る。
+- 仕様と違う点は 2 つ(端末のフラグで段階導入・照合の鍵を全体ハッシュへ)。どちらも Task 0 で仕様へ書き足す。前者は 2026-12-04 にオーナーが了承(開発用教室から始める)。
 - 段階 D(古い週を読まない)はこの計画の外。段階 C が全教室へ出たあと、案(懸案と妥協案)を出して相談する。
