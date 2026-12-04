@@ -98,6 +98,19 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
     references: ['docs/plan-2026-12-04-weekly-split-delta-save.md', 'docs/spec-save-restore.md §9', 'docs/spec-invariants.md INV-14', 'tools/save-attempts-report.mjs'],
     updatedOn: '2026-12-04',
   },
+  // 2026-12-04: 講習の自動割振をほかの講習期間へも広げるチェック(lectureCrossSessionAutoAssign)を開発用教室・テスト教室で先行。
+  {
+    id: 'lecture-cross-session-auto-assign',
+    title: '講習の自動割振をほかの講習の期間にも広げる',
+    stage: 'development-only',
+    who: 'owner',
+    summary: '出席できない日だけを出した別の講習の期間にも、未消化の講習を自動で割り振れるチェックを足した。開発用教室とテスト教室だけで試している。',
+    nextAction: 'オーナーが開発用教室の確認リストで試す → 問題が無ければ全教室へ出す。',
+    notes: '2026-12-04 教室要望(中 3 だけ冬期講習を 2 本に分けて配った)。オーナー決定 4 点: チェックは既定 OFF/回数表は講習ごとに数え直さない/割振は早い日から/開発用教室・テスト教室で先行。コマは元の講習 A の分のまま(specialSessionId=A・在庫と登録解除は A に閉じる・INV-06 不変)。盤面の警告「講習期間内割振」の緩和はフラグに関係なくデータで決まる(INV-09)。判定は src/components/schedule-board/lectureCrossSessionAssign.ts の 1 本。確認リスト lx-1。',
+    featureKeys: ['lectureCrossSessionAutoAssign'],
+    references: ['docs/plan-2026-12-04-lecture-cross-session-auto-assign.md', 'docs/spec-auto-assign-rules.md', 'src/components/schedule-board/lectureCrossSessionAssign.ts'],
+    updatedOn: '2026-12-04',
+  },
   {
     id: 'template-conflict-v2',
     title: 'テンプレ反映の古い説明を畳み、机の対応付けを 1 か所にまとめる',

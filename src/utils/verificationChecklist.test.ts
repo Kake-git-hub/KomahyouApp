@@ -221,7 +221,8 @@ describe('確認リストの項目定義', () => {
     // 第145版(2026-12-01・v1.5.740 で入る): 全員分印刷のレイアウト選択の確認 pc-3 も開発用教室だけ(版は据え置き)。
     // 第146版(2026-12-03・v1.5.741 で入る): 未保存判定のデータ署名を要約にした確認 us-1 も開発用教室だけ(版は据え置き)。
     // 第147版(2026-12-04・v1.5.743 で入る): 分割保存の段階 C の確認 ds-1 も開発用教室だけ(版は据え置き)。
-    const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1']
+    // 第148版(2026-12-04・v1.5.744 で入る): ほかの講習期間への割振の確認 lx-1 も開発用教室だけ(版は据え置き)。
+    const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-1']
     for (const id of ids.filter((id) => !developmentOnly.includes(id) && !id.startsWith('lp-') && !id.startsWith('qs-'))) expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).toContain(id)
     // 外しただけなので版は据え置き(上げるとテスト教室の書きかけの下書きが消える・第14版の決まり)。
     expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
@@ -289,7 +290,7 @@ describe('確認リストの項目定義', () => {
     // 第138版(2026-11-12・v1.5.732 で入る・版は v1.5.711 据え置き): 丸ごと振替で同じ講師が 2 机にならない確認 wd-1(開発用教室だけ)。
     // 第140版(2026-11-14・v1.5.735 で入る・版は v1.5.711 据え置き): 保護者用QRの全員分印刷の確認 pc-2(開発用教室だけ)。
     // 第141版(2026-11-15・v1.5.736 で入る・版は v1.5.711 据え置き): 講師日程共有の 1 行 1 机の確認 bs-2(開発用教室だけ)。
-    expect(ids).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1'])
+    expect(ids).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-1'])
     expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).toEqual([])
     expect(ids).not.toContain('mg-1')
     expect(ids).not.toContain('mg-2')
@@ -1281,7 +1282,7 @@ describe('第126〜128版(2026-11-08): テスト教室・開発用教室の 11/8
     // 第134版(2026-11-11): tf-4 を足した(版は据え置き)。第135版(2026-11-11): rs-1 を足した(版は据え置き)。
     // 第136版(2026-11-11): hd-1 を足した(版は据え置き)。第137版(2026-11-11): te-1 を足した(版は据え置き)。
     // 第138版(2026-11-12): wd-1 を足した(版は据え置き)。第140版(2026-11-14): pc-2 を足した(版は据え置き)。第141版(2026-11-15): bs-2 を足した(版は据え置き)。
-    expect(VERIFICATION_CHECKLIST.items.map((item) => item.id)).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1'])
+    expect(VERIFICATION_CHECKLIST.items.map((item) => item.id)).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-1'])
   })
 
   it('第129版: pr-4(作成済みの講習がすべて非公開)は v1.5.712 で追加・開発用教室だけ・本番の教室では公開を押さない。pr-2 も「非公開」へ', () => {
@@ -1655,5 +1656,28 @@ describe('第147版(2026-12-04・v1.5.743 で入る): 分割保存の段階 C(�
     expect(check).toMatch(/読み込み直/u)
     // 送った量や時間は Claude が保存の記録を読んで確かめる(tools/save-attempts-report.mjs)。オーナーに数字の確認を求めない。
     expect(`${steps} ${check}`).not.toMatch(/KB|ミリ秒|秒以内|\d+ ?ms/u)
+  })
+})
+
+describe('第148版(2026-12-04・v1.5.744 で入る): 講習の自動割振をほかの講習期間へも広げる確認 lx-1', () => {
+  const item = VERIFICATION_CHECKLIST.items.find((entry) => entry.id === 'lx-1')
+
+  it('1 項目だけ・開発用教室に出す・版は v1.5.711 据え置き(確認中の版へ足しただけ)', () => {
+    expect(item).toBeDefined()
+    expect(item!.introducedIn).toBe('v1.5.744')
+    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).not.toContain('lx-1')
+    expect(VERIFICATION_CHECKLIST.items.filter((entry) => entry.introducedIn === 'v1.5.744').map((entry) => entry.id)).toEqual(['lx-1'])
+    expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
+  })
+
+  it('操作 = 講習 2 本の準備 → チェックを入れて自動割振。確認 = チェックの出方・2 本目の期間に置かれる・赤い警告が出ない', () => {
+    expect(item!.steps.length).toBeLessThanOrEqual(3)
+    const steps = item!.steps.join(' ')
+    expect(steps).toContain('ほかの講習期間にも割り振る')
+    expect(steps).toContain('自動割振')
+    const check = (item!.check ?? []).join(' ')
+    expect(item!.check!.length).toBeLessThanOrEqual(3)
+    expect(check).toMatch(/2 つ目の講習の期間/u)
+    expect(check).toContain('講習期間内割振')
   })
 })

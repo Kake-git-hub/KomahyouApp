@@ -98,6 +98,7 @@ import { buildCombinedRegularLessonsFromHistory, formatWeeklyScheduleTitle, open
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
+import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { SearchableSelect } from '../common/SearchableSelect'
 import { buildScheduleLessonHistoryResultMessage, formatLessonHistoryErrorMessage, isLessonHistoryClassroomMismatch, LESSON_HISTORY_CLASSROOM_MISMATCH_ERROR, parseScheduleLessonHistoryRequestMessage, type ScheduleLessonHistoryResultMessage } from '../../utils/lessonHistoryMessage'
 import { fetchStudentLessonHistoryViaFunction } from '../../integrations/firebase/adminFunctions'
@@ -9532,6 +9533,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   // N-1(2026-11-08): ここはフラグの値だけ。盤面の判定 templateDiffApplyEnabled は保留マップの state の後ろで
   // resolveTemplateDiffApplyActive から求める(保留が 1 件でも残る教室はフラグ OFF でも第 2 版の経路)。
   const templateDiffApplyFlagEnabled = isFeatureEnabledForClassroom('templateDiffApply', { id: classroomStorageKey })
+  // 講習の自動割振を「ほかの講習期間」へも広げるチェック(2026-12-04・開発用教室・テスト教室で先行)。OFF ならチェックを出さず今と同じ。
+  const lectureCrossSessionAutoAssignEnabled = isFeatureEnabledForClassroom('lectureCrossSessionAutoAssign', { id: classroomStorageKey })
   // 対話用日程表は別タブ(生成HTML)経路に一本化済み。かつて検証していた React ビュー
   // (ドック⇄ポップアウト)は 2026-07-14 に撤去した(別ウィンドウへの pointer/D&D が届かず
   // 操作感も別タブに劣ったため)。日程表ボタンは常に従来の生成HTMLタブを開く。
@@ -9727,6 +9730,11 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   const [stockPanelsRestoreState, setStockPanelsRestoreState] = useState<StockPanelsRestoreState | null>(null)
   // 講習の自動割振モーダルで「未消化振替も同時に自動割り当てする」かどうか。既定 OFF(オーナー確定 2026-06-26)。
   const [includeMakeupInAutoAssign, setIncludeMakeupInAutoAssign] = useState(false)
+  // 「ほかの講習期間にも割り振る」(2026-12-04)。既定 OFF・未消化講習のモーダルを開くたび OFF に戻す。
+  // チェックを入れたときのモーダルの状態(オブジェクトそのもの)を覚え、今のモーダルと同じときだけ ON とみなす。
+  // 開くたびに新しいオブジェクトになるので、開き直すと自動で OFF になる(開くボタン側に手を入れない)。
+  const [extendLectureSessionsModal, setExtendLectureSessionsModal] = useState<StockActionModalState | null>(null)
+  const extendLectureToOtherSessions = stockActionModal !== null && extendLectureSessionsModal === stockActionModal
   // 生徒選択モーダルの表示名検索クエリ（未消化講習・未消化振替で共用）
   const [stockStudentSearch, setStockStudentSearch] = useState('')
   const [autoAssignDebugReport, setAutoAssignDebugReport] = useState<AutoAssignDebugReport | null>(null)
@@ -11361,6 +11369,22 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     return specialSessions.find((session) => session.id === sessionId) ?? null
   }, [specialSessions])
 
+  // 生徒×講習ごとの「ほかの講習の期間」(2026-12-04・lectureCrossSessionAssign.ts)。警告の毎レンダー計算で
+  // 講習コマごとに全講習を舐めないよう、specialSessions が変わるまで結果を使い回す(memory komahyou-perf-multi-rule-optimization)。
+  const resolveCrossSessionRangesCached = useMemo(() => {
+    const cache = new Map<string, Array<{ startDate: string; endDate: string }>>()
+    return (studentId: string | null | undefined, sessionId: string | undefined) => {
+      if (!studentId || !sessionId) return []
+      const cacheKey = `${studentId}\u0000${sessionId}`
+      const cached = cache.get(cacheKey)
+      if (cached) return cached
+      const ranges = resolveCrossSessionAssignableSessions({ specialSessions, sessionId, studentId })
+        .map((session) => ({ startDate: session.startDate, endDate: session.endDate }))
+      cache.set(cacheKey, ranges)
+      return ranges
+    }
+  }, [specialSessions])
+
   const buildLecturePendingItems = (entry: GroupedLectureStockEntry) => {
     return lecturePendingItemsByEntryKey.get(entry.key)?.pendingItems.map((item) => ({ ...item })) ?? []
   }
@@ -11769,13 +11793,15 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     pendingItems: LectureStockPendingItem[]
     managedStudent: StudentRow
     studentKey: string
+    // ほかの講習の期間(2026-12-04・「ほかの講習期間にも割り振る」のときだけ)。既定は空＝今と同じ候補。スコアは触らない。
+    extraRanges?: ReadonlyArray<{ startDate: string; endDate: string }>
   }): LectureAutoAssignCandidateSearchResult => findBestAutoAssignCandidate<LectureStockPendingItem>({
     sourceWeeks: params.sourceWeeks,
     managedStudent: params.managedStudent,
     studentKey: params.studentKey,
     selectMatchedItem: ({ cell, teacher, studentGradeOnDate, slotKey, studentUnavailableSlots }) => [...params.pendingItems]
       .filter((item) => {
-        if (!isDateWithinRange(cell.dateKey, item.startDate, item.endDate)) return false
+        if (!isDateAssignableForLectureItem(cell.dateKey, item, params.extraRanges ?? [])) return false
         if (studentUnavailableSlots.has(slotKey)) return false
         if ((item.unavailableSlots ?? []).includes(slotKey)) return false
         return true
@@ -12431,7 +12457,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
 
           if (student.lessonType === 'special') {
             const session = resolveSpecialSessionById(student.specialSessionId)
-            if (isLectureOutsideSessionPeriod(cell.dateKey, session)) {
+            // ほかの講習の期間(その生徒が出席不可日だけを出した講習)に置いた講習コマには出さない(2026-12-04・フラグに関係なくデータで決まる・INV-09)。
+            if (isLectureOutsideAllowedPeriods(cell.dateKey, session, resolveCrossSessionRangesCached(managedStudent?.id ?? student.managedStudentId, student.specialSessionId))) {
               addWarning([currentLocationKey], '絶対事項: 講習期間内割振', true, true)
             }
           }
@@ -12444,7 +12471,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       const text = value.hasConstraintReason ? ['制約違反', ...reasons].join('\n') : reasons.join('\n')
       return [locationKey, { text, highlight: value.shouldHighlight, unavailableHighlight: unavailablePlacementKeys.has(locationKey) }] as const
     }))
-  }, [autoAssignRuleByKey, cells, isRuleApplicableCached, lectureConstraintGroups, managedStudentByAnyName, managedStudentById, managedStudentByRegisteredName, resolveBoardStudentDisplayName, resolveManagedTeacherForDesk, resolvePairConstraintSeverity, resolveRegularTeacherIdsForStudentAnyDay, resolveSpecialSessionById, studentOccurrencesIndex, studentUnavailableSlotsById])
+  }, [autoAssignRuleByKey, cells, isRuleApplicableCached, lectureConstraintGroups, managedStudentByAnyName, managedStudentById, managedStudentByRegisteredName, resolveBoardStudentDisplayName, resolveManagedTeacherForDesk, resolveCrossSessionRangesCached, resolvePairConstraintSeverity, resolveRegularTeacherIdsForStudentAnyDay, resolveSpecialSessionById, studentOccurrencesIndex, studentUnavailableSlotsById])
 
   const isTeacherWithdrawnOnDate = useCallback((teacherId: string | undefined, teacherName: string, dateKey: string) => {
     if (!teacherName) return false
@@ -14318,7 +14345,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     setStatusMessage(`${selectedLectureStockEntry.displayName} の講習 ${placementEntry.subject} を ${targetCell.dateLabel} ${targetCell.slotLabel} / ${resolveDeskLabel(targetDesk, deskIndex)} に追加しました。`)
   }
 
-  const handleAutoAssignLectureStockEntry = (entry: GroupedLectureStockEntry, options: { includeMakeup?: boolean } = {}) => {
+  const handleAutoAssignLectureStockEntry = (entry: GroupedLectureStockEntry, options: { includeMakeup?: boolean; extendToOtherSessions?: boolean } = {}) => {
     if (entry.requestedCount <= 0) {
       setStatusMessage(`${entry.displayName} の未消化講習は残数がありません。`)
       return
@@ -14342,12 +14369,18 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
 
     let nextWeeks = cloneWeeks(normalizedWeeks)
     let weekIndexOffset = 0
+    // 「ほかの講習期間にも割り振る」(2026-12-04)のときだけ、その生徒が出席不可日だけを出したほかの講習の期間も候補にする。
+    // コマは元の講習の分(specialSessionId・台帳のキーはそのまま)。チェック OFF なら空で今と同じ。
+    const crossSessionRanges = options.extendToOtherSessions
+      ? resolveCrossSessionAssignableSessions({ specialSessions, sessionId: entry.sessionId, studentId: entry.studentId })
+        .map((session) => ({ startDate: session.startDate, endDate: session.endDate }))
+      : []
     const sessionItems = pendingItems.filter((item) => item.startDate && item.endDate)
     if (sessionItems.length > 0) {
       const coveredWeeks = ensureWeeksCoverDateRange({
         weeks: nextWeeks,
-        startDate: sessionItems.reduce((currentMin, item) => (item.startDate && item.startDate < currentMin ? item.startDate : currentMin), sessionItems[0]!.startDate!),
-        endDate: sessionItems.reduce((currentMax, item) => (item.endDate && item.endDate > currentMax ? item.endDate : currentMax), sessionItems[0]!.endDate!),
+        startDate: [...sessionItems.map((item) => item.startDate!), ...crossSessionRanges.map((range) => range.startDate)].reduce((currentMin, value) => (value < currentMin ? value : currentMin)),
+        endDate: [...sessionItems.map((item) => item.endDate!), ...crossSessionRanges.map((range) => range.endDate)].reduce((currentMax, value) => (value > currentMax ? value : currentMax)),
         classroomSettings,
         teachers,
         students,
@@ -14370,6 +14403,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
         pendingItems: remainingItems,
         managedStudent,
         studentKey,
+        extraRanges: crossSessionRanges,
       })
       const candidate = candidateSearch.bestCandidate
       if (!candidate) break
@@ -17800,6 +17834,10 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
               const makeupBalanceForEntry = lectureEntry.studentId
                 ? Math.max(0, makeupStockEntries.find((group) => group.studentId === lectureEntry.studentId)?.balance ?? 0)
                 : 0
+              // 「ほかの講習期間にも割り振る」の対象(2026-12-04)。フラグ ON かつ 1 本以上あるときだけチェックを出す。
+              const extendTargetSessions = lectureCrossSessionAutoAssignEnabled
+                ? resolveCrossSessionAssignableSessions({ specialSessions, sessionId: lectureEntry.sessionId, studentId: lectureEntry.studentId })
+                : []
 
               return (
                 <div className="auto-assign-modal-overlay" onClick={(event) => { if (event.target === event.currentTarget) setStockActionModal(null) }}>
@@ -17847,6 +17885,17 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                       />
                       <span>未消化振替も同時に自動割り当てする{makeupBalanceForEntry > 0 ? `（残${makeupBalanceForEntry}コマ）` : '（残なし）'}</span>
                     </label>
+                    {lectureCrossSessionAutoAssignEnabled && extendTargetSessions.length > 0 ? (
+                      <label className="auto-assign-include-makeup" data-testid="stock-action-modal-extend-sessions">
+                        <input
+                          type="checkbox"
+                          checked={extendLectureToOtherSessions}
+                          disabled={activeStockAutoAssignKey !== null}
+                          onChange={(event) => setExtendLectureSessionsModal(event.target.checked ? stockActionModal : null)}
+                        />
+                        <span>ほかの講習期間にも割り振る（{extendTargetSessions.map((session) => session.label).join('、')}）</span>
+                      </label>
+                    ) : null}
                     <div className="auto-assign-modal-actions">
                       <button
                         className="primary-button"
@@ -17856,12 +17905,13 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                           const modalEntryKey = lectureEntry.key
                           if (!modalEntryKey) return
                           const includeMakeup = includeMakeupInAutoAssign
+                          const extendToOtherSessions = lectureCrossSessionAutoAssignEnabled && extendTargetSessions.length > 0 && extendLectureToOtherSessions
                           const restoreState = { lecture: isLectureStockOpen, makeup: isMakeupStockOpen }
                           await runStockAutoAssign(modalEntryKey, () => {
                             setStockPanelsRestoreState(restoreState)
                             setIsLectureStockOpen(false)
                             setIsMakeupStockOpen(false)
-                            handleAutoAssignLectureStockEntry(lectureEntry, { includeMakeup })
+                            handleAutoAssignLectureStockEntry(lectureEntry, { includeMakeup, extendToOtherSessions })
                             setIsLectureStockOpen(restoreState.lecture)
                             setIsMakeupStockOpen(restoreState.makeup)
                             setStockPanelsRestoreState(null)

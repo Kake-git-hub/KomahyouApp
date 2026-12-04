@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- feat: 講習の自動割振をほかの講習期間へも広げる。未消化講習のモーダルにチェック「ほかの講習期間にも割り振る（講習名）」(既定 OFF・開くたび OFF・新フラグ lectureCrossSessionAutoAssign=開発用教室・テスト教室だけ)。入れたときだけ、その生徒が出席不可日だけ(希望コマ 0・提出済み・講師専用でない)を出した別の講習の期間も候補にし、週も用意する。コマは元の講習の分のまま(台帳・戻し先・登録解除は元の講習に閉じる＝INV-06 に触らない)。盤面の警告「講習期間内割振」も同じ判定 1 本で、その期間のコマには出さない(フラグに関係なくデータで決まる・INV-09)。チェック OFF なら今と同じ(lectureCrossSessionAssign.ts・ScheduleBoardScreen.tsx・featureRollout.ts・確認リスト lx-1・spec-auto-assign-rules §D-2・オーナー決定 2026-12-04) INV-06 / INV-09
+
 ## v1.5.743 (2026-12-04)
 
 - feat: 分割保存 段階 C の端末の台帳(教室ごとの「サーバーの目次の部品ハッシュ」・メモリだけ)を追加。読込で目次の教室だけ記録(旧形式の教室は記録しない・INV-14)、保存成功の応答の partHashes を版数と組で記録(無ければその教室を消す・失敗では触らない)、ログアウト・教室を開く・各種の復元・JSON 読込・Feature B 読込・初期設定のリセットで消す(INV-08)。送り方はまだ変えない(classroomSnapshotPartsLedger.ts・workspaceStore.ts・adminFunctions.ts・App.tsx)
