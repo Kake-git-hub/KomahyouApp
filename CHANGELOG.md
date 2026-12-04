@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- feat: 学年ごとの講習期間(§A-2)の作業 5。生徒日程表の登録モーダルの見出し・置けるコマ数・不可コマを付けられる範囲をその生徒の期間にし、講習の期間内でもその生徒の期間の外の日を薄い灰色(is-outside-lecture-period)にする。講習集計結果の見出しに学年ごとの期間(例「（中3: 〜4/14）」)を添える。生徒の期間は TS 側(buildStudentLecturePeriodsPayload → resolveStudentLecturePeriod・開始日の学年)で計算し payload の studentLecturePeriods で渡す(埋め込みスクリプトは読むだけ)。生徒日程表と印刷用生徒日程表の両方の経路で同じ。学年の期間を使わない講習では payload に項目を作らず今と同じ。期間の帯・期間セレクト・回数表の希望数・講師日程表は変えない(scheduleHtml.ts・INV-04 / INV-09)
 - fix: 学年ごとの講習期間(§A-2-5)の伸ばすときの確認に、人数に加えて期間が伸びる提出済みの生徒の表示名の一覧を添える(先頭 10 人＋「ほか N 人」・仕様の「人数と一覧を見せる」に合わせる。lecturePeriodChange.ts の buildExtendedStudentNamesLine・App.tsx・INV-07)
 - feat: 学年ごとの講習期間(§A-2)の作業 4。提出用QRの生徒の文書の期間と、QR を出す生徒の在籍判定をその生徒の期間(resolveStudentLecturePeriod・INV-09)にし、講師は全体の期間。期間を後から変えたら発行済みQRの sessionStartDate / sessionEndDate を書き直す(後追い反映 buildSubmissionDistributionPatch に期間を足し、期間の署名が変わった講習を日程公開の切り替えと同じ所で書き直す。以前は発行時に凍結され、学年の期間を使わない講習でも期間を変えても QR が変わらなかった穴の修正。提出内容は書かない・INV-07／操作中の教室だけ・INV-08)。「編集完了」で提出済みの生徒の期間が伸びるときだけ確認を出し、断ると編集前へ戻す(lecturePeriodChange.ts)。
 - feat: 学年ごとの講習期間(§A-2)の作業 3。未消化講習の項目の期間をその生徒の期間(resolveStudentLecturePeriod)にし、自動割振の候補日・週の用意・モーダルの期間表示が追従する。警告「絶対事項: 講習期間内割振」と「未消化振替も同時に」の候補日もその生徒の期間で見る(生徒×講習で結果を使い回す)。つなぎ機能(ほかの講習期間への割振)はそのまま併用。項目の無い講習・生徒を渡さない呼び出しは今と同じで、残数の数と消化順は変えない(lectureStock.ts / ScheduleBoardScreen.tsx / studentLessonLedger.ts・INV-09 / INV-06)

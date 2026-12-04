@@ -11,7 +11,8 @@ import { DESK_TEACHER_PLACEHOLDER_LABELS } from './deskTeacherLabel'
 import { appName, resolveCompanyReportHooks, roleLabel } from '@company/profile'
 import { isRegularLessonParticipantActiveOnDate, resolveOperationalSchoolYear, resolveRegularLessonParticipantPeriod, type RegularLessonRow } from '../components/basic-data/regularLessonModel'
 import { buildRegularLessonsFromTemplate, type RegularLessonTemplate } from '../components/regular-template/regularLessonTemplate'
-import { selectStudentFacingSpecialSessions, type SpecialSessionRow } from '../components/special-data/specialSessionModel'
+import { isTeacherOnlySpecialSession, selectStudentFacingSpecialSessions, type SpecialSessionRow } from '../components/special-data/specialSessionModel'
+import { formatLectureGradePeriodNote, hasLectureGradePeriods, resolveStudentLecturePeriod, type LecturePeriod } from '../components/special-data/lectureGradePeriods'
 import type { ScheduleCountAdjustmentEntry } from '../types/appState'
 import type { SlotCell, StudentEntry } from '../components/schedule-board/types'
 import type { ClassroomSettings } from '../types/appState'
@@ -175,6 +176,11 @@ export type SerializedSpecialSession = {
   endDate: string
   teacherInputs: Record<string, SerializedTeacherSpecialSessionInput>
   studentInputs: Record<string, SerializedStudentSpecialSessionInput>
+  /**
+   * 学年ごとの講習期間(§A-2-4)の講習集計結果の見出しに添える文。例 '（中3: 〜4/14）'。
+   * 生徒向けの payload で、学年の期間のある講習にだけ載せる(無い講習はキーを作らない＝今と同じ形)。
+   */
+  gradePeriodNote?: string
 }
 
 export type SerializedExpectedRegularOccurrence = {
@@ -258,6 +264,10 @@ export type SchedulePayload = {
   // OFF では payload に moved が載らず、振替欄も従来の「配置済み振替コマ起点」のままになる。
   transferSourceRestDisplayEnabled?: boolean
   specialSessions: SerializedSpecialSession[]
+  // 学年ごとの講習期間(spec-special-session-submission §A-2-4・2026-12-04)。講習 ID → 生徒 ID → その生徒の期間。
+  // TS 側で resolveStudentLecturePeriod(INV-09 の唯一の判定)から作り、埋め込みスクリプトは読むだけ(学年を計算しない)。
+  // 学年の期間のある講習だけ。1 つも無ければキーごと載せない(今と同じ payload・同じ署名)。無い講習・無い生徒は講習の期間を使う。
+  studentLecturePeriods?: Record<string, Record<string, LecturePeriod>>
   // spec-group-lesson §A/§E: 盤面の集団授業割当(key=`${dateKey}_${band}`)。生徒/講師日程表の集団行・回数・給与に使う。
   groupClassEntries: GroupClassEntryMap
   classroomStorageKey: string
@@ -973,6 +983,42 @@ export function buildCombinedRegularLessonsFromHistory(params: {
   return combinedLessons
 }
 
+/**
+ * 生徒日程表へ渡す生徒ごとの講習期間(§A-2-4)。学年の期間のある講習(行が 1 つ以上)だけ、全生徒の期間を
+ * resolveStudentLecturePeriod(講習の開始日の学年・生年月日だけ)で引く。行の無い講習・講師専用の講習はキーを作らない。
+ * 今日の学年(currentGradeLabel)は使わない(4/1 をまたぐ講習で学年がずれるため)。
+ */
+export function buildStudentLecturePeriodsPayload(sessions: readonly SpecialSessionRow[], students: readonly StudentRow[]): Record<string, Record<string, LecturePeriod>> {
+  const result: Record<string, Record<string, LecturePeriod>> = {}
+  sessions.forEach((session) => {
+    if (isTeacherOnlySpecialSession(session) || !hasLectureGradePeriods(session)) return
+    const byStudent: Record<string, LecturePeriod> = {}
+    students.forEach((student) => {
+      byStudent[student.id] = resolveStudentLecturePeriod(session, student)
+    })
+    result[session.id] = byStudent
+  })
+  return result
+}
+
+/**
+ * 生徒向けの payload に学年ごとの講習期間を足す(生徒日程表・印刷用生徒日程表の両方の経路で同じ・INV-04)。
+ * 学年の期間のある講習が無ければ payload をそのまま返す(キーを作らない＝今と同じ形・同じ署名)。
+ */
+function withStudentLecturePeriods(payload: SchedulePayload, sessions: readonly SpecialSessionRow[] | undefined, students: readonly StudentRow[]): SchedulePayload {
+  const studentLecturePeriods = buildStudentLecturePeriodsPayload(sessions ?? [], students)
+  if (Object.keys(studentLecturePeriods).length === 0) return payload
+  const noteBySessionId = new Map((sessions ?? []).map((session) => [session.id, formatLectureGradePeriodNote(session)]))
+  return {
+    ...payload,
+    studentLecturePeriods,
+    specialSessions: payload.specialSessions.map((session) => {
+      const gradePeriodNote = noteBySessionId.get(session.id) ?? ''
+      return gradePeriodNote ? { ...session, gradePeriodNote } : session
+    }),
+  }
+}
+
 export function buildStudentPayload(rawParams: OpenStudentScheduleHtmlParams): SchedulePayload {
   // 講師専用の講習は生徒日程表に一切出さない(講習の切り替え・講習回数・提出用QR・登録・埋め込みスクリプトの DATA.specialSessions)。
   const params = toStudentFacingScheduleParams(rawParams)
@@ -995,7 +1041,8 @@ export function buildStudentPayload(rawParams: OpenStudentScheduleHtmlParams): S
   const overlappingResult = findOverlappingSession(params.specialSessions, params.defaultStartDate, params.defaultEndDate)
   const targetSession = overlappingResult.session
 
-  return {
+  // 学年ごとの講習期間(§A-2-4)。学年の期間のある講習が無ければ何も足さない(今と同じ payload)。
+  return withStudentLecturePeriods({
     ...basePayload,
     expectedRegularOccurrences,
     qrSessionId: targetSession?.id ?? '',
@@ -1040,7 +1087,7 @@ export function buildStudentPayload(rawParams: OpenStudentScheduleHtmlParams): S
         }
       }),
     teachers: [],
-  }
+  }, params.specialSessions, params.students)
 }
 
 export function buildTeacherPayload(params: OpenTeacherScheduleHtmlParams): SchedulePayload {
@@ -2023,6 +2070,11 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         height: 53px;
         vertical-align: top;
         background: #fff;
+      }
+
+      /* 学年ごとの講習期間(§A-2-4): 講習の期間内だがその生徒の期間の外の日。不可(グレー)・黄色より薄く、それらが優先する */
+      .slot-cell.is-outside-lecture-period {
+        background: #eef0f3;
       }
 
       .slot-cell.is-unavailable {
@@ -3495,8 +3547,9 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         return Boolean(teacherId && sessionId && getTeacherSessionInput(teacherId, sessionId).countSubmitted);
       }
 
+      // 不可コマを付けられる講習。学年ごとの講習期間(§A-2-4)ではその生徒の期間の日だけ(期間外の日は付けられない)。
       function getEditableSpecialSessionsForStudent(studentId, dateKey) {
-        return getSpecialSessionsForDate(dateKey).filter((session) => !isStudentSessionUnavailableFixed(studentId, session.id));
+        return getSpecialSessionsForDate(dateKey).filter((session) => !isStudentSessionUnavailableFixed(studentId, session.id) && isDateInStudentLecturePeriod(studentId, session, dateKey));
       }
 
       function getEditableSpecialSessionsForTeacher(teacherId, dateKey) {
@@ -4432,6 +4485,30 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         return (DATA.specialSessions || []).filter((session) => dateKey >= session.startDate && dateKey <= session.endDate);
       }
 
+      // 学年ごとの講習期間(spec-special-session-submission §A-2-4・2026-12-04): その生徒の講習期間。
+      // TS 側(resolveStudentLecturePeriod)で計算した DATA.studentLecturePeriods を読むだけで、ここでは学年を計算しない。
+      // 載っていない講習・生徒は講習の期間(学年の期間を使わない講習は今と同じ)。
+      function getStudentLecturePeriod(studentId, session) {
+        var byStudent = DATA.studentLecturePeriods && typeof DATA.studentLecturePeriods === 'object' ? DATA.studentLecturePeriods[session.id] : null;
+        var period = byStudent && typeof byStudent === 'object' ? byStudent[studentId] : null;
+        if (period && typeof period.startDate === 'string' && typeof period.endDate === 'string' && period.startDate && period.endDate) {
+          return { startDate: period.startDate, endDate: period.endDate };
+        }
+        return { startDate: session.startDate, endDate: session.endDate };
+      }
+
+      function isDateInStudentLecturePeriod(studentId, session, dateKey) {
+        var period = getStudentLecturePeriod(studentId, session);
+        return Boolean(dateKey) && dateKey >= period.startDate && dateKey <= period.endDate;
+      }
+
+      // 講習の期間(全体)の日だが、その生徒の期間の外の日。生徒日程表で薄い灰色(is-outside-lecture-period)にする。
+      function isOutsideStudentLecturePeriod(studentId, dateKey) {
+        var sessions = getSpecialSessionsForDate(dateKey);
+        if (!sessions.length) return false;
+        return sessions.every(function(session) { return !isDateInStudentLecturePeriod(studentId, session, dateKey); });
+      }
+
       function getUnavailableSlotsForStudent(studentId) {
         const unavailableSlots = new Set();
         (DATA.specialSessions || []).forEach((session) => {
@@ -4860,7 +4937,9 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         if (!studentId || !sessionId) return 0;
         const session = getSpecialSessionById(sessionId);
         if (!session) return 0;
-        const dateHeaders = buildDateHeaders(session.startDate, session.endDate);
+        // 置けるコマ数はその生徒の講習期間の分だけ(学年ごとの講習期間 §A-2-4)。
+        const studentPeriod = getStudentLecturePeriod(studentId, session);
+        const dateHeaders = buildDateHeaders(studentPeriod.startDate, studentPeriod.endDate);
         const slotNumbers = getSlotNumbers();
         const cellMap = buildCellMap(DATA.cells || []);
         const editableSlotKeys = getEditableStudentSlotKeys(studentId, dateHeaders, slotNumbers, cellMap);
@@ -5102,7 +5181,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           const currentSlots = new Set(session.studentInputs?.[studentId]?.unavailableSlots || []);
           normalizedSlotKeys.forEach((slotKey) => {
             const [dateKey] = slotKey.split('_');
-            if (!dateKey || dateKey < session.startDate || dateKey > session.endDate) return;
+            // その生徒の講習期間の外の日には付けない(学年ごとの講習期間 §A-2-4。学年の期間が無い講習は講習の期間で今と同じ)。
+            if (!dateKey || !isDateInStudentLecturePeriod(studentId, session, dateKey)) return;
             if (shouldSelect) currentSlots.add(slotKey);
             else currentSlots.delete(slotKey);
           });
@@ -5845,6 +5925,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         const student = DATA.students.find((entry) => entry.id === activeCountDialog.studentId);
         const session = getSpecialSessionById(activeCountDialog.sessionId);
         if (!student || !session) return '';
+        // 見出しの期間はその生徒の講習期間(学年ごとの講習期間 §A-2-4)。
+        const studentPeriod = getStudentLecturePeriod(student.id, session);
         const referenceDate = startInput.value || DATA.defaultStartDate || DATA.availableStartDate;
         const input = getStudentSessionInput(student.id, session.id);
         const normalizedSubjectSlots = normalizeCountMapSubjects(input.subjectSlots, student, referenceDate);
@@ -5917,7 +5999,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             }
           }
         }
-        return '<div class="count-modal-backdrop" data-role="student-count-modal-backdrop"><div class="count-modal" role="dialog" aria-modal="true" data-testid="student-schedule-count-modal"><div class="count-modal-head"><div class="count-modal-title">' + escapeHtml(formatStudentHeaderName(student, startInput.value || DATA.defaultStartDate || DATA.availableStartDate)) + '</div><div class="count-modal-subtitle">' + escapeHtml(session.label + ' (' + formatMonthDay(session.startDate) + ' - ' + formatMonthDay(session.endDate) + ')') + '</div><div class="count-modal-note">日程表の出席不可コマと講習での希望科目数を登録します。</div>' + unregisterNote + '</div><div class="count-modal-body"><table class="count-modal-table"><tbody>' + rowsHtml + regularOnlyRow + groupRow + optionRow + '</tbody></table></div><div class="count-modal-actions"><button type="button" class="secondary" data-role="close-student-count-modal" data-testid="student-schedule-count-cancel">キャンセル</button>' + actionHtml + '</div></div></div>';
+        return '<div class="count-modal-backdrop" data-role="student-count-modal-backdrop"><div class="count-modal" role="dialog" aria-modal="true" data-testid="student-schedule-count-modal"><div class="count-modal-head"><div class="count-modal-title">' + escapeHtml(formatStudentHeaderName(student, startInput.value || DATA.defaultStartDate || DATA.availableStartDate)) + '</div><div class="count-modal-subtitle">' + escapeHtml(session.label + ' (' + formatMonthDay(studentPeriod.startDate) + ' - ' + formatMonthDay(studentPeriod.endDate) + ')') + '</div><div class="count-modal-note">日程表の出席不可コマと講習での希望科目数を登録します。</div>' + unregisterNote + '</div><div class="count-modal-body"><table class="count-modal-table"><tbody>' + rowsHtml + regularOnlyRow + groupRow + optionRow + '</tbody></table></div><div class="count-modal-actions"><button type="button" class="secondary" data-role="close-student-count-modal" data-testid="student-schedule-count-cancel">キャンセル</button>' + actionHtml + '</div></div></div>';
       }
 
       function renderTeacherRegisterModal() {
@@ -6357,6 +6439,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             const classes = ['slot-cell'];
             if (!dateHeader.isOpenDay || (cell && !cell.isOpenDay)) classes.push('is-holiday');
             if (isEditable) classes.push('is-editable');
+            // 学年ごとの講習期間(§A-2-4): 講習の期間内でもその生徒の期間の外の日は薄い灰色(学年の期間が無い講習では付かない)。
+            if (isOutsideStudentLecturePeriod(student.id, dateHeader.dateKey)) classes.push('is-outside-lecture-period');
             // 「後から出席可能に変更」(2026-07-18): 不可(グレー)より黄色を優先(不可提出∩変更済み=黄色)。
             if (unavailableSlots.has(slotKey)) classes.push(reopenedSlots.has(slotKey) ? 'is-reopened' : 'is-unavailable');
             const highlightedStudentSlot = DATA.highlightedStudentSlot;
@@ -7258,7 +7342,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
               + optionCell + '</tr>';
           }).join('');
           if (!rowsHtml) rowsHtml = '<tr><td colspan="' + emptyColspan + '" class="lecture-summary-empty">表示対象の生徒がいません</td></tr>';
-          var rangeLabel = formatRangeLabel(session.startDate, session.endDate);
+          // 学年ごとの講習期間(§A-2-4)は見出しに '（中3: 〜4/14）' を添える(TS 側で作った gradePeriodNote・無い講習は今と同じ)。
+          var rangeLabel = formatRangeLabel(session.startDate, session.endDate) + (typeof session.gradePeriodNote === 'string' ? session.gradePeriodNote : '');
           var summaryLine = '登録 ' + counts.registered + '人 / 通常のみ ' + counts['regular-only'] + '人 / 未登録 ' + counts.unregistered + '人（全 ' + students.length + '人）'
             + (optionEnabled ? ' / オプション有 ' + optionCount + '人' : '');
           return '<section class="lecture-summary-section">'
@@ -8435,7 +8520,11 @@ export function openAllScheduleHtml(params: OpenAllScheduleHtmlParams & { viewTy
   registerScheduleQrBuilder()
   const viewType = params.viewType || 'all-student'
   // 印刷用生徒日程表も生徒向けなので講師専用の講習を外す(印刷用講師日程表は外さない)。
-  const payload = buildAllPayload(viewType === 'all-student' ? toStudentFacingScheduleParams(params) : params)
+  const allPayload = buildAllPayload(viewType === 'all-student' ? toStudentFacingScheduleParams(params) : params)
+  // 印刷用生徒日程表にも生徒ごとの講習期間を渡す(生徒日程表と同じ・INV-04)。印刷用講師日程表は変えない。
+  const payload = viewType === 'all-student'
+    ? withStudentLecturePeriods(allPayload, toStudentFacingScheduleParams(params).specialSessions, params.students)
+    : allPayload
   const viewLabel = viewType === 'all-student' ? '印刷用生徒日程表' : '印刷用講師日程表'
   const popupWindow = createPopupWindow(params.targetWindowName || payload.titleLabel + '-' + viewType)
   if (!popupWindow) {

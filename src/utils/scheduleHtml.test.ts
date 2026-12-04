@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildCombinedRegularLessonsFromHistory, buildExpectedRegularOccurrences, buildSerializedScheduleCountAdjustments, computeDeskPickerFitScale, openAllScheduleHtml, openStudentScheduleHtml, openTeacherScheduleHtml , resolveDisplayedOverlappingSession } from './scheduleHtml'
+import { buildCombinedRegularLessonsFromHistory, buildExpectedRegularOccurrences, buildSerializedScheduleCountAdjustments, buildStudentLecturePeriodsPayload, computeDeskPickerFitScale, openAllScheduleHtml, openStudentScheduleHtml, openTeacherScheduleHtml , resolveDisplayedOverlappingSession } from './scheduleHtml'
 import { buildTeacherAssignments, collectTeacherAssignmentEntries, scheduleLessonTypeLabels } from './scheduleViewData'
 import { computeTeacherMove } from '../components/schedule-board/ScheduleBoardScreen'
 import { resolveWholeDayPairCountDateKey } from '../components/schedule-board/wholeDayTransferPair'
@@ -7,6 +7,7 @@ import type { StudentRow, TeacherRow } from '../components/basic-data/basicDataM
 import type { RegularLessonRow } from '../components/basic-data/regularLessonModel'
 import type { RegularLessonTemplate } from '../components/regular-template/regularLessonTemplate'
 import type { SlotCell, StudentEntry, StudentStatusEntry } from '../components/schedule-board/types'
+import type { SpecialSessionRow } from '../components/special-data/specialSessionModel'
 
 function createStudent(overrides: Partial<StudentRow> = {}): StudentRow {
   return {
@@ -5402,5 +5403,246 @@ describe('embedded student sheet: 丸ごと振替の付け替えは移動元の�
     for (const lesson of [{ wholeDayPairSourceDate: '2026-10-28' }, {}, { makeupSourceDate: '2026-10-21' }]) {
       expect(embeddedResolve(lesson, '2026-11-04')).toBe(resolveWholeDayPairCountDateKey(lesson, '2026-11-04'))
     }
+  })
+})
+
+// 学年ごとの講習期間(spec-special-session-submission §A-2-4・2026-12-04 オーナー確定)。
+// 生徒の期間は TS 側(resolveStudentLecturePeriod)で計算して payload(studentLecturePeriods)で渡し、
+// 埋め込みスクリプトは読むだけ(学年を計算しない)。期間の帯・期間セレクト・回数表の希望数は全体の期間のまま(INV-04 / INV-09)。
+describe('学年ごとの講習期間', () => {
+  // 2027-03-20(講習の開始日)時点で 2011-06-01 生まれ = 中3・2012-06-01 生まれ = 中2
+  const middle3 = createStudent({ id: 's_m3', name: '生徒A', displayName: '生徒A', birthDate: '2011-06-01' })
+  const middle2 = createStudent({ id: 's_m2', name: '生徒B', displayName: '生徒B', birthDate: '2012-06-01' })
+
+  function makeSpringSession(overrides: Partial<SpecialSessionRow> = {}): SpecialSessionRow {
+    return {
+      id: 'spring',
+      label: '春期講習',
+      startDate: '2027-03-20',
+      endDate: '2027-04-14',
+      studentBasePeriod: { startDate: '2027-03-20', endDate: '2027-04-07' },
+      gradePeriods: [{ grades: ['中3'], startDate: '2027-03-20', endDate: '2027-04-14' }],
+      teacherInputs: {},
+      studentInputs: {},
+      createdAt: '2026-12-04T00:00:00.000Z',
+      updatedAt: '2026-12-04T00:00:00.000Z',
+      ...overrides,
+    }
+  }
+
+  function makePlainSession(overrides: Partial<SpecialSessionRow> = {}): SpecialSessionRow {
+    const { studentBasePeriod: _base, gradePeriods: _rows, ...rest } = makeSpringSession(overrides)
+    void _base
+    void _rows
+    return rest
+  }
+
+  function buildSpringCells(): SlotCell[] {
+    const cells: SlotCell[] = []
+    for (let day = new Date(2027, 2, 20); day <= new Date(2027, 3, 14); day.setDate(day.getDate() + 1)) {
+      const dateKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+      cells.push({ id: `${dateKey}_1`, dateKey, dayLabel: '', dateLabel: '', slotLabel: '1限', slotNumber: 1, timeLabel: '13:00-14:30', isOpenDay: true, desks: [] } as SlotCell)
+    }
+    return cells
+  }
+
+  function renderStudentScheduleHtml(sessions: SpecialSessionRow[], personId: string): string {
+    const write = vi.fn()
+    const popup = { closed: false, document: { open() {}, write, close() {} }, focus() {}, postMessage() {} } as unknown as Window
+    vi.stubGlobal('window', {
+      location: { origin: 'https://komahyouapp-prod.web.app' },
+      open: () => popup,
+      setTimeout: (callback: () => void) => { callback(); return 0 },
+    })
+    openStudentScheduleHtml({
+      cells: buildSpringCells(),
+      students: [middle3, middle2],
+      regularLessons: [],
+      defaultStartDate: '2027-03-20',
+      defaultEndDate: '2027-04-14',
+      defaultPersonId: personId,
+      titleLabel: 'テスト',
+      classroomSettings: { closedWeekdays: [], holidayDates: [], forceOpenDates: [] },
+      periodBands: sessions.map((session) => ({ id: session.id, label: session.label, startDate: session.startDate, endDate: session.endDate, teacherOnly: session.teacherOnly })),
+      specialSessions: sessions,
+      targetWindow: popup,
+    })
+    const html = write.mock.calls[0]?.[0] as string
+    vi.unstubAllGlobals()
+    return html
+  }
+
+  function readPayload(html: string) {
+    const match = html.match(/<script id="schedule-data" type="application\/json">([\s\S]*?)<\/script>/)
+    expect(match).toBeTruthy()
+    return JSON.parse(match![1]) as Record<string, unknown> & { specialSessions: Array<Record<string, unknown>>; periodBands: Array<{ startDate: string; endDate: string }> }
+  }
+
+  // 生成した HTML を jsdom で実際に動かす(埋め込みスクリプトの実体の挙動を固定する)。
+  async function runStudentSchedule(sessions: SpecialSessionRow[], personId: string) {
+    const html = renderStudentScheduleHtml(sessions, personId)
+    const jsdomModuleName = 'jsdom'
+    const { JSDOM, VirtualConsole } = await import(/* @vite-ignore */ jsdomModuleName)
+    const virtualConsole = new VirtualConsole()
+    const errors: string[] = []
+    virtualConsole.on('jsdomError', (error: Error) => errors.push(error.message))
+    const dom = new JSDOM(html, { runScripts: 'dangerously', virtualConsole, url: 'https://komahyouapp-prod.web.app/' })
+    const document = dom.window.document as Document
+    const cellClass = (studentId: string, dateKey: string) => document.querySelector(`[data-testid="student-schedule-cell-${studentId}-${dateKey}_1"]`)?.className ?? ''
+    const cellEditable = (studentId: string, dateKey: string) => document.querySelector(`[data-testid="student-schedule-cell-${studentId}-${dateKey}_1"]`)?.getAttribute('data-editable')
+    return { dom, document, errors, cellClass, cellEditable }
+  }
+
+  it('buildStudentLecturePeriodsPayload: 行のある講習だけ生徒ごとの期間を返す(行の無い講習・講師専用の講習はキーなし)', () => {
+    const periods = buildStudentLecturePeriodsPayload([
+      makeSpringSession(),
+      makePlainSession({ id: 'plain' }),
+      makeSpringSession({ id: 'teacher-only', teacherOnly: true }),
+    ], [middle3, middle2])
+    expect(periods).toEqual({
+      spring: {
+        s_m3: { startDate: '2027-03-20', endDate: '2027-04-14' },
+        s_m2: { startDate: '2027-03-20', endDate: '2027-04-07' },
+      },
+    })
+    expect(buildStudentLecturePeriodsPayload([makePlainSession()], [middle3, middle2])).toEqual({})
+  })
+
+  it('payload: 行のある講習で studentLecturePeriods と見出しの添え書きを載せる・行の無い講習では項目を作らない(今と同じ形)', () => {
+    const graded = readPayload(renderStudentScheduleHtml([makeSpringSession()], 's_m2'))
+    expect(graded.studentLecturePeriods).toEqual({
+      spring: {
+        s_m3: { startDate: '2027-03-20', endDate: '2027-04-14' },
+        s_m2: { startDate: '2027-03-20', endDate: '2027-04-07' },
+      },
+    })
+    expect(graded.specialSessions[0]?.gradePeriodNote).toBe('（中3: 〜4/14）')
+    // 講習そのものの期間(帯・セレクト・回数表の希望数に使う)は全体の期間のまま
+    expect(graded.specialSessions[0]?.startDate).toBe('2027-03-20')
+    expect(graded.specialSessions[0]?.endDate).toBe('2027-04-14')
+
+    const plain = readPayload(renderStudentScheduleHtml([makePlainSession()], 's_m2'))
+    expect('studentLecturePeriods' in plain).toBe(false)
+    expect('gradePeriodNote' in plain.specialSessions[0]!).toBe(false)
+  })
+
+  it('生成した HTML の埋め込みスクリプトが構文として正しい(学年の期間のある講習でも)', () => {
+    const html = renderStudentScheduleHtml([makeSpringSession()], 's_m2')
+    const scriptBlocks = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1])
+    expect(scriptBlocks.length).toBeGreaterThan(0)
+    for (const block of scriptBlocks) expect(() => new Function(block)).not.toThrow()
+  })
+
+  it('中2 は 4/8〜4/14 が期間外の灰色で不可コマを付けられない・中3 は 4/14 まで付けられる', async () => {
+    const m2 = await runStudentSchedule([makeSpringSession()], 's_m2')
+    expect(m2.errors).toEqual([])
+    expect(m2.cellEditable('s_m2', '2027-04-07')).toBe('true')
+    expect(m2.cellClass('s_m2', '2027-04-07')).not.toContain('is-outside-lecture-period')
+    for (const dateKey of ['2027-04-08', '2027-04-10', '2027-04-14']) {
+      expect(m2.cellEditable('s_m2', dateKey)).toBe('false')
+      expect(m2.cellClass('s_m2', dateKey)).toContain('is-outside-lecture-period')
+      expect(m2.document.querySelector(`[data-testid="student-schedule-cell-button-s_m2-${dateKey}_1"]`)).toBeNull()
+    }
+
+    const m3 = await runStudentSchedule([makeSpringSession()], 's_m3')
+    expect(m3.cellEditable('s_m3', '2027-04-14')).toBe('true')
+    expect(m3.cellClass('s_m3', '2027-04-14')).not.toContain('is-outside-lecture-period')
+  })
+
+  it('行の無い講習では期間外の灰色は付かず、全日に不可コマを付けられる(今と同じ)', async () => {
+    const plain = await runStudentSchedule([makePlainSession()], 's_m2')
+    expect(plain.errors).toEqual([])
+    expect(plain.document.querySelectorAll('.is-outside-lecture-period').length).toBe(0)
+    expect(plain.cellEditable('s_m2', '2027-04-14')).toBe('true')
+  })
+
+  it('登録モーダルの見出しと置けるコマ数はその生徒の期間(中2 = 3/20 - 4/7 の 19 コマ・中3 = 3/20 - 4/14)', async () => {
+    const OVER_COUNT_MESSAGE = '希望科目数が出席可能コマ数を上回っているため登録できません。出席不可コマを見直してください。'
+    const m2 = await runStudentSchedule([makeSpringSession()], 's_m2')
+    ;(m2.document.querySelector('[data-testid="student-schedule-period-button-s_m2-spring"]') as HTMLElement).click()
+    expect(m2.document.querySelector('[data-testid="student-schedule-count-modal"] .count-modal-subtitle')?.textContent).toBe('春期講習 (3月20日 - 4月7日)')
+    const alert = vi.fn()
+    m2.dom.window.alert = alert
+    const subjectInput = m2.document.querySelector('[data-role="student-count-subject-input"]') as HTMLInputElement
+    subjectInput.value = '20'
+    ;(m2.document.querySelector('[data-role="submit-student-count-modal"]') as HTMLElement).click()
+    expect(alert.mock.calls.map((call) => String(call[0]))).toContain(OVER_COUNT_MESSAGE)
+
+    const m2Fits = await runStudentSchedule([makeSpringSession()], 's_m2')
+    ;(m2Fits.document.querySelector('[data-testid="student-schedule-period-button-s_m2-spring"]') as HTMLElement).click()
+    const alertFits = vi.fn()
+    m2Fits.dom.window.alert = alertFits
+    ;(m2Fits.document.querySelector('[data-role="student-count-subject-input"]') as HTMLInputElement).value = '19'
+    ;(m2Fits.document.querySelector('[data-role="submit-student-count-modal"]') as HTMLElement).click()
+    // 置けるコマ数の範囲内なら超過の警告は出ない(この試験では本体のタブが無いので保存の案内だけが出る)
+    expect(alertFits.mock.calls.map((call) => String(call[0]))).not.toContain(OVER_COUNT_MESSAGE)
+
+    const m3 = await runStudentSchedule([makeSpringSession()], 's_m3')
+    ;(m3.document.querySelector('[data-testid="student-schedule-period-button-s_m3-spring"]') as HTMLElement).click()
+    expect(m3.document.querySelector('[data-testid="student-schedule-count-modal"] .count-modal-subtitle')?.textContent).toBe('春期講習 (3月20日 - 4月14日)')
+    const alertM3 = vi.fn()
+    m3.dom.window.alert = alertM3
+    ;(m3.document.querySelector('[data-role="student-count-subject-input"]') as HTMLInputElement).value = '26'
+    ;(m3.document.querySelector('[data-role="submit-student-count-modal"]') as HTMLElement).click()
+    expect(alertM3.mock.calls.map((call) => String(call[0]))).not.toContain(OVER_COUNT_MESSAGE)
+  })
+
+  it('講習集計結果の見出しに学年ごとの期間を添える(行の無い講習は添えない)', async () => {
+    const openSummary = async (sessions: SpecialSessionRow[]) => {
+      const run = await runStudentSchedule(sessions, 's_m2')
+      const written: string[] = []
+      run.dom.window.open = (() => ({ document: { open() {}, write(text: string) { written.push(text) }, close() {} } })) as never
+      ;(run.document.getElementById('schedule-lecture-summary-button') as HTMLElement).click()
+      return written.join('')
+    }
+    const graded = await openSummary([makeSpringSession()])
+    expect(graded).toContain('（中3: 〜4/14）')
+    const plain = await openSummary([makePlainSession()])
+    expect(plain).toContain('春期講習')
+    expect(plain).not.toContain('（中3')
+  })
+
+  it('印刷用生徒日程表にも同じ生徒ごとの期間を渡す・印刷用講師日程表には渡さない(INV-04)', () => {
+    const openAll = (viewType: 'all-student' | 'all-teacher') => {
+      const write = vi.fn()
+      const popup = { closed: false, document: { open() {}, write, close() {} }, focus() {}, postMessage() {} } as unknown as Window
+      vi.stubGlobal('window', {
+        location: { origin: 'https://komahyouapp-prod.web.app' },
+        open: () => popup,
+        setTimeout: (callback: () => void) => { callback(); return 0 },
+      })
+      openAllScheduleHtml({
+        viewType,
+        cells: buildSpringCells(),
+        students: [middle3, middle2],
+        teachers: [],
+        regularLessons: [],
+        defaultStartDate: '2027-03-20',
+        defaultEndDate: '2027-04-14',
+        titleLabel: 'テスト',
+        classroomSettings: { closedWeekdays: [], holidayDates: [], forceOpenDates: [] },
+        specialSessions: [makeSpringSession()],
+      })
+      const html = write.mock.calls[0]?.[0] as string
+      vi.unstubAllGlobals()
+      return readPayload(html)
+    }
+    expect(openAll('all-student').studentLecturePeriods).toEqual({
+      spring: {
+        s_m3: { startDate: '2027-03-20', endDate: '2027-04-14' },
+        s_m2: { startDate: '2027-03-20', endDate: '2027-04-07' },
+      },
+    })
+    const teacherPayload = openAll('all-teacher')
+    expect('studentLecturePeriods' in teacherPayload).toBe(false)
+    expect('gradePeriodNote' in teacherPayload.specialSessions[0]!).toBe(false)
+  })
+
+  it('期間の帯・期間セレクトは全体の期間 3/20〜4/14 のまま', async () => {
+    const payload = readPayload(renderStudentScheduleHtml([makeSpringSession()], 's_m2'))
+    expect(payload.periodBands.map((band) => [band.startDate, band.endDate])).toEqual([['2027-03-20', '2027-04-14']])
+    const run = await runStudentSchedule([makeSpringSession()], 's_m2')
+    const optionTexts = Array.from(run.document.querySelectorAll('option')).map((option) => option.textContent ?? '')
+    expect(optionTexts.some((text) => text.includes('春期講習 (3月20日 - 4月14日)'))).toBe(true)
   })
 })
