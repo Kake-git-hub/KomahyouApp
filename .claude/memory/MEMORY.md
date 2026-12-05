@@ -29,7 +29,7 @@
 
 - [在籍生徒数の恒久記録台帳](komahyou-student-count-ledger.md) — v1.5.477・毎月15日0:00(JST)をサーバーが記録する studentCountLedger が請求の正本(write-once・ルールはread専用)・過去は遡れず最初の自動記録は2026-08-15・⚠️Firestoreルールは main マージで反映されないので `firebase deploy --only firestore:rules` を別途実行・CLAUDE.mdの「firebase認証情報が無い」は古く実機はログイン済み
 
-- [回数表の予定数/希望数の会計](komahyou-schedule-count-desired-semantics.md) — v1.5.468・★希望はセッション総数/実績は期間内の非対称(Issue #61)・v1.5.497で講習の右括弧を印刷にも載せる(printDesired・紙は「(予定)」)・通常=予定数(テンプレ由来)/講習=希望数(提出由来)で呼称分離・★希望数の正本は2系統で単発削除がsubjectSlotsとcountAdjustmentsの両方を減らす二重減算だった(排他をresolveDeletedStudentCountAdjustmentsに固定)・手動追加は全種別+1(trial除外/両走査/absent・moved除外)・過去の歪みは遡らず本番に24件残存
+- [回数表の予定数/希望数の会計](komahyou-schedule-count-desired-semantics.md) — v1.5.468・★希望はセッション総数/実績は期間内の非対称(Issue #61)・v1.5.497で講習の右括弧を印刷にも載せる(printDesired・紙は「(予定)」)・通常=予定数(テンプレ由来)/講習=希望数(提出由来)で呼称分離・**2026-12-05 緑が丘「49(50)で手で足すと51」=不具合でなく表示期間(全生徒共通)の外のコマ・オーナー決定=仕様は変えない(改修を再提案しない)**・★希望数の正本は2系統で単発削除がsubjectSlotsとcountAdjustmentsの両方を減らす二重減算だった(排他をresolveDeletedStudentCountAdjustmentsに固定)・手動追加は全種別+1(trial除外/両走査/absent・moved除外)・過去の歪みは遡らず本番に24件残存
 - [丸ごと振替(日付メニュー3択目)](komahyou-whole-day-transfer.md) — v1.5.465本番反映(Issue #40)・移送=在庫中立(台帳不触)/振替先処分=全コマ削除と同一裁定へ委譲・増コマ=消去のみ(オーナー指示)・出欠記録日ブロック・振替元tombstone化で自動配置対象外・row-scan/tombstoneの権威関数を再分散させない
 - [外部生チェックは盤面表示だけ](komahyou-external-student-flag.md) — v1.5.460+461・外)は表示置換のみでlessonType/在庫/集計は不変(集計除外は別作業)・盤面＋配布用盤面(externalStudentIds/署名に含める/教室切替直後は公開しないガード必須)・日程表は対象外・振替の授業時間も追加＋編集で解禁(resolveLessonMinutesNoteSuffix)・検証はdev-localでログイン不要
 
