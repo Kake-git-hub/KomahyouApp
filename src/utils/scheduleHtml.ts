@@ -6529,7 +6529,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
       function renderStaticDateHeaderCell(dateHeader) {
         const headerClass = !dateHeader.isOpenDay ? 'holiday-col' : '';
         // Issue #92: 空フォーマットの日付見出しを押すとその日の列をまとめて塗る(この関数は空フォーマット専用)。
-        return '<th class="' + headerClass + '" data-empty-format-col="' + dateHeader.dateKey + '"><span class="date-label">' + Number(dateHeader.dateKey.split('-')[2]) + '</span></th>';
+        const colAttr = dateHeader.isOpenDay ? ' data-empty-format-col="' + dateHeader.dateKey + '"' : '';
+        return '<th class="' + headerClass + '"' + colAttr + '><span class="date-label">' + Number(dateHeader.dateKey.split('-')[2]) + '</span></th>';
       }
 
       function toEmptyCountRows(subjects) {

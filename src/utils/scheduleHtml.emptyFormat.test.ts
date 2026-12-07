@@ -206,7 +206,7 @@ describe('空フォーマット: コマを押して灰色にする(Issue #92)', 
     expect(keys).toEqual(['2026-12-14_1', '2026-12-14_2', '2026-12-15_1', '2026-12-15_2', '2026-12-17_1', '2026-12-17_2'])
     expect(tab.document.querySelectorAll('tr.group-class-row [data-empty-format-slot]').length).toBe(0)
     expect(tab.document.querySelectorAll('[data-empty-format-row]').length).toBe(2)
-    expect(tab.document.querySelectorAll('[data-empty-format-col]').length).toBe(4)
+    expect(tab.document.querySelectorAll('[data-empty-format-col]').length).toBe(3)
     expect(html).toContain('[data-empty-format-slot],[data-empty-format-row],[data-empty-format-col]{pointer-events:auto;cursor:pointer;}')
     // 灰色は既存の is-unavailable。印刷でも色が出る指定(@media print の !important)がタブへ写した style に入っている。
     const printCss = html.slice(html.indexOf('@media print'))
@@ -249,7 +249,10 @@ describe('空フォーマット: コマを押して灰色にする(Issue #92)', 
     const holidayCell = tab.document.querySelector(`tbody tr:not(.group-class-row) td.is-holiday`) as HTMLElement
     expect(holidayCell).toBeTruthy()
     holidayCell.click()
-    ;(tab.document.querySelector(`[data-empty-format-col="${HOLIDAY}"]`) as HTMLElement).click()
+    // 休校日の日付見出しには押せる目印(data-empty-format-col)を付けない。開校日には付く。
+    expect(tab.document.querySelector(`[data-empty-format-col="${HOLIDAY}"]`)).toBeNull()
+    expect(tab.document.querySelector('th.holiday-col[data-empty-format-col]')).toBeNull()
+    expect(tab.document.querySelector('[data-empty-format-col="2026-12-15"]')).toBeTruthy()
     expect(tab.document.querySelectorAll('td.is-holiday.is-unavailable').length).toBe(0)
     expect(tab.stored()).toEqual([])
   })
