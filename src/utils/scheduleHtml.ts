@@ -3622,14 +3622,16 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         return { start: matched[1], end: matched[2] };
       }
 
-      function renderTimeHeaderCell(timeLabel, slotNumber, actionHtml) {
+      // emptyFormatRow: 空フォーマットの時限見出しだけに付ける行の目印(Issue #92・押すとその時限をまとめて塗る)。ほかの呼び出しは渡さない=出力は変わらない。
+      function renderTimeHeaderCell(timeLabel, slotNumber, actionHtml, emptyFormatRow) {
         // spec-group-lesson レイアウト調整: 縦幅確保のため「～」と「N限」を省き、開始/終了時間だけを表示する。
         const range = splitTimeLabel(timeLabel);
         const rangeHtml = range.end
           ? '<div class="time-range"><span class="time-part">' + escapeHtml(range.start) + '</span><span class="time-part">' + escapeHtml(range.end) + '</span></div>'
           : '<div class="time-range"><span class="time-part">' + escapeHtml(range.start) + '</span></div>';
         const contentHtml = '<div class="time-box">' + rangeHtml + '</div>';
-        return '<th class="time-col">' + (actionHtml ? actionHtml.replace('__CONTENT__', contentHtml) : contentHtml) + '</th>';
+        const rowAttr = emptyFormatRow ? ' data-empty-format-row="' + escapeHtml(String(emptyFormatRow)) + '"' : '';
+        return '<th class="time-col"' + rowAttr + '>' + (actionHtml ? actionHtml.replace('__CONTENT__', contentHtml) : contentHtml) + '</th>';
       }
 
       function buildPeriodSegments(dateHeaders) {
@@ -4687,7 +4689,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           }).join('');
           var bt = String(groupClassBandTimes[band] || '').split('-');
           var timeHeader = '<th class="time-col"><div class="time-box"><div class="time-slot">集団</div><div class="time-range"><span class="time-part">' + escapeHtml(bt[0] || '') + '</span><span class="time-part">' + escapeHtml(bt[1] || '') + '</span></div></div></th>';
-          rowsHtml += '<tr class="group-class-row">' + timeHeader + cellsHtml + '</tr>';
+          // Issue #92: 空フォーマットでは「集団授業の行を入れる」チェックで隠せるよう目印を付ける(隠すのはタブ側の body クラス)。
+          rowsHtml += '<tr class="group-class-row empty-format-group-row">' + timeHeader + cellsHtml + '</tr>';
         });
         return rowsHtml;
       }
@@ -6431,8 +6434,11 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             const slotKey = dateHeader.dateKey + '_' + slotNumber;
             if (emptyFormat) {
               const emptyClasses = ['slot-cell'];
-              if (!dateHeader.isOpenDay || (cell && !cell.isOpenDay)) emptyClasses.push('is-holiday');
-              return '<td class="' + emptyClasses.join(' ') + '"><div class="slot-cell-content"><div class="slot-static"></div></div></td>';
+              const emptyIsHoliday = !dateHeader.isOpenDay || (cell && !cell.isOpenDay);
+              if (emptyIsHoliday) emptyClasses.push('is-holiday');
+              // Issue #92: 休校日以外のコマは押すと灰色(授業なし)にできる。対象の目印を付ける(休校日は対象外)。
+              const emptySlotAttr = emptyIsHoliday ? '' : ' data-empty-format-slot="' + slotKey + '"';
+              return '<td class="' + emptyClasses.join(' ') + '"' + emptySlotAttr + '><div class="slot-cell-content"><div class="slot-static"></div></div></td>';
             }
             const assignments = keyMap.get(dateHeader.dateKey + '_' + slotNumber) || [];
             const isEditable = getEditableSpecialSessionsForStudent(student.id, dateHeader.dateKey).length > 0 && dateHeader.isOpenDay && (!cell || cell.isOpenDay);
@@ -6459,7 +6465,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             const title = assignments.length ? assignments.map((assignment) => [assignment.lesson.subject, lessonTypeLabels[assignment.lesson.lessonType] || assignment.lesson.lessonType, assignment.teacher].filter(Boolean).join(' / ')).join(' | ') : '';
             return '<td class="' + classes.join(' ') + '" data-role="student-slot-cell" data-student-id="' + student.id + '" data-date-key="' + dateHeader.dateKey + '" data-slot-number="' + slotNumber + '" data-slot-key="' + slotKey + '" data-pending-unavailable-key="' + buildUnavailablePendingKey('student', student.id, 'cell', slotKey) + '" data-editable="' + (isEditable ? 'true' : 'false') + '" data-testid="student-schedule-cell-' + student.id + '-' + slotKey + '"><div class="slot-cell-content">' + renderStudentSlotContent(student.id, slotKey, content, title, !isEditable) + '</div></td>';
           }).join('');
-          const timeHeaderCell = emptyFormat ? renderTimeHeaderCell(timeLabel, slotNumber) : renderStudentTimeHeaderCell(student.id, timeLabel, slotNumber, dateHeaders, cellMap);
+          const timeHeaderCell = emptyFormat ? renderTimeHeaderCell(timeLabel, slotNumber, '', slotNumber) : renderStudentTimeHeaderCell(student.id, timeLabel, slotNumber, dateHeaders, cellMap);
           return '<tr>' + timeHeaderCell + cellsHtml + '</tr>';
         }).join('');
         const absenceRows = emptyFormat ? toMakeupRows([], 7) : toMakeupRows(absenceNotes, 7);
@@ -6522,12 +6528,15 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
 
       function renderStaticDateHeaderCell(dateHeader) {
         const headerClass = !dateHeader.isOpenDay ? 'holiday-col' : '';
-        return '<th class="' + headerClass + '"><span class="date-label">' + Number(dateHeader.dateKey.split('-')[2]) + '</span></th>';
+        // Issue #92: 空フォーマットの日付見出しを押すとその日の列をまとめて塗る(この関数は空フォーマット専用)。
+        const colAttr = dateHeader.isOpenDay ? ' data-empty-format-col="' + dateHeader.dateKey + '"' : '';
+        return '<th class="' + headerClass + '"' + colAttr + '><span class="date-label">' + Number(dateHeader.dateKey.split('-')[2]) + '</span></th>';
       }
 
       function toEmptyCountRows(subjects) {
         if (!subjects || !subjects.length) return '<tr><td></td><td></td></tr>';
-        return subjects.map((label) => '<tr><td>' + escapeHtml(label) + '</td><td></td></tr>').join('');
+        // Issue #92: 集理・集社の行は「集団授業の行を入れる」チェックで隠せるよう目印を付ける(この関数は空フォーマット専用)。
+        return subjects.map((label) => '<tr' + (label === '集理' || label === '集社' ? ' class="empty-format-group-count"' : '') + '><td>' + escapeHtml(label) + '</td><td></td></tr>').join('');
       }
 
       function applyEmptyFormatBranding(sheetHtml) {
@@ -6569,6 +6578,53 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           + '})();</scr' + 'ipt>';
       }
 
+      // Issue #92: 「集団授業の行を入れる」チェック。オフで body に empty-format-hide-group を付け、
+      // 集団の行(empty-format-group-row)と講習回数表の集理・集社(empty-format-group-count)を画面・印刷とも隠す。
+      // 状態は覚えない(開くたびに選んでいる生徒の学年で決める)。(scheduleHtml.emptyFormat.test.ts が jsdom で動きを固定する)
+      function buildEmptyFormatGroupToggleScript() {
+        return '<scr' + 'ipt>(function(){'
+          + 'var toggle=document.getElementById("empty-format-group-toggle");'
+          + 'if(!toggle)return;'
+          + 'toggle.addEventListener("change",function(){document.body.classList.toggle("empty-format-hide-group",!toggle.checked);});'
+          + '})();</scr' + 'ipt>';
+      }
+
+      // Issue #92: コマを押して灰色(授業なし)にする。対象は data-empty-format-slot="日付_時限" のセル(休校日・集団の行は付かない)。
+      // 時限見出し(data-empty-format-row)・日付見出し(data-empty-format-col)はまとめて切り替える
+      // (対象が全部灰色なら全部白へ・そうでなければ全部灰色へ)。塗りは連絡事項と同じ空フォーマット専用ストレージの
+      // 1 つのキー(storagePrefix + "shaded-slots")に日付つきキーの配列で持つ(教室データ・Firestore には書かない)。
+      // 「塗りをすべて消す」は表示中のコマだけ消し、期間外の記録は残す。
+      // (テンプレートリテラル内の文字列: JS 文字列はダブルクォートで書き、エスケープしたクォートを持ち込まない。memory schedulehtml-embedded-script)
+      function buildEmptyFormatShadingScript(storagePrefix) {
+        return '<scr' + 'ipt>(function(){'
+          + 'var store=null;'
+          + 'try{store=(window.opener&&window.opener.localStorage)?window.opener.localStorage:window.localStorage;}catch(e){try{store=window.localStorage;}catch(e2){store=null;}}'
+          + 'var KEY=' + JSON.stringify(storagePrefix + 'shaded-slots') + ';'
+          + 'var shaded={};'
+          + 'try{var raw=store?store.getItem(KEY):null;var list=raw?JSON.parse(raw):[];'
+          + 'if(Array.isArray(list))list.forEach(function(k){if(typeof k==="string"&&k)shaded[k]=true;});}catch(e){shaded={};}'
+          + 'var cells=Array.prototype.slice.call(document.querySelectorAll("[data-empty-format-slot]"));'
+          + 'function keyOf(el){return el.getAttribute("data-empty-format-slot")||"";}'
+          + 'function slotOf(k){var i=k.lastIndexOf("_");return i<0?"":k.slice(i+1);}'
+          + 'function dateOf(k){var i=k.lastIndexOf("_");return i<0?k:k.slice(0,i);}'
+          + 'function paint(){cells.forEach(function(el){el.classList.toggle("is-unavailable",shaded[keyOf(el)]===true);});}'
+          + 'function save(){try{if(store)store.setItem(KEY,JSON.stringify(Object.keys(shaded).filter(function(k){return shaded[k]===true;}).sort()));}catch(e){}}'
+          + 'function toggleKeys(keys){if(!keys.length)return;'
+          + 'var allShaded=keys.every(function(k){return shaded[k]===true;});'
+          + 'keys.forEach(function(k){if(allShaded)delete shaded[k];else shaded[k]=true;});'
+          + 'save();paint();}'
+          + 'function keysWhere(test){return cells.map(keyOf).filter(function(k){return k&&test(k);});}'
+          + 'cells.forEach(function(el){el.addEventListener("click",function(){var k=keyOf(el);if(k)toggleKeys([k]);});});'
+          + 'Array.prototype.forEach.call(document.querySelectorAll("[data-empty-format-row]"),function(el){'
+          + 'el.addEventListener("click",function(){var slot=el.getAttribute("data-empty-format-row");toggleKeys(keysWhere(function(k){return slotOf(k)===slot;}));});});'
+          + 'Array.prototype.forEach.call(document.querySelectorAll("[data-empty-format-col]"),function(el){'
+          + 'el.addEventListener("click",function(){var day=el.getAttribute("data-empty-format-col");toggleKeys(keysWhere(function(k){return dateOf(k)===day;}));});});'
+          + 'var clearButton=document.getElementById("empty-format-clear-shading");'
+          + 'if(clearButton)clearButton.addEventListener("click",function(){cells.forEach(function(el){delete shaded[keyOf(el)];});save();paint();});'
+          + 'paint();'
+          + '})();</scr' + 'ipt>';
+      }
+
       function openEmptyFormatPrintWindow() {
         var startDate = (startInput && startInput.value) || appliedStartDate || DATA.defaultStartDate || DATA.availableStartDate;
         var endDate = (endInput && endInput.value) || appliedEndDate || DATA.defaultEndDate || DATA.availableEndDate;
@@ -6587,16 +6643,32 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         var printWindow = window.open('', 'schedule-empty-format-' + Date.now());
         if (!printWindow) return;
         // オーナー指示(2026-07-11): 空フォーマットは「編集してから印刷」。自動印刷せず、入力・保持のうえで印刷ボタンを押す。
+        // Issue #92: 表示期間に集団コマがあるときだけ「集団授業の行を入れる」を出す。初めは選んでいる生徒が中3ならオン(開くたびに決める)。
+        var emptyFormatHasGroup = getGroupClassEntriesInRange(startDate, endDate).length > 0;
+        var groupInitiallyOn = !!(result.student && result.student.currentGradeLabel === '中3');
+        var groupToggleHtml = emptyFormatHasGroup
+          ? '<label style="margin-left:12px;font-size:14px;cursor:pointer;"><input type="checkbox" id="empty-format-group-toggle"' + (groupInitiallyOn ? ' checked' : '') + ' /> 集団授業の行を入れる</label>'
+          : '';
+        var bodyClass = 'all-view' + (emptyFormatHasGroup && !groupInitiallyOn ? ' empty-format-hide-group' : '');
         var toolbarHtml = '<div class="empty-format-toolbar print-only-hidden" style="margin:0 0 12px;">'
           + '<button type="button" onclick="window.print()" style="padding:8px 16px;font-size:14px;cursor:pointer;">印刷</button>'
+          + groupToggleHtml
+          + '<button type="button" id="empty-format-clear-shading" style="margin-left:12px;padding:8px 12px;font-size:13px;cursor:pointer;">塗りをすべて消す</button>'
           + '<span style="margin-left:12px;color:#52606d;font-size:12px;">連絡事項・オプションは入力すると自動保存されます。</span>'
+          + '<div style="margin-top:6px;color:#52606d;font-size:12px;">コマを押すと灰色(授業なし)にできます。時限・日付を押すとまとめて塗れます。</div>'
           + '</div>';
-        var editorScript = buildEmptyFormatEditorScript(sharedGlobalStoragePrefix + 'empty-format:');
+        var editorScript = buildEmptyFormatEditorScript(sharedGlobalStoragePrefix + 'empty-format:')
+          + buildEmptyFormatGroupToggleScript()
+          + buildEmptyFormatShadingScript(sharedGlobalStoragePrefix + 'empty-format:');
         // body.all-view .sheet は pointer-events:none(一覧は非操作)。空フォーマットの連絡事項/オプション欄だけ
         // クリック・入力できるよう pointer-events を再有効化する(継承 none を子要素側で auto へ上書き)。これが無いと入力モードに入れない。
-        var editableStyle = '<style>[data-empty-format-field]{pointer-events:auto;}</style>';
+        // Issue #92: 塗りの対象のコマと時限・日付の見出しも押せるように戻す。集団の行と集理・集社は body の印で画面・印刷とも隠す。
+        var editableStyle = '<style>[data-empty-format-field]{pointer-events:auto;}'
+          + '[data-empty-format-slot],[data-empty-format-row],[data-empty-format-col]{pointer-events:auto;cursor:pointer;}'
+          + 'body.empty-format-hide-group .empty-format-group-row,body.empty-format-hide-group .empty-format-group-count{display:none !important;}'
+          + '</style>';
         printWindow.document.open();
-        printWindow.document.write('<!doctype html><html lang="ja"><head><meta charset="UTF-8" /><title>空フォーマット印刷</title>' + styleHtml + editableStyle + '</head><body class="all-view">' + toolbarHtml + sheetHtml + editorScript + '</body></html>');
+        printWindow.document.write('<!doctype html><html lang="ja"><head><meta charset="UTF-8" /><title>空フォーマット印刷</title>' + styleHtml + editableStyle + '</head><body class="' + bodyClass + '">' + toolbarHtml + sheetHtml + editorScript + '</body></html>');
         printWindow.document.close();
       }
 
