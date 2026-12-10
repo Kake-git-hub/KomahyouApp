@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- fix: 保存のたびのトークン取り直しが一瞬の回線切れ(`auth/network-request-failed`)で落ちると、3 回の自動やり直しに入らず 1 回で保存失敗になっていた。`isTransientFirebaseSyncError` の一時エラー判定へ追加(容量超過・差分保存の印は従来どおり再試行しない。Issue #93・`src/utils/saveProgressMessages.ts`)
+
 ## v1.5.747 (2026-12-07)
 
 - feat: 空フォーマット印刷に「集団授業の行を入れる」チェック(集団コマのある期間だけ・初めは選んだ生徒が中3のときだけオン・オフで集団の行と集理・集社を画面と印刷から消す)と、コマ・時限・日付を押して灰色(授業なし)に塗る機能(空フォーマット専用の localStorage に保持・「塗りをすべて消す」)を足した。資料請求用に中3以外の形と授業のない時間を刷りたいという質問への対応・全教室同時・フラグなし(Issue #92・scheduleHtml.ts の openEmptyFormatPrintWindow/buildEmptyFormatShadingScript・scheduleHtml.emptyFormat.test.ts・確認リスト ef-1/ef-2・spec-schedule-pdf §I-1・spec-group-lesson §E・user-manual 8-2)

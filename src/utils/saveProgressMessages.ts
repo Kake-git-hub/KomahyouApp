@@ -83,7 +83,9 @@ export function isTransientFirebaseSyncError(error: unknown) {
   // 分割保存 段階 C(2026-12-04): 差分の食い違い・非対応・形の不正・送り直しのあきらめは、保存の関数
   // (saveClassroomSnapshotViaFunction → snapshotPartsSaveRequest.ts)の中で別に数えて扱う。App の 3 回の自動再試行には入れない。
   if (isPartsSaveErrorMessage(message)) return false
-  return /INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|timeout|timed out/i.test(message)
+  // 2026-12-10(Issue #93): 保存のたびのトークン取り直し(getIdToken(true))が一瞬の回線切れで auth/network-request-failed になり、
+  // 3 回の自動再試行に入らず 1 回で失敗していた。通信の瞬断だけを足す(auth/user-token-expired など認証そのものの失敗は入れない)。
+  return /INTERNAL|UNAVAILABLE|DEADLINE_EXCEEDED|timeout|timed out|auth\/network-request-failed/i.test(message)
 }
 
 /**

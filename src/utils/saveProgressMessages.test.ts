@@ -136,6 +136,15 @@ describe('容量超過で保存できないときの表示(2026-10-27 日大前�
     expect(isTransientFirebaseSyncError(new Error(`${SNAPSHOT_TOO_LARGE_ERROR_MARKER}:INTERNAL`))).toBe(false)
     expect(isTransientFirebaseSyncError(new Error('STALE_SNAPSHOT:別の端末で更新'))).toBe(false)
   })
+
+  it('自動再試行: 保存のたびのトークン取り直しが瞬断で落ちた(auth/network-request-failed)は再試行する。認証そのものの失敗は再試行しない(2026-12-10・Issue #93)', () => {
+    expect(isTransientFirebaseSyncError(new Error('Firebase: Error (auth/network-request-failed).'))).toBe(true)
+    expect(isTransientFirebaseSyncError(new Error('ログインしてください。'))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error('Firebase: Error (auth/user-token-expired).'))).toBe(false)
+    // 容量超過・差分保存の印が付いていれば、瞬断の文言が混ざっても再試行しない(早期 return の順序を守る)。
+    expect(isTransientFirebaseSyncError(new Error(`${SNAPSHOT_TOO_LARGE_ERROR_MARKER}:auth/network-request-failed`))).toBe(false)
+    expect(isTransientFirebaseSyncError(new Error(`${PARTS_BASE_MISMATCH_ERROR_MARKER}: auth/network-request-failed`))).toBe(false)
+  })
 })
 
 describe('分割保存 段階 C の印(PARTS_*)は一時エラーでも版数衝突でもない(2026-12-04)', () => {
