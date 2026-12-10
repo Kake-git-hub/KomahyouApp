@@ -14,7 +14,9 @@
 
 ## 未リリース
 
-- fix: 保存のたびのトークン取り直しが一瞬の回線切れ(`auth/network-request-failed`)で落ちると、3 回の自動やり直しに入らず 1 回で保存失敗になっていた。`isTransientFirebaseSyncError` の一時エラー判定へ追加(容量超過・差分保存の印は従来どおり再試行しない。Issue #93・`src/utils/saveProgressMessages.ts`)
+## v1.5.748 (2026-12-10)
+
+- fix: 保存のたびのトークン取り直しが一瞬の回線切れ(`auth/network-request-failed`)で落ちると、3 回の自動やり直しに入らず 1 回で保存失敗になっていた。`isTransientFirebaseSyncError` の一時エラー判定へ追加(容量超過・差分保存の印は従来どおり再試行しない。Issue #93・`src/utils/saveProgressMessages.ts`)(INV-02)
 
 ## v1.5.747 (2026-12-07)
 
