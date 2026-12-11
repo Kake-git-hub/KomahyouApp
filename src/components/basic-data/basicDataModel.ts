@@ -67,6 +67,11 @@ export type StudentWithdrawRemovedLesson = {
   status?: StudentStatusKind
 }
 
+/** 生徒一覧の切り替えボタンのラベル(Issue #94)。count は一覧に出る行数(絞り込みでは変えない合計)。 */
+export function formatStudentRosterTabLabel(view: 'active' | 'withdrawn', count: number): string {
+  return `${view === 'active' ? '在籍生徒' : '退塾生徒'} ${count}人`
+}
+
 // 基本データ画面から削除済みかの唯一の判定。呼び出し側で row.deletedAt を直読みしない。
 export function isStudentDeletedFromApp(student: Pick<StudentRow, 'deletedAt'> | null | undefined) {
   return Boolean(student?.deletedAt?.trim())

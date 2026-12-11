@@ -14,6 +14,7 @@ import {
   type TeacherRow,
   type TeacherSubjectCapability,
   formatManagedDateValue,
+  formatStudentRosterTabLabel,
   getReferenceDateKey,
   getStudentDisplayName,
   getTeacherDisplayName,
@@ -1638,8 +1639,8 @@ export function BasicDataScreen({ classroomSettings, teachers, students, onUpdat
               onDirectionChange={(value) => updateTableControl('students', { direction: value })}
             />
             <div className="basic-data-table-visibility-toggle" data-testid="basic-data-student-roster-toggle">
-              <button type="button" className={`basic-data-chip${studentRosterView === 'active' ? ' active' : ''}`} onClick={() => setStudentRosterView('active')} data-testid="basic-data-student-roster-active">在籍生徒</button>
-              <button type="button" className={`basic-data-chip${studentRosterView === 'withdrawn' ? ' active' : ''}`} onClick={() => setStudentRosterView('withdrawn')} data-testid="basic-data-student-roster-withdrawn">退塾生徒</button>
+              <button type="button" className={`basic-data-chip${studentRosterView === 'active' ? ' active' : ''}`} onClick={() => setStudentRosterView('active')} data-testid="basic-data-student-roster-active">{formatStudentRosterTabLabel('active', activeStudentRows.length)}</button>
+              <button type="button" className={`basic-data-chip${studentRosterView === 'withdrawn' ? ' active' : ''}`} onClick={() => setStudentRosterView('withdrawn')} data-testid="basic-data-student-roster-withdrawn">{formatStudentRosterTabLabel('withdrawn', withdrawnStudentRows.length)}</button>
             </div>
           </div>
           <table className="basic-data-table" data-testid={studentRosterView === 'active' ? 'basic-data-students-table' : 'basic-data-withdrawn-students-table'}>

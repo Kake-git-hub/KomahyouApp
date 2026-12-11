@@ -14,6 +14,10 @@
 
 ## 未リリース
 
+## v1.5.749 (2026-12-11)
+
+- feat: 基本データの生徒一覧の「在籍生徒」「退塾生徒」ボタンに人数を表示(例「在籍生徒 123人」)。退塾処理のあとに人数が合っているかその場で確かめられる。数えるのは一覧に出る行数(削除済みは含まない・絞り込みでは変わらない)。表示だけで在籍判定は不変(Issue #94・BasicDataScreen.tsx・basicDataModel.ts の formatStudentRosterTabLabel・確認リスト rc-1)
+
 ## v1.5.748 (2026-12-10)
 
 - fix: 保存のたびのトークン取り直しが一瞬の回線切れ(`auth/network-request-failed`)で落ちると、3 回の自動やり直しに入らず 1 回で保存失敗になっていた。`isTransientFirebaseSyncError` の一時エラー判定へ追加(容量超過・差分保存の印は従来どおり再試行しない。Issue #93・`src/utils/saveProgressMessages.ts`)(INV-02)

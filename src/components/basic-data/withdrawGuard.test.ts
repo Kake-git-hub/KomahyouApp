@@ -220,7 +220,7 @@ describe('基本データ画面: 生徒は削除せず退塾ボタン（オー�
     expect(source.match(/isStudentRowInputVisible\(row\)/g)).toHaveLength(6)
     expect(source).not.toMatch(/\{isRowEditing\('student', row\.id\)\r?\n {22}\?/)
     // 文言は「退塾生徒」(testid は変えない)。
-    expect(source).toContain('data-testid="basic-data-student-roster-withdrawn">退塾生徒</button>')
+    expect(source).toContain('data-testid="basic-data-student-roster-withdrawn">{formatStudentRosterTabLabel(\'withdrawn\', withdrawnStudentRows.length)}</button>')
     expect(source).toContain("'退塾生徒を氏名・表示名で絞り込み'")
     expect(source).toContain("'退塾生徒はまだありません。'")
     expect(source).not.toContain('非在籍生徒表示')

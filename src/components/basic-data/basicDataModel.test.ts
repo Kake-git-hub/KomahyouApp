@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildManagedStudentNameSortValue, compareManagedStudentsByGradeThenName, compareStudentsByCurrentGradeThenName, formatStudentSelectionLabel, isActiveOnDate, isStudentVisibleInManagement, isStudentWithdrawnOnDate, isTeacherVisibleInManagement, resolveCurrentStudentGradeLabel, resolveEffectiveManagedWithdrawDate, resolveGraduationWithdrawDate, resolveManagedRosterStatus, resolveManagedStudentGradeLabel, resolveManagedStudentRosterStatus, resolveScheduledStatus, resolveManagedStudentGradeSortValue, resolveManagementRosterStatusLabel, resolveTeacherRosterStatus, type StudentRow, type TeacherRow } from './basicDataModel'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { buildManagedStudentNameSortValue, formatStudentRosterTabLabel, compareManagedStudentsByGradeThenName, compareStudentsByCurrentGradeThenName, formatStudentSelectionLabel, isActiveOnDate, isStudentVisibleInManagement, isStudentWithdrawnOnDate, isTeacherVisibleInManagement, resolveCurrentStudentGradeLabel, resolveEffectiveManagedWithdrawDate, resolveGraduationWithdrawDate, resolveManagedRosterStatus, resolveManagedStudentGradeLabel, resolveManagedStudentRosterStatus, resolveScheduledStatus, resolveManagedStudentGradeSortValue, resolveManagementRosterStatusLabel, resolveTeacherRosterStatus, type StudentRow, type TeacherRow } from './basicDataModel'
 
 function createStudent(overrides: Partial<StudentRow> = {}): StudentRow {
   return {
@@ -219,5 +221,19 @@ describe('basicDataModel student labels and sorting', () => {
     expect(buildManagedStudentNameSortValue(chu3, referenceDate)).toBe('103_じろう')
     // 文字列ソートでも小5が中3より前に来る(ゼロ埋めで桁が揃うため)
     expect(buildManagedStudentNameSortValue(sho5, referenceDate) < buildManagedStudentNameSortValue(chu3, referenceDate)).toBe(true)
+  })
+})
+
+describe('formatStudentRosterTabLabel(Issue #94・生徒一覧の切り替えボタンの人数)', () => {
+  it('在籍・退塾・0 人のラベルを作る', () => {
+    expect(formatStudentRosterTabLabel('active', 123)).toBe('在籍生徒 123人')
+    expect(formatStudentRosterTabLabel('withdrawn', 45)).toBe('退塾生徒 45人')
+    expect(formatStudentRosterTabLabel('withdrawn', 0)).toBe('退塾生徒 0人')
+  })
+
+  it('画面は両ボタンで一覧の行数そのものを渡す(絞り込みでは変わらない合計)', () => {
+    const source = readFileSync(fileURLToPath(new URL('./BasicDataScreen.tsx', import.meta.url)), 'utf8')
+    expect(source).toContain("{formatStudentRosterTabLabel('active', activeStudentRows.length)}")
+    expect(source).toContain("{formatStudentRosterTabLabel('withdrawn', withdrawnStudentRows.length)}")
   })
 })
