@@ -608,6 +608,9 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
 - 会社を足す手順（runbook `docs/runbooks/company-onboarding.md`）: Firebase コンソールで Hosting サイト
   `komahyou-<会社キー>` を作る → JSON に 1 行 → `.firebaserc` の両プロジェクトに target → `firebase.json` の hosting に
   `main` の要素を複製して `target` だけ変える → CI 緑。
+- **本番のサイトは `monitor: true` の会社だけ必須**（2026-12-12）。サイトは 1 つ以上必要で、検証環境だけの会社
+  （例 `demo` = 予行用の架空の会社「仮社名」・`komahyou-demo-staging`）は `monitor: false` で staging だけ書ける。
+  `.firebaserc` の target はサイトのあるプロジェクトにだけ足す。Hosting サイトは §12-2 の `create-company-and-deploy` が無ければ作る。
 
 ### 12-2. 会社ごとの配信 CI（P-4・T2-2 の単一リポ版）
 
@@ -616,6 +619,10 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
   の値。会社版 `companyVersion` は空 = `formatAppVersionLabel` はコア版だけを返す）。
 - Secret は会社キー付き: `FIREBASE_WEB_ENV_<会社キー>`（本番）／`STAGING_FIREBASE_WEB_ENV_<会社キー>`（staging）。
   中身は `.env` 形式で **`VITE_FIREBASE_WORKSPACE_KEY=<会社キー>` と `VITE_COMPANY_KEY=<会社キー>`** を含める。
+  **会社ごとの secret は任意**（2026-12-12）: 無ければ既存の `FIREBASE_WEB_ENV`／`STAGING_FIREBASE_WEB_ENV` から
+  `company-deploy-guard.mjs --derive-env`（`deriveCompanyEnvText`）が上の 2 行だけ `<会社キー>` に置き換えて作る。どちらも同じ env 検査を通す。
+- 入力 `setup=create-company-and-deploy`（既定は `deploy-only`）のときはビルド前に、会社の文書の作成と `main` の開発者の写し
+  （`provision-workspace.mjs --developers-from main`・本番は入力 `confirm` が必要・既にあれば失敗）と、Hosting サイトが無ければ作成を行う。
 - **fail-closed の前提検査 `tools/company-deploy-guard.mjs`**（`company-deploy-guard.test.mjs`）: 会社キーの命名規則・
   `main` の拒否（既存運営会社は自動デプロイ側）・`src/company/profiles/<会社キー>.ts` と登録簿・会社サイト一覧・
   `.firebaserc` target・`firebase.json` 要素・secret の env（workspace／会社キー／projectId の一致・`local` でない）。
@@ -693,6 +700,7 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-12 | §12-1 本番のサイト必須を `monitor: true` の会社だけに緩め、検証環境だけの架空の会社 `demo` を登録。§12-2 会社ごとの secret を任意に（無ければ既存の env から作る）・`setup=create-company-and-deploy` で会社の文書と Hosting サイトを作ってから配信（計画 plan-2026-12-12-second-company-staging-rehearsal Task 2）。 |
 | 2026-09-16 | 初版（Phase 0 T0-1）。計画 `plan-2026-09-15-multi-company-architecture.md` の §2 / §4 / §9 / §10 の確定値を仕様として固定。§7 は Phase 1〜3 の確定値要約のみ。§9 の INV 候補と §10 の未決 5 件はオーナー確認待ち。 |
 | 2026-09-16 | オーナー確定「テスト教室は開発用教室と同じ扱い」を §4-2-11 に本文化（§10-7 は経緯の記録として解決済みに変更）。 |
 | 2026-10-10 | §13-2b に会社名（`companyName`）の編集を追記。rules で `companyName` の変更も請求許可者に限定。 |

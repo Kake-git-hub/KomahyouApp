@@ -1,6 +1,6 @@
 // 会社配信 CI の前提検査(P-4)。会社キー・プロファイル・サイト一覧・.firebaserc・env の整合を fail-closed で検査する。
 import { describe, expect, it } from 'vitest'
-import { buildRepoDeps, collectGuardErrors, parseArgs, parseEnvFile } from './company-deploy-guard.mjs'
+import { buildRepoDeps, collectGuardErrors, deriveCompanyEnvText, parseArgs, parseEnvFile } from './company-deploy-guard.mjs'
 
 const sites = {
   companies: [
@@ -51,7 +51,8 @@ describe('collectGuardErrors', () => {
   })
 
   it('parseArgs / parseEnvFile', () => {
-    expect(parseArgs(['--company', ' xyz ', '--project', 'komahyouapp-prod', '--env-file', '.env.production.local'])).toEqual({ company: 'xyz', project: 'komahyouapp-prod', envFile: '.env.production.local' })
+    expect(parseArgs(['--company', ' xyz ', '--project', 'komahyouapp-prod', '--env-file', '.env.production.local'])).toMatchObject({ company: 'xyz', project: 'komahyouapp-prod', envFile: '.env.production.local', deriveEnv: false })
+    expect(parseArgs(['--derive-env', '--company', 'xyz', '--base-env-file', 'base.env', '--out', 'out.env'])).toMatchObject({ company: 'xyz', deriveEnv: true, baseEnvFile: 'base.env', out: 'out.env' })
     expect(parseEnvFile('# c\nA=1\nB = two=2\n\nbad')).toEqual({ A: '1', B: 'two=2' })
   })
 
@@ -60,5 +61,43 @@ describe('collectGuardErrors', () => {
     expect(real.profileFileExists('main')).toBe(true)
     expect(real.profileRegistered('main')).toBe(true)
     expect(collectGuardErrors({ company: 'main', project: 'komahyouapp-prod' }, real)).toEqual(['main(既存運営会社)はこのワークフローでは配信しません(deploy-firebase-hosting.yml を使う)'])
+  })
+})
+
+describe('deriveCompanyEnvText(会社ごとの secret なしで既存の main 用 env から会社用を作る)', () => {
+  const mainEnv = ['VITE_FIREBASE_API_KEY=k', 'VITE_FIREBASE_WORKSPACE_KEY=main', 'VITE_FIREBASE_AUTH_DOMAIN=d', 'VITE_COMPANY_KEY=main', 'VITE_FIREBASE_PROJECT_ID=komahyouapp-prod', 'VITE_FIREBASE_APP_ID=a'].join('\n')
+
+  it('workspace キーと会社キーの 2 行を取り除き、末尾に会社キーで足す(ほかの行は順序も中身もそのまま)', () => {
+    expect(deriveCompanyEnvText(mainEnv, 'xyz')).toBe(
+      ['VITE_FIREBASE_API_KEY=k', 'VITE_FIREBASE_AUTH_DOMAIN=d', 'VITE_FIREBASE_PROJECT_ID=komahyouapp-prod', 'VITE_FIREBASE_APP_ID=a', 'VITE_FIREBASE_WORKSPACE_KEY=xyz', 'VITE_COMPANY_KEY=xyz'].join('\n') + '\n',
+    )
+  })
+
+  it('2 行が無いときは追記だけ・コメントや空行・前後の空白つきの行も残す', () => {
+    const base = '# comment\nVITE_FIREBASE_API_KEY=k\n\nOTHER = 1\n'
+    expect(deriveCompanyEnvText(base, 'xyz')).toBe('# comment\nVITE_FIREBASE_API_KEY=k\n\nOTHER = 1\nVITE_FIREBASE_WORKSPACE_KEY=xyz\nVITE_COMPANY_KEY=xyz\n')
+  })
+
+  it('前後に空白がある・CRLF の 2 行も取り除く(同じキーが 2 回残らない)', () => {
+    const out = deriveCompanyEnvText('A=1\r\n VITE_FIREBASE_WORKSPACE_KEY = main\r\nVITE_COMPANY_KEY=main\r\n', 'xyz')
+    expect(out).toBe('A=1\nVITE_FIREBASE_WORKSPACE_KEY=xyz\nVITE_COMPANY_KEY=xyz\n')
+  })
+
+  it('main・命名規則違反の会社キーは例外', () => {
+    expect(() => deriveCompanyEnvText(mainEnv, 'main')).toThrow(/main/)
+    expect(() => deriveCompanyEnvText(mainEnv, 'XYZ')).toThrow(/命名規則/)
+    expect(() => deriveCompanyEnvText(mainEnv, 'ab')).toThrow(/命名規則/)
+    expect(() => deriveCompanyEnvText(mainEnv, '')).toThrow(/命名規則/)
+  })
+
+  it('作った結果は collectGuardErrors の env 検査を通る', () => {
+    expect(collectGuardErrors({ company: 'xyz', project: 'komahyouapp-prod', envText: deriveCompanyEnvText(mainEnv, 'xyz') }, deps)).toEqual([])
+  })
+
+  it('実リポジトリ: demo は staging だけに登録され、staging の env から作った設定で前提検査を通る・本番には無い', () => {
+    const real = buildRepoDeps()
+    const stagingEnv = mainEnv.replace('komahyouapp-prod', 'komahyouapp-staging')
+    expect(collectGuardErrors({ company: 'demo', project: 'komahyouapp-staging', envText: deriveCompanyEnvText(stagingEnv, 'demo') }, real)).toEqual([])
+    expect(collectGuardErrors({ company: 'demo', project: 'komahyouapp-prod' }, real).join()).toMatch(/komahyouapp-prod のサイト/)
   })
 })

@@ -158,6 +158,18 @@ describe('会社の選択(P-1): env → 会社キー → profiles/<会社キー>
     if (COMPANY_KEY === 'main') expect(companyProfile).toEqual(selected)
   })
 
+  it('架空の会社 demo(検証環境の予行用)は main と同じ既定値で、会社名だけ「仮社名」・ブランド名は空', () => {
+    const demo = selectCompanyProfile('demo')
+    expect(demo).toEqual({
+      ...mainCompanyProfile,
+      companyKey: 'demo',
+      displayName: '仮社名',
+      brandName: '',
+      featureDefaults: resolveCompanyFeatureDefaults('demo'),
+    })
+    expect(Object.isFrozen(demo)).toBe(true)
+  })
+
   it('未登録の会社キーは例外(fail-closed・既定の main に黙って落とさない)', () => {
     expect(() => selectCompanyProfile('nosuchcompany')).toThrow(/未登録/)
     expect(() => selectCompanyProfile('')).toThrow(/未登録/)

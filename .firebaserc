@@ -15,6 +15,9 @@
       "hosting": {
         "main": [
           "komahyouapp-staging"
+        ],
+        "demo": [
+          "komahyou-demo-staging"
         ]
       }
     }

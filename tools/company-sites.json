@@ -1,5 +1,5 @@
 {
-  "$comment": "会社(workspace)ごとの Hosting サイト一覧 = 唯一の正本(計画 docs/plan-2026-09-18-second-company-onboarding.md P-3)。.firebaserc の hosting target(= companyKey)・firebase.json の hosting 配列(target ごとに 1 要素・同内容)・tools/verify-firebase-hosting.mjs・tools/uptime-check.mjs がここを読む。整合は tools/company-sites.test.mjs が検査する。会社を足すとき: companies に 1 要素足す → .firebaserc の両プロジェクトに target を足す → firebase.json の hosting 配列に main の要素を複製して target だけ変える(docs/runbooks/company-onboarding.md)。",
+  "$comment": "会社(workspace)ごとの Hosting サイト一覧 = 唯一の正本(計画 docs/plan-2026-09-18-second-company-onboarding.md P-3)。.firebaserc の hosting target(= companyKey)・firebase.json の hosting 配列(target ごとに 1 要素・同内容)・tools/verify-firebase-hosting.mjs・tools/uptime-check.mjs がここを読む。整合は tools/company-sites.test.mjs が検査する。会社を足すとき: companies に 1 要素足す → .firebaserc のサイトがあるプロジェクトそれぞれに target を足す → firebase.json の hosting 配列に main の要素を複製して target だけ変える(docs/runbooks/company-onboarding.md)。サイトは 1 つ以上必要で、monitor: true(本番を外形監視する)の会社は本番のサイトが必須。検証環境だけの会社(例 demo = 予行用の架空の会社)は monitor: false で komahyouapp-staging だけを書く。Hosting サイトの作成は deploy-company-hosting.yml の setup=create-company-and-deploy が無ければ作る。",
   "companies": [
     {
       "companyKey": "main",
@@ -9,6 +9,14 @@
         "komahyouapp-staging": { "siteId": "komahyouapp-staging", "url": "https://komahyouapp-staging.web.app" }
       },
       "monitor": true
+    },
+    {
+      "companyKey": "demo",
+      "label": "仮社名(検証環境の予行用・架空の会社)",
+      "hosting": {
+        "komahyouapp-staging": { "siteId": "komahyou-demo-staging", "url": "https://komahyou-demo-staging.web.app" }
+      },
+      "monitor": false
     }
   ]
 }

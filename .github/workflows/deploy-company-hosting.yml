@@ -8,16 +8,30 @@ name: Deploy Company Hosting
 #   - functions / firestore rules / storage rules のデプロイ(会社サイトは hosting だけ)
 #   - 自動起動(手動 workflow_dispatch のみ)
 #
-# 必要な GitHub Secrets(会社キーごと・会社を足すたびにオーナーが登録する):
-#   FIREBASE_WEB_ENV_<会社キー>         … 本番用の .env 形式テキスト全文。VITE_FIREBASE_WORKSPACE_KEY=<会社キー> と
-#                                         VITE_COMPANY_KEY=<会社キー> を含める(食い違うとビルドが止まる = 混線防止)
-#   STAGING_FIREBASE_WEB_ENV_<会社キー> … staging 用(projectId=komahyouapp-staging)
-#   RE_FIREBASE_SERVICE_ACCOUNT / STAGING_FIREBASE_SERVICE_ACCOUNT … 既存の SA(hosting の配信に使う)
+# 必要な GitHub Secrets(会社ごとの登録は要らない・2026-12-12):
+#   FIREBASE_WEB_ENV / STAGING_FIREBASE_WEB_ENV … 既存運営会社(main)用のビルド設定(.env 形式)。会社用の設定は
+#                                         tools/company-deploy-guard.mjs --derive-env がここから作る(workspace キーと
+#                                         会社キーの 2 行だけ <会社キー> に置き換える。ほかの行はそのまま)。
+#   FIREBASE_WEB_ENV_<会社キー> / STAGING_FIREBASE_WEB_ENV_<会社キー> … 任意。登録されていればこちらを優先する
+#                                         (Firebase の Web アプリを会社ごとに分けたときなど。VITE_FIREBASE_WORKSPACE_KEY と
+#                                         VITE_COMPANY_KEY = <会社キー> を含める。食い違うとビルドが止まる = 混線防止)
+#   RE_FIREBASE_SERVICE_ACCOUNT / STAGING_FIREBASE_SERVICE_ACCOUNT … 既存の SA(会社の作成・Hosting サイトの作成・配信に使う)
+#   どちらの場合も中身はログに出さない(公開リポジトリの Actions ログ)。
+#
+# 入力 setup:
+#   deploy-only(既定)            … 配信だけ。会社の文書と Hosting サイトは作成済みが前提。
+#   create-company-and-deploy     … ビルドの前に (a) 会社の文書を作り main の開発者を写す(tools/provision-workspace.mjs
+#                                   --developers-from main。会社が既にあれば失敗する → deploy-only でやり直す)、
+#                                   (b) Hosting サイト(tools/company-sites.json の siteId)が無ければ作る。
+#                                   本番で会社を作るときは入力 confirm に会社キーをもう一度入れる(provision の --confirm)。
 #
 # 事前条件(無ければ fail-closed で止まる):
 #   - src/company/profiles/<会社キー>.ts と profiles/index.ts の登録(P-1)
 #   - tools/company-sites.json の会社行、.firebaserc の hosting target(= 会社キー)、firebase.json の hosting 要素(P-3)
-#   - Firebase コンソールで Hosting サイト(siteId)が作成済み
+#   - Hosting サイト(siteId)があること(setup=create-company-and-deploy なら無ければ作る。作れなければ
+#     Firebase コンソール → Hosting →「別のサイトを追加」で作ってから deploy-only でやり直す)
+#
+# 入力値は必ず env: 経由でシェルへ渡す(${{ inputs.* }} を run: に直接埋め込まない = コマンド注入の防止)。
 
 on:
   workflow_dispatch:
@@ -34,6 +48,24 @@ on:
         options:
           - komahyouapp-staging
           - komahyouapp-prod
+      setup:
+        description: 'deploy-only = 配信だけ / create-company-and-deploy = 会社の文書と Hosting サイトを作ってから配信'
+        type: choice
+        required: true
+        default: deploy-only
+        options:
+          - deploy-only
+          - create-company-and-deploy
+      company_name:
+        description: '会社名(create-company-and-deploy のときだけ使う)'
+        type: string
+        required: false
+        default: '仮社名'
+      confirm:
+        description: '本番(komahyouapp-prod)で会社を作るときだけ、会社キーをもう一度入れる'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -66,30 +98,43 @@ jobs:
       - name: Guard company key and registrations
         run: node tools/company-deploy-guard.mjs --company "$COMPANY_KEY" --project "$TARGET_PROJECT"
 
-      # 会社ごとの secret(FIREBASE_WEB_ENV_<会社キー> / STAGING_FIREBASE_WEB_ENV_<会社キー>)からビルド env を復元し、
-      # workspace キー・会社キー・プロジェクトが入力と一致することを検査する(本番に別会社の設定で出さない)。
-      - name: Write frontend build env from company secret
+      # ビルド用の設定: 会社ごとの secret(FIREBASE_WEB_ENV_<会社キー> / STAGING_FIREBASE_WEB_ENV_<会社キー>)があればそれを使い、
+      # 無ければ既存の FIREBASE_WEB_ENV / STAGING_FIREBASE_WEB_ENV から会社用を作る(--derive-env)。
+      # どちらの場合も workspace キー・会社キー・プロジェクトが入力と一致することを検査する(本番に別会社の設定で出さない)。
+      # secret の中身は echo しない(ファイルへ書くだけ)。
+      - name: Write frontend build env (company secret or derived from base env)
         run: |
           if [ "$TARGET_PROJECT" = "komahyouapp-prod" ]; then
-            SECRET_NAME="FIREBASE_WEB_ENV_${COMPANY_KEY}"
-            printf '%s\n' "$PROD_WEB_ENV" > .env.production.local
+            COMPANY_SECRET_NAME="FIREBASE_WEB_ENV_${COMPANY_KEY}"
+            BASE_SECRET_NAME="FIREBASE_WEB_ENV"
+            COMPANY_ENV="$PROD_COMPANY_WEB_ENV"
+            BASE_ENV="$PROD_BASE_WEB_ENV"
           else
-            SECRET_NAME="STAGING_FIREBASE_WEB_ENV_${COMPANY_KEY}"
-            printf '%s\n' "$STAGING_WEB_ENV" > .env.production.local
+            COMPANY_SECRET_NAME="STAGING_FIREBASE_WEB_ENV_${COMPANY_KEY}"
+            BASE_SECRET_NAME="STAGING_FIREBASE_WEB_ENV"
+            COMPANY_ENV="$STAGING_COMPANY_WEB_ENV"
+            BASE_ENV="$STAGING_BASE_WEB_ENV"
           fi
-          if [ ! -s .env.production.local ] || [ "$(tr -d '[:space:]' < .env.production.local)" = "" ]; then
-            echo "GitHub secret $SECRET_NAME が未登録です(会社キー $COMPANY_KEY・$TARGET_PROJECT)。docs/runbooks/company-onboarding.md を参照。"
+          if [ -n "$(printf '%s' "$COMPANY_ENV" | tr -d '[:space:]')" ]; then
+            echo "会社ごとの secret $COMPANY_SECRET_NAME を使います。"
+            printf '%s\n' "$COMPANY_ENV" > .env.production.local
+          elif [ -n "$(printf '%s' "$BASE_ENV" | tr -d '[:space:]')" ]; then
+            echo "会社ごとの secret $COMPANY_SECRET_NAME が無いので、$BASE_SECRET_NAME から会社 $COMPANY_KEY 用の設定を作ります。"
+            printf '%s\n' "$BASE_ENV" > "$RUNNER_TEMP/base.env"
+            node tools/company-deploy-guard.mjs --derive-env --company "$COMPANY_KEY" --base-env-file "$RUNNER_TEMP/base.env" --out .env.production.local
+            rm -f "$RUNNER_TEMP/base.env"
+          else
+            echo "GitHub secret $COMPANY_SECRET_NAME も $BASE_SECRET_NAME も未登録です(会社キー $COMPANY_KEY・$TARGET_PROJECT)。docs/runbooks/company-onboarding.md を参照。"
             exit 1
           fi
           node tools/company-deploy-guard.mjs --company "$COMPANY_KEY" --project "$TARGET_PROJECT" --env-file .env.production.local
         env:
-          PROD_WEB_ENV: ${{ secrets[format('FIREBASE_WEB_ENV_{0}', inputs.company_key)] }}
-          STAGING_WEB_ENV: ${{ secrets[format('STAGING_FIREBASE_WEB_ENV_{0}', inputs.company_key)] }}
+          PROD_COMPANY_WEB_ENV: ${{ secrets[format('FIREBASE_WEB_ENV_{0}', inputs.company_key)] }}
+          STAGING_COMPANY_WEB_ENV: ${{ secrets[format('STAGING_FIREBASE_WEB_ENV_{0}', inputs.company_key)] }}
+          PROD_BASE_WEB_ENV: ${{ secrets.FIREBASE_WEB_ENV }}
+          STAGING_BASE_WEB_ENV: ${{ secrets.STAGING_FIREBASE_WEB_ENV }}
 
-      # vite.config.ts が env の会社キーで src/company/profiles/<会社キー>.ts を選ぶ(無ければここで失敗)。bump はしない。
-      - name: Build app (company profile)
-        run: npm run build
-
+      # 会社の作成と Hosting サイトの作成にも使うので、ビルドの前に書く。
       - name: Write Firebase service account credentials
         run: |
           if [ "$TARGET_PROJECT" = "komahyouapp-prod" ]; then
@@ -104,6 +149,59 @@ jobs:
         env:
           PROD_SA: ${{ secrets.RE_FIREBASE_SERVICE_ACCOUNT }}
           STAGING_SA: ${{ secrets.STAGING_FIREBASE_SERVICE_ACCOUNT }}
+
+      # (a) 会社の文書を作り、main の開発者を写す(UID・メールは入力にも出力にも出さない)。
+      #     会社が既にあれば provision-workspace.mjs が失敗する(上書きしない)→ setup=deploy-only でやり直す。
+      #     アクセストークンはこの step の中だけで使う($GITHUB_ENV には書かない)。
+      - name: Create company workspace (setup=create-company-and-deploy)
+        if: ${{ inputs.setup == 'create-company-and-deploy' }}
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/firebase-sa.json" --quiet >/dev/null 2>&1 || {
+            echo "サービスアカウントで gcloud に認証できませんでした($TARGET_PROJECT)。"
+            exit 1
+          }
+          FIRESTORE_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          if [ -z "$FIRESTORE_ACCESS_TOKEN" ]; then
+            echo "アクセストークンを取得できませんでした($TARGET_PROJECT)。"
+            exit 1
+          fi
+          echo "::add-mask::$FIRESTORE_ACCESS_TOKEN"
+          export FIRESTORE_ACCESS_TOKEN
+          set -- --project "$TARGET_PROJECT" --workspace "$COMPANY_KEY" --company-name "$COMPANY_NAME" --developers-from main
+          if [ "$TARGET_PROJECT" = "komahyouapp-prod" ]; then
+            set -- "$@" --confirm "$CONFIRM"
+          fi
+          node tools/provision-workspace.mjs "$@" || {
+            echo "会社 $COMPANY_KEY を作れませんでした($TARGET_PROJECT)。既に作成済みなら setup=deploy-only でやり直してください。"
+            exit 1
+          }
+        env:
+          COMPANY_NAME: ${{ inputs.company_name }}
+          CONFIRM: ${{ inputs.confirm }}
+
+      # (b) Hosting サイトが無ければ作る(siteId は tools/company-sites.json から引く)。
+      - name: Create Hosting site if missing (setup=create-company-and-deploy)
+        if: ${{ inputs.setup == 'create-company-and-deploy' }}
+        run: |
+          SITE_ID="$(node --input-type=module -e "import { loadCompanySites, resolveCompanySite } from './tools/company-sites.mjs'; process.stdout.write(resolveCompanySite(loadCompanySites(), process.env.COMPANY_KEY, process.env.TARGET_PROJECT).siteId)")"
+          if [ -z "$SITE_ID" ]; then
+            echo "tools/company-sites.json から siteId を引けませんでした(会社キー $COMPANY_KEY・$TARGET_PROJECT)。"
+            exit 1
+          fi
+          if npx --yes firebase-tools hosting:sites:get "$SITE_ID" --project "$TARGET_PROJECT" --non-interactive >/dev/null 2>&1; then
+            echo "Hosting サイト $SITE_ID は作成済みです。"
+          elif npx --yes firebase-tools hosting:sites:create "$SITE_ID" --project "$TARGET_PROJECT" --non-interactive; then
+            echo "Hosting サイト $SITE_ID を作りました。"
+          else
+            echo "Hosting サイト $SITE_ID を作れませんでした。Firebase コンソール → Hosting → 別のサイトを追加 で $SITE_ID を作ってから setup=deploy-only でやり直してください。"
+            exit 1
+          fi
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+
+      # vite.config.ts が env の会社キーで src/company/profiles/<会社キー>.ts を選ぶ(無ければここで失敗)。bump はしない。
+      - name: Build app (company profile)
+        run: npm run build
 
       # hosting の target = 会社キーだけを配信する(functions / rules は含めない)。
       - name: Deploy to company Hosting site

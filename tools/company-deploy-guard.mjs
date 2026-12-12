@@ -9,15 +9,26 @@
 //   4. .firebaserc の targets.<project>.hosting.<会社キー> が siteId を指す。firebase.json の hosting に target がある。
 //   5. --env-file があれば、その中の VITE_FIREBASE_WORKSPACE_KEY / VITE_COMPANY_KEY が会社キーと、VITE_FIREBASE_PROJECT_ID が
 //      プロジェクトと一致し、VITE_EXTERNAL_BACKEND_MODE=local でない(別会社・別プロジェクトの設定で配信しない)。
-import { existsSync, readFileSync } from 'node:fs'
+//
+// 会社ごとの secret が無いときのビルド用設定づくり(2026-12-12):
+//
+//   node tools/company-deploy-guard.mjs --derive-env --company <会社キー> --base-env-file <入力> --out <出力>
+//
+//   既存の会社(main)用の .env 形式テキストから VITE_FIREBASE_WORKSPACE_KEY / VITE_COMPANY_KEY の行を取り除き、
+//   末尾に両方 =<会社キー> で足す(ほかの行は順序も中身もそのまま)。中身は標準出力に出さない(公開ログ)。
+//   会社キーが命名規則に合わない・main のときは失敗。作った設定は続けて --env-file の検査に通す。
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { COMPANY_KEY_PATTERN, loadCompanySites, resolveCompanySite } from './company-sites.mjs'
 import { isInvokedDirectly } from './invoked-directly.mjs'
 
 export function parseArgs(argv) {
-  const options = { company: '', project: '', envFile: '' }
+  const options = { company: '', project: '', envFile: '', deriveEnv: false, baseEnvFile: '', out: '' }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
+    if (arg === '--derive-env') { options.deriveEnv = true; continue }
+    if (arg === '--base-env-file') { options.baseEnvFile = (argv[++index] ?? '').trim(); continue }
+    if (arg === '--out') { options.out = (argv[++index] ?? '').trim(); continue }
     if (arg === '--company') { options.company = (argv[++index] ?? '').trim(); continue }
     if (arg === '--project') { options.project = (argv[++index] ?? '').trim(); continue }
     if (arg === '--env-file') { options.envFile = (argv[++index] ?? '').trim(); continue }
@@ -32,6 +43,27 @@ export function parseEnvFile(text) {
       return [line.slice(0, index).trim(), line.slice(index + 1).trim()]
     }),
   )
+}
+
+const DERIVED_ENV_KEYS = ['VITE_FIREBASE_WORKSPACE_KEY', 'VITE_COMPANY_KEY']
+
+/**
+ * 既存の会社(main)用の .env 形式テキストから、その会社用のビルド設定を作る(純関数)。
+ * workspace キーと会社キーの行を取り除き、末尾に両方 =<会社キー> で足す。ほかの行(コメント・空行を含む)は順序も中身もそのまま。
+ * 改行は LF にそろえ、末尾は改行で終える。会社キーが命名規則に合わない・main のときは例外。
+ */
+export function deriveCompanyEnvText(baseEnvText, companyKey) {
+  const company = typeof companyKey === 'string' ? companyKey : ''
+  if (!COMPANY_KEY_PATTERN.test(company)) throw new Error(`会社キー "${company}" が命名規則(英小文字と数字・3〜16 文字)に合いません`)
+  if (company === 'main') throw new Error('main(既存運営会社)の設定は作りません(既存の secret をそのまま使う)')
+  const lines = String(baseEnvText ?? '').split(/\r?\n/)
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop()
+  const kept = lines.filter((line) => {
+    const index = line.indexOf('=')
+    if (index < 0 || line.trimStart().startsWith('#')) return true
+    return !DERIVED_ENV_KEYS.includes(line.slice(0, index).trim())
+  })
+  return [...kept, ...DERIVED_ENV_KEYS.map((key) => `${key}=${company}`)].join('\n') + '\n'
 }
 
 /**
@@ -88,8 +120,31 @@ export function buildRepoDeps() {
   }
 }
 
+function deriveEnvMain(options) {
+  if (!options.baseEnvFile || !options.out) {
+    console.error('--derive-env には --base-env-file <入力> と --out <出力> が要ります')
+    process.exitCode = 1
+    return
+  }
+  let text
+  try {
+    text = deriveCompanyEnvText(readFileSync(resolve(options.baseEnvFile), 'utf8'), options.company)
+  } catch (error) {
+    // 中身(secret)は出さない。出すのは理由の文だけ。
+    console.error(`会社用のビルド設定を作れませんでした: ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+    return
+  }
+  writeFileSync(resolve(options.out), text)
+  console.log(`company env derived: company=${options.company}(VITE_FIREBASE_WORKSPACE_KEY / VITE_COMPANY_KEY を置き換え)`)
+}
+
 function main() {
   const options = parseArgs(process.argv.slice(2))
+  if (options.deriveEnv) {
+    deriveEnvMain(options)
+    return
+  }
   const envText = options.envFile ? readFileSync(resolve(options.envFile), 'utf8') : undefined
   const errors = collectGuardErrors({ company: options.company, project: options.project, envText }, buildRepoDeps())
   if (errors.length > 0) {

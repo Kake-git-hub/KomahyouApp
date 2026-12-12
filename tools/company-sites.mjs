@@ -3,7 +3,7 @@
 //
 //   - resolveCompanySite(sites, companyKey, projectId) … その会社・そのプロジェクトのサイト(siteId・url)
 //   - listMonitoredSites(sites, { includeStaging })    … 外形監視の対象(prod は monitor:true の会社すべて)
-//   - validateCompanySites(sites)                        … 形の検査(キー重複・命名規則・URL)
+//   - validateCompanySites(sites)                        … 形の検査(キー重複・命名規則・URL・サイト 1 つ以上・monitor:true は本番必須)
 //   - expectedFirebasercTargets(sites)                   … .firebaserc の targets に期待する形(テストで突き合わせ)
 //
 // 会社キーの命名規則は D-2(英小文字と数字・3〜16 文字)。既存の main は許容。
@@ -43,7 +43,10 @@ export function validateCompanySites(sites) {
       if (!site || typeof site.siteId !== 'string' || !site.siteId.trim()) errors.push(`${key}/${projectId}: siteId がありません`)
       if (!site || typeof site.url !== 'string' || !/^https:\/\/[^/\s]+$/.test(site.url)) errors.push(`${key}/${projectId}: url は https://ホスト名(末尾スラッシュ無し)で書きます`)
     }
-    if (!company.hosting[PROD_PROJECT_ID]) errors.push(`${key}: 本番(${PROD_PROJECT_ID})のサイトがありません`)
+    // 検証環境だけの会社(予行用の架空の会社など・monitor: false)も登録できる(2026-12-12)。
+    // ただしサイトは 1 つ以上、本番を外形監視する会社(monitor: true)は本番のサイトが必須。
+    if (Object.keys(company.hosting).length === 0) errors.push(`${key}: サイトが 1 つもありません`)
+    else if (company.monitor === true && !company.hosting[PROD_PROJECT_ID]) errors.push(`${key}: monitor: true の会社は本番(${PROD_PROJECT_ID})のサイトが必須です`)
     if (typeof company.monitor !== 'boolean') errors.push(`${key}: monitor(true/false)がありません`)
   }
   // siteId はプロジェクト内で一意(2 社が同じサイトへ配信しない)。
