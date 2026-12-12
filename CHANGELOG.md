@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- feat: 会社作成ツールに `--developers-from <会社キー>` を追加。既存の会社の会員一覧を読むだけで developer を新しい会社へ写す(表示名・小文字メール・billingAllowed だけ写し、ほかの項目は写さない)。GitHub Actions(公開ログ)から流すとき UID・メールを入力や出力に出さないため。ガードは写し元の会員一覧の GET 1 つだけ許可を足し、写し元への書き込みと集合外の UID への書き込みは拒否・エラー文の UID は伏せ字・トークンは FIRESTORE_ACCESS_TOKEN を優先(tools/provision-workspace.mjs の buildCopiedDeveloperMemberDocs / provisionWorkspace・計画 plan-2026-12-12-second-company-staging-rehearsal Task 1)
+
 ## v1.5.749 (2026-12-11)
 
 - feat: 基本データの生徒一覧の「在籍生徒」「退塾生徒」ボタンに人数を表示(例「在籍生徒 123人」)。退塾処理のあとに人数が合っているかその場で確かめられる。数えるのは一覧に出る行数(削除済みは含まない・絞り込みでは変わらない)。表示だけで在籍判定は不変(Issue #94・BasicDataScreen.tsx・basicDataModel.ts の formatStudentRosterTabLabel・確認リスト rc-1)
