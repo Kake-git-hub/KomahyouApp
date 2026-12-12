@@ -56,6 +56,7 @@ Actions → 「Deploy Company Hosting」を次の入力で 1 回流す。
 | `company_key` | `<会社キー>` |
 | `target_project` | `komahyouapp-prod` |
 | `setup` | `create-company-and-deploy` |
+| `company_name` | `<会社名>`(既定は「仮社名」なので**必ず入れる**。会社の文書の `companyName` = 合算請求書の宛名の既定になる) |
 | `confirm` | `<会社キー>`(本番は必須) |
 
 - このワークフローが、会社の文書(`workspaces/<会社キー>`)を作る → `main` の開発者を写して登録する → Hosting サイトを作る → 配信 → ライブ検証、まで行う。
@@ -79,9 +80,10 @@ node tools/provision-workspace.mjs \
   --confirm <会社キー>
 ```
 (開発者を指定して作る場合は `--developers-from main` の代わりに `--developer-uid` / `--developer-email` / `--developer-name`。)
-このあと Hosting サイトの作成と配信(`setup=deploy-only`)が要る。
+このあと Hosting サイトの作成(Firebase コンソール → Hosting →「別のサイトを追加」。`deploy-only` はサイトを作らない)と配信(`setup=deploy-only`)が要る。
 
-- 作られるのは `workspaces/<会社キー>`(会社の文書)と、`main` から写した開発者の `workspaces/<会社キー>/members/<UID>`(`billingAllowed: true`)だけ。
+- 作られるのは `workspaces/<会社キー>`(会社の文書)と、`main` から写した開発者の `workspaces/<会社キー>/members/<UID>` だけ。
+  開発者の `billingAllowed` は**写し元の値を写す**(写し元が `true` のときだけ `true`。`--developer-uid` で指定して作ったときは `true`)。Actions の主経路も同じ。
 - 確認: ツールが最後に GET で照合した `companyName` / `standardUnitPrice` が記入欄と一致する。
 
 ---
@@ -97,8 +99,8 @@ node tools/provision-workspace.mjs \
    (`companyKey`・`label`・`hosting."komahyouapp-prod" = { siteId: "komahyou-<会社キー>", url: "https://komahyou-<会社キー>.web.app" }`・
    staging も同様)。**検証環境だけの会社**は staging のサイトだけ書けばよい(`monitor: false`)。
    **本番に出す会社**は本番のサイトも書き `monitor: true`。
-3. **Hosting target(P-3)**: `.firebaserc` の `targets."komahyouapp-prod".hosting` と `"komahyouapp-staging".hosting` に
-   `"<会社キー>": ["<siteId>"]`。`firebase.json` の `hosting` 配列に **`main` の要素を複製して `target` だけ `<会社キー>`** に。
+3. **Hosting target(P-3)**: `.firebaserc` の `targets."komahyouapp-prod".hosting` と `"komahyouapp-staging".hosting` のうち、
+   **手順 2 でサイトを書いたプロジェクトだけ**に `"<会社キー>": ["<siteId>"]`(サイト一覧と食い違うと `company-sites.test.mjs` が赤)。`firebase.json` の `hosting` 配列に **`main` の要素を複製して `target` だけ `<会社キー>`** に。
 4. **会社既定の機能スイッチ(任意)**: 会社全体で ON/OFF したい機能があれば `src/utils/companyFeatureDefaults.ts` の
    `COMPANY_FEATURE_DEFAULTS` に行を足し `npm --prefix functions run sync-shared` で生成物を更新(無ければ基本スコープのとおり)。
 5. `npm run lint && npm run test:unit && npm run build` → CI 緑 → main マージ(既存運営会社のビルド出力は不変。`profile.test.ts` /
@@ -166,7 +168,8 @@ node tools/provision-workspace.mjs \
 ## 10. 仕上げ(Claude / オーナー)
 
 - [ ] 外形監視: `tools/company-sites.json` に `monitor: true` で載せたので次回の Uptime Check が会社サイトも確認する(Actions 緑)。
-- [ ] 請求: 開発者画面 → 請求(`/billing`)→「この会社」タブに会社名・請求先・標準単価が出る/「全社」タブに 2 社が並ぶ。
+- [ ] 請求: Actions の経路で作った会社は、請求先 = 会社名・請求先メール = 空・標準単価 = 300 で始まる。開発者画面 → 請求(`/billing`)→「この会社」タブで
+  請求先と標準単価を直してから、会社名・請求先・標準単価が出る/「全社」タブに 2 社が並ぶことを確認する。
   2 社目の請求担当がオーナー以外になるときは、その人の developer 会員に `billingAllowed: true`(Firebase コンソール)。
 - [ ] 確認リスト(開発用教室の確認リストパネル)を 2 社目のサイトで 1 周・「質問・要望」の通知先を確認(オーナー)。
 - [ ] 会社へ URL・室長アカウント・QR の使い方(`docs/user-manual.md`)を渡す。ハードリロード(Ctrl+Shift+R)の案内。
@@ -192,7 +195,9 @@ node tools/provision-workspace.mjs \
 
 ## 請求許可者の第 2 段(メール固定の撤去・§2-A 影響 3 承認済み・別 push)
 
-1. オーナーが `main` と 2 社目の**自分の会員文書**に `billingAllowed: true` を立てる(新設分は手順 3 で付与済み・`main` は Firebase コンソール)。
+1. オーナーが `main` と 2 社目の**自分の会員文書**に `billingAllowed: true` を立てる(Firebase コンソール)。
+   `--developers-from main` で作った会社の開発者は**写し元の値のまま**なので、`main` で立てる前に作った会社には 2 社目の会員文書にも立てる
+   (メール固定が残っている間は請求画面が開けてしまい、立て忘れに気づけない。手順 3 の前に 2 社目の会員文書の値を目で見る)。
 2. 請求画面(`/billing`)が両サイトで開けることを確認。
 3. Claude が `firebase/firestore.rules` の `isBillingDeveloper` のメール 3 件と `src/utils/billing.ts` の `BILLING_ALLOWED_EMAILS` を
    **同じ push** で消す(rules は「Deploy Firestore rules」で反映)。`npm run test:rules` の「メール固定の developer はフラグ無しでも読める」を

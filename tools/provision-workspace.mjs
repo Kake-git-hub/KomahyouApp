@@ -2,7 +2,7 @@
 //
 //   node tools/provision-workspace.mjs --project <komahyouapp-staging|komahyouapp-prod> --workspace <会社キー> \
 //     --company-name <会社名> [--brand-name <ブランド名>] [--billing-recipient <請求先名>] [--billing-email <請求先メール>] \
-//     [--unit-price <標準単価(円)>] --developer-uid <オーナーの UID> --developer-email <オーナーのメール> [--developer-name <表示名>] \
+//     [--unit-price <標準単価(円)>] (--developers-from <既存の会社キー> | --developer-uid <オーナーの UID> --developer-email <オーナーのメール> [--developer-name <表示名>]) \
 //     [--confirm <会社キー>] [--dry-run]
 //
 //   開発者を既存の会社から写す入口(2026-12-12・GitHub Actions から流すとき用。公開リポジトリでログも公開なので UID・メールを入力に書かない):
@@ -301,7 +301,7 @@ export async function provisionWorkspace(options, { fetchImpl = fetch, token, lo
 
   const check = await http('GET', `${base}/${docs.workspacePath}`, undefined, guard, accessToken, fetchImpl)
   log(`照合: companyName=${check?.fields?.companyName?.stringValue ?? '?'} standardUnitPrice=${check?.fields?.billing?.mapValue?.fields?.standardUnitPrice?.integerValue ?? '?'}`)
-  log('\n次の手順(runbook §4): リポジトリ側の登録(src/company/profiles/<会社キー>.ts → tools/company-sites.json → .firebaserc / firebase.json)→ Actions「Deploy Company Hosting」。Hosting サイトの作成と secret の登録は不要。')
+  log('\n次の手順(runbook §4): リポジトリ側の登録(src/company/profiles/<会社キー>.ts → tools/company-sites.json → .firebaserc / firebase.json)→ Actions「Deploy Company Hosting」(setup=deploy-only。Hosting サイトが無ければ先に Firebase コンソールで作る。secret の登録は不要)。')
 }
 
 async function main() {
