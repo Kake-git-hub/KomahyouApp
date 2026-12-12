@@ -16,6 +16,8 @@
 
 - feat: 会社サイトの配信ワークフロー(deploy-company-hosting.yml)をオーナーの手作業なしで通せるようにした。会社ごとの secret が無ければ既存の FIREBASE_WEB_ENV / STAGING_FIREBASE_WEB_ENV から workspace キーと会社キーの 2 行だけ置き換えて作る(company-deploy-guard.mjs の deriveCompanyEnvText / --derive-env・同じ env 検査を通す)。入力 setup=create-company-and-deploy で、ビルド前に会社の文書の作成と main の開発者の写し(provision-workspace.mjs --developers-from main)・Hosting サイトが無ければ作成を行う。company-sites.json の「本番のサイト必須」を monitor: true の会社だけにし、検証環境だけの架空の会社 demo(仮社名・komahyou-demo-staging)を登録(profiles/demo.ts・.firebaserc・firebase.json)。main のビルド出力・URL・配信経路は不変(計画 plan-2026-12-12-second-company-staging-rehearsal Task 2・spec-multi-tenant §12)
 - feat: 会社作成ツールに `--developers-from <会社キー>` を追加。既存の会社の会員一覧を読むだけで developer を新しい会社へ写す(表示名・小文字メール・billingAllowed だけ写し、ほかの項目は写さない)。GitHub Actions(公開ログ)から流すとき UID・メールを入力や出力に出さないため。ガードは写し元の会員一覧の GET 1 つだけ許可を足し、写し元への書き込みと集合外の UID への書き込みは拒否・エラー文の UID は伏せ字・トークンは FIRESTORE_ACCESS_TOKEN を優先(tools/provision-workspace.mjs の buildCopiedDeveloperMemberDocs / provisionWorkspace・計画 plan-2026-12-12-second-company-staging-rehearsal Task 1)
+- fix: `npm run emulators:firebase` を `--only auth,firestore,hosting:main` に(firebase.json に会社 demo の hosting を足したので、`hosting` 全部を起動すると「Deploy target demo not configured」で止まるため)。`tools/provision-workspace.mjs` の実行後の案内文も、今の流れ(リポジトリ側の登録 → Actions「Deploy Company Hosting」・サイト作成と secret 登録は不要)に直した。
+- docs: 2 社目の受け入れを今の流れに更新。runbook company-onboarding を Actions 1 回(`setup=create-company-and-deploy`)の流れに書き直し、2026-12-12 の検証環境の予行(架空の会社 demo・約 2 分・詰まりなし)を記録。開発用教室は全社でひとつ(`main` のもの)に改定(spec-multi-tenant §7-14・§6-2・§12-1・計画 D-4)。台帳 second-company-onboarding と確認リスト co-1(検証環境の会社のサイトで教室を 2 つ追加・版は v1.5.711 据え置き)を更新。
 
 ## v1.5.749 (2026-12-11)
 

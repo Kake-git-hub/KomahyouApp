@@ -186,11 +186,11 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
     title: '2 社目を受け入れる準備の残り',
     stage: 'awaiting-owner',
     who: 'owner',
-    summary: '会社ごとの設定・請求・新しい会社を作る道具などは作成済み。残りは検証環境での予行演習と、請求画面を見られる人の設定。',
-    nextAction: 'オーナーが検証環境で架空の会社を作る予行演習を 1 周する(手順書 docs/runbooks/company-onboarding.md)。',
-    notes: '残り: P-9 予行演習(runbook §2〜§10・所要時間と詰まりを §10 の表へ)、P-0(薬円台校の削除後の記述整理・オーナーの削除待ち)、請求許可者の第 2 段(オーナーが会員文書に billingAllowed を立ててからメール固定を撤去)。確認 mc-1(タブ名)。',
-    references: ['docs/plan-2026-09-18-second-company-onboarding.md §3/§8', 'docs/runbooks/company-onboarding.md', 'docs/spec-multi-tenant.md §11-1/§12/§13'],
-    updatedOn: '2026-10-30',
+    summary: '検証環境に架空の会社(仮社名)を作り、その会社のサイトを出した。本番は社名が決まってから作る。',
+    nextAction: 'オーナーが検証環境の新しい会社のサイトで、教室を 2 つ追加する。',
+    notes: '予行(2026-12-12): 検証環境(komahyouapp-staging)で架空の会社 demo(仮社名)を作った。Actions「Deploy Company Hosting」を作業ブランチから company_key=demo・target_project=komahyouapp-staging・setup=create-company-and-deploy で 1 回流し、約 2 分で緑(詰まりなし)。会社の文書 workspaces/demo を作る → main の開発者 1 人を写して登録 → Hosting サイト komahyou-demo-staging を自動で作る → 会社用の設定を STAGING_FIREBASE_WEB_ENV から作ってビルド → 配信 → ライブ検証まで 1 回で通った。サイトの住所は https://komahyou-demo-staging.web.app(版 1.5.749)。開発者は --developers-from main で写す。開発用教室は全社でひとつ(main の開発用教室・オーナー決定 2026-12-12)に改めた。残り: (1) オーナーがそのサイトで開発者としてログインし教室を 2 つ追加する(確認 co-1・手順書 §7)。(2) 本番は社名と会社キーが決まってから(setup=create-company-and-deploy・target_project=komahyouapp-prod・confirm に会社キー必須・本番のサービスアカウントに Firestore 書き込みと Hosting サイト作成の権限があるかは本番で初めて分かる)。(3) P-0(薬円台校の削除後の記述整理)。(4) 請求許可者の第 2 段(オーナーが会員文書に billingAllowed を立ててからメール固定を撤去)。確認 mc-1(タブ名)。',
+    references: ['docs/plan-2026-09-18-second-company-onboarding.md §3/§8', 'docs/plan-2026-12-12-second-company-staging-rehearsal.md', 'docs/runbooks/company-onboarding.md', 'docs/spec-multi-tenant.md §11-1/§12/§13'],
+    updatedOn: '2026-12-12',
   },
 
   // ── やること(Claude) ────────────────────────────────────────────────────────

@@ -288,6 +288,8 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
 - 新しい会社の作成は **安全装置付きの専用コマンドに限定**する（開発者画面からは作らない・オーナー確定
   2026-09-16）。**指定した新キー以外へ書けないガード**（既存キーの指定は拒否）を必須とする。
   実装は Phase 3（T3-1）。
+- 実行の入口は Actions の「Deploy Company Hosting」（`setup=create-company-and-deploy`・2026-12-12）。会社の文書の作成・開発者の登録・
+  Hosting サイトの作成・配信・ライブ検証を 1 回で行う。開発者は `--developers-from main` で `main` の開発者を写す（入力欄にメール・UID を書かない）。
 
 ---
 
@@ -311,7 +313,7 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
 | 7-11 | 請求の許可者 | メールのハードコード（コード＋rules の 2 箇所）から **members のフラグへ移行**。切替は「**先にフラグを立ててからハードコードを消す**」順で、片方だけの状態を作らない | Phase 3（T3-3）で詳細化 |
 | 7-12 | 全社一覧 | **既存運営会社側の請求画面に「全社」タブ**。列挙はサーバーの窓口 callable **1 本**（自分が developer である workspace だけ返す） | Phase 3（T3-3）で詳細化 |
 | 7-13 | 単価 | **会社の標準単価（棟の文書）＋ 教室で上書き**。教室ごとの例外は現状どおり | Phase 3（T3-3）で詳細化 |
-| 7-14 | 会社の開発用教室 | **会社ごとに 1 教室**（§4-2-3）。2 社目の受け入れ時にレジストリへ登録する | Phase 3（T3-2）で登録 |
+| 7-14 | 会社の開発用教室 | **全社でひとつ**（`main` の開発用教室を共通の確認場所にする・オーナー決定 2026-12-12）。新しい会社には登録しない（§4-2-8 の未登録の扱い）。他社の教室データを開発用教室へ写す道は作らない（§1-3）。会社専用の検証用教室が要るときだけ台帳へ足す。（旧決定「会社ごとに 1 教室」2026-09-16/18 は取り消し。§4-2 の不変条件〔会社ごとに高々 1 件〕は変えない） | 登録は任意（runbook §8） |
 | 7-15 | オフボーディング | workspace 単位の書き出し（既存バックアップ形式）と削除手順。**削除は二重確認**（本番データ保護ルール） | Phase 3（T3-4）で詳細化 |
 | 7-16 | 想定規模 | **1〜2 年で全社合計 10〜30 教室**。バックアップ関数（300 秒／1GiB）は**15 教室前後で枠切れの見込み**で、**棟ごとの分割実行**を Phase 2 と並行で別 Issue として着手 | 本計画の外（別 Issue） |
 
@@ -605,9 +607,9 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
 - ライブ検証 `tools/verify-firebase-hosting.mjs` は `--company <会社キー>`（既定 `main`）で一覧からサイト URL を引く
   （`--site` が最優先・未登録の会社は例外）。外形監視 `tools/uptime-check.mjs` は `monitor: true` の会社の本番サイトを
   すべて監視し、`MONITOR_STAGING=1` で staging も足す（`buildTargets`）。
-- 会社を足す手順（runbook `docs/runbooks/company-onboarding.md`）: Firebase コンソールで Hosting サイト
-  `komahyou-<会社キー>` を作る → JSON に 1 行 → `.firebaserc` の両プロジェクトに target → `firebase.json` の hosting に
-  `main` の要素を複製して `target` だけ変える → CI 緑。
+- 会社を足す手順（runbook `docs/runbooks/company-onboarding.md`）: JSON に 1 行 → `.firebaserc` のサイトのあるプロジェクトに target →
+  `firebase.json` の hosting に `main` の要素を複製して `target` だけ変える → プロファイルを足す → CI 緑 →
+  Actions「Deploy Company Hosting」を `setup=create-company-and-deploy` で流す（Hosting サイトはワークフローが作る。コンソール作業は不要）。
 - **本番のサイトは `monitor: true` の会社だけ必須**（2026-12-12）。サイトは 1 つ以上必要で、検証環境だけの会社
   （例 `demo` = 予行用の架空の会社「仮社名」・`komahyou-demo-staging`）は `monitor: false` で staging だけ書ける。
   `.firebaserc` の target はサイトのあるプロジェクトにだけ足す。Hosting サイトは §12-2 の `create-company-and-deploy` が無ければ作る。
@@ -700,6 +702,7 @@ CLAUDE.md の「本番データ保護ルール」は 1 社前提（教室 ID の
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-12 | §7 の 7-14 を「全社でひとつ（`main` の開発用教室）」に改定（旧「会社ごとに 1 教室」を取り消し）。§6-2 に実行の入口（Actions の Deploy Company Hosting・`--developers-from main`）、§12-1 の「会社を足す手順」を今の流れに更新。検証環境の予行（架空の会社 `demo`）は 1 回で成功。 |
 | 2026-12-12 | §12-1 本番のサイト必須を `monitor: true` の会社だけに緩め、検証環境だけの架空の会社 `demo` を登録。§12-2 会社ごとの secret を任意に（無ければ既存の env から作る）・`setup=create-company-and-deploy` で会社の文書と Hosting サイトを作ってから配信（計画 plan-2026-12-12-second-company-staging-rehearsal Task 2）。 |
 | 2026-09-16 | 初版（Phase 0 T0-1）。計画 `plan-2026-09-15-multi-company-architecture.md` の §2 / §4 / §9 / §10 の確定値を仕様として固定。§7 は Phase 1〜3 の確定値要約のみ。§9 の INV 候補と §10 の未決 5 件はオーナー確認待ち。 |
 | 2026-09-16 | オーナー確定「テスト教室は開発用教室と同じ扱い」を §4-2-11 に本文化（§10-7 は経緯の記録として解決済みに変更）。 |

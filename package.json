@@ -19,7 +19,7 @@
     "preview": "vite preview",
     "deploy:firebase": "node tools/deploy-firebase.mjs",
     "deploy:firebase:with-functions": "node tools/deploy-firebase.mjs --with-functions",
-    "emulators:firebase": "npm run build && npx firebase-tools emulators:start --only auth,firestore,hosting",
+    "emulators:firebase": "npm run build && npx firebase-tools emulators:start --only auth,firestore,hosting:main",
     "test:unit": "vitest run",
     "test:rules": "npx --yes firebase-tools emulators:exec --only firestore --project demo-komahyou-rules \"vitest run --config vitest.rules.config.ts\""
   },

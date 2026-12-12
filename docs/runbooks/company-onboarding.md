@@ -2,7 +2,8 @@
 
 > 計画 `docs/plan-2026-09-18-second-company-onboarding.md` §4 の当日手順をコマンド付きで固定したもの(P-8・2026-10-10)。
 > 前提の仕組みは P-1〜P-7 と P-11 で実装済み(spec `docs/spec-multi-tenant.md` §11-1・§12・§13)。
-> **所要時間の目安**: 本番作業 約 2 時間(会社側のデータ準備を除く)。**先に staging で同じキーを使って 1 周してから本番**(§2)。
+> **所要時間の目安**: 会社の作成と配信は Actions 1 回で約 2 分(会社側のデータ準備を除く)。**先に staging で同じキーを使って 1 周してから本番**(§2)。
+> 2026-12-12 に検証環境で架空の会社 `demo` を作る予行を 1 回で通した(§10 の記録)。
 >
 > ⚠️ 本番 Firestore への書き込みは、この手順で**新設する workspace とその中の教室に限る**(CLAUDE.md 本番データ保護ルールの
 > 例外手順・**オーナー立会い**)。既存運営会社 `main` の文書・既存教室には一切触れない。
@@ -16,11 +17,9 @@
 | 会社キー(workspaceKey) | `________` | 英小文字と数字・3〜16 文字(D-2)。`main` と登録済みキーは不可。URL・Storage パス・プロファイル名に同じ文字列を使う |
 | 会社名 | `________` | 棟の文書 `companyName`(請求画面・合算請求書の宛名の既定) |
 | ブランド名 | `________` | 棟の文書 `brandName`(任意) |
-| 請求先(名・メール) | `________` / `________` | 棟の文書 `billing.recipientName` / `billing.recipientEmail` |
-| 標準単価(円/生徒) | `________` | 棟の文書 `billing.standardUnitPrice`(教室の `studentUnitPrice` で上書き可・既定 300) |
-| Hosting サイト名 | `komahyou-<会社キー>` | D-3 確定(`komahyou-<会社キー>.web.app`)。staging は `komahyou-<会社キー>-staging` |
-| 開発用教室の名前 | `________` | 会社ごとに 1 教室(D-4・§7-14)。手順 6 で作り、手順 7 で台帳へ |
-| オーナーの Firebase Auth UID | `________` | Firebase コンソール → Authentication → ユーザー。会社側の developer は作らない(D-8) |
+| 請求先(名・メール) | `________` / `________` | 棟の文書 `billing.recipientName` / `billing.recipientEmail`(Actions では入れない。あとで請求画面の「この会社」タブで直す) |
+| 標準単価(円/生徒) | `________` | 棟の文書 `billing.standardUnitPrice`(教室の `studentUnitPrice` で上書き可・既定 300。Actions では入れない) |
+| Hosting サイト名 | `komahyou-<会社キー>` | D-3 確定(`komahyou-<会社キー>.web.app`)。staging は `komahyou-<会社キー>-staging`。ワークフローが自動で作る |
 
 ---
 
@@ -29,46 +28,75 @@
 ```bash
 git fetch origin && git status -sb            # main が origin/main に追随
 node tools/provision-workspace.mjs --project komahyouapp-staging --workspace <会社キー> \
-  --company-name "<会社名>" --developer-uid <UID> --developer-email <メール> --dry-run   # 引数の検査だけ(書き込みなし)
+  --company-name "<会社名>" --developers-from main --dry-run   # 引数の検査だけ(書き込みなし)
 npm run test:unit                              # 会社サイト一覧・プロファイル・配信ガードのテストが緑
 ```
 
 ---
 
-## 2. staging で予行(Claude・手順 3〜9 を staging で 1 周)
+## 2. staging で予行(Claude・Actions 1 回)
 
-- 手順 3 の `--project komahyouapp-staging`、手順 5 の secret は `STAGING_FIREBASE_WEB_ENV_<会社キー>`、手順 8 のワークフロー入力は
-  `target_project = komahyouapp-staging`。`tools/company-sites.json` には staging のサイトも書く(`komahyouapp-staging` の行)。
+- 先に §4(リポジトリ側の登録)を作業ブランチで済ませる。**新しい会社の登録を載せた作業ブランチから実行できる**(main へ入れる前に試せる)。
+- Actions → 「Deploy Company Hosting」を `company_key = <会社キー>`・`target_project = komahyouapp-staging`・
+  `setup = create-company-and-deploy` で 1 回流す。会社の文書・開発者の登録・Hosting サイトの作成・ビルド・配信・ライブ検証まで行う。
+- `tools/company-sites.json` には staging のサイトだけ書けばよい(`monitor: false`・§4)。
 - 詰まった箇所はこの runbook に反映してから本番へ(P-9 予行演習の記録欄 §10)。
 
 ---
 
-## 3. 本番: workspace(棟の文書)と developer 会員を作る(Claude・オーナー立会い)
+## 3. 本番: 会社の文書・開発者・サイトを作って配信する(Claude・オーナー立会い)
 
+**先に §4(リポジトリ側の登録)を main へ入れておく**(ワークフローの前提検査が登録を見るため)。
+
+### 主経路: Actions
+Actions → 「Deploy Company Hosting」を次の入力で 1 回流す。
+
+| 入力 | 値 |
+|---|---|
+| `company_key` | `<会社キー>` |
+| `target_project` | `komahyouapp-prod` |
+| `setup` | `create-company-and-deploy` |
+| `confirm` | `<会社キー>`(本番は必須) |
+
+- このワークフローが、会社の文書(`workspaces/<会社キー>`)を作る → `main` の開発者を写して登録する → Hosting サイトを作る → 配信 → ライブ検証、まで行う。
+- 入力欄にメール・UID は書かない(公開リポジトリ。開発者は `main` から写す)。請求先・標準単価・ブランド名はワークフローでは入れない
+  (標準単価は既定 300・あとで請求画面の「この会社」タブで直す)。
+- **既存キーは拒否**(会社の文書が既にあれば中止)・**本番は `confirm` 必須**・書き込み先ガードあり(spec §6-2)。
+
+### 途中で失敗したとき
+- 会社の文書だけできて止まった場合、もう一度 `create-company-and-deploy` を流すと「既に存在」で止まる。
+  検証環境なら Firebase コンソールで `workspaces/<会社キー>` を消して流し直す。**本番の削除は Claude は行わない**(オーナーが行う)。
+- サイトの作成だけ失敗した場合は、Firebase コンソール → Hosting →「別のサイトを追加」で作り、`setup=deploy-only` で流す。
+
+### 別の方法: PC から手で流す(従来のコマンド)
 ```bash
 # gcloud がオーナーアカウントで認証済みであること(gcloud auth print-access-token が通る)
 node tools/provision-workspace.mjs \
   --project komahyouapp-prod --workspace <会社キー> \
   --company-name "<会社名>" --brand-name "<ブランド名>" \
   --billing-recipient "<請求先名>" --billing-email <請求先メール> --unit-price <標準単価> \
-  --developer-uid <オーナーの UID> --developer-email <オーナーのメール> --developer-name "<表示名>" \
+  --developers-from main \
   --confirm <会社キー>
 ```
+(開発者を指定して作る場合は `--developers-from main` の代わりに `--developer-uid` / `--developer-email` / `--developer-name`。)
+このあと Hosting サイトの作成と配信(`setup=deploy-only`)が要る。
 
-- 作られるのは `workspaces/<会社キー>`(棟の文書)と `workspaces/<会社キー>/members/<UID>`(developer・`billingAllowed: true`)の 2 文書だけ。
-  **既存キーは拒否**(棟の文書が既にあれば中止)・**本番は `--confirm` 必須**・書き込み先ガードあり(spec §6-2)。
+- 作られるのは `workspaces/<会社キー>`(会社の文書)と、`main` から写した開発者の `workspaces/<会社キー>/members/<UID>`(`billingAllowed: true`)だけ。
 - 確認: ツールが最後に GET で照合した `companyName` / `standardUnitPrice` が記入欄と一致する。
 
 ---
 
 ## 4. リポジトリ側の登録(Claude・1 ブランチ・CI 緑 → main マージ)
 
+**§3 より前に行う**(ワークフローの前提検査がプロファイル・サイト一覧・target の登録を見るため)。検証環境だけの会社は、作業ブランチのまま §2 を流せる。
+
 1. **プロファイル(P-1)**: `src/company/profiles/<会社キー>.ts` を `profiles/main.ts` を写して作る
    (`companyKey: '<会社キー>'`・`displayName: '<会社名>'`・`brandName: '<ブランド名>'`・呼称・フックは既定のまま)。
    `src/company/profiles/index.ts` に `<会社キー>: <会社キー>CompanyProfile,` を 1 行足す。
 2. **会社サイト一覧(P-3)**: `tools/company-sites.json` の `companies` に 1 要素
    (`companyKey`・`label`・`hosting."komahyouapp-prod" = { siteId: "komahyou-<会社キー>", url: "https://komahyou-<会社キー>.web.app" }`・
-   staging も同様・`monitor: true`)。
+   staging も同様)。**検証環境だけの会社**は staging のサイトだけ書けばよい(`monitor: false`)。
+   **本番に出す会社**は本番のサイトも書き `monitor: true`。
 3. **Hosting target(P-3)**: `.firebaserc` の `targets."komahyouapp-prod".hosting` と `"komahyouapp-staging".hosting` に
    `"<会社キー>": ["<siteId>"]`。`firebase.json` の `hosting` 配列に **`main` の要素を複製して `target` だけ `<会社キー>`** に。
 4. **会社既定の機能スイッチ(任意)**: 会社全体で ON/OFF したい機能があれば `src/utils/companyFeatureDefaults.ts` の
@@ -78,39 +106,39 @@ node tools/provision-workspace.mjs \
 
 ---
 
-## 5. Hosting サイトと secret(オーナー・GCP/GitHub)
+## 5. Hosting サイトと secret(オーナーの作業は不要になった・2026-12-12)
 
-1. Firebase コンソール → Hosting → 「別のサイトを追加」→ サイト ID `komahyou-<会社キー>`(staging プロジェクトでも同様に `komahyou-<会社キー>-staging`)。
-2. GitHub → Settings → Secrets and variables → Actions:
-   - `FIREBASE_WEB_ENV_<会社キー>`: 本番の `.env` 形式テキスト(`FIREBASE_WEB_ENV` の中身を写し、次の 2 行を会社キーに変える)
-     ```dotenv
-     VITE_FIREBASE_WORKSPACE_KEY=<会社キー>
-     VITE_COMPANY_KEY=<会社キー>
-     ```
-   - `STAGING_FIREBASE_WEB_ENV_<会社キー>`: staging 用(`STAGING_FIREBASE_WEB_ENV` を写して同じ 2 行を変える)。
+1. Hosting サイトはワークフローが自動で作る(`komahyou-<会社キー>`・staging は `komahyou-<会社キー>-staging`)。Firebase コンソールでの作成は要らない。
+2. 会社ごとの secret は**任意**。あれば優先して使い、無ければ既存の `FIREBASE_WEB_ENV` / `STAGING_FIREBASE_WEB_ENV` から会社用の設定
+   (`VITE_FIREBASE_WORKSPACE_KEY`・`VITE_COMPANY_KEY` を会社キーに変えたもの)を作る。
+   - あえて置くなら `FIREBASE_WEB_ENV_<会社キー>`(本番)/ `STAGING_FIREBASE_WEB_ENV_<会社キー>`(staging)。
    - サービスアカウント(`RE_FIREBASE_SERVICE_ACCOUNT` / `STAGING_FIREBASE_SERVICE_ACCOUNT`)は既存のものを使う。
-3. secret の中身の検査はワークフローが行う(`tools/company-deploy-guard.mjs`: workspace キー・会社キー・projectId の一致、`local` でない)。
+3. 設定の中身の検査はワークフローが行う(`tools/company-deploy-guard.mjs`: workspace キー・会社キー・projectId の一致、`local` でない)。
 
 ---
 
-## 6. 配信(Claude: Actions → 「Deploy Company Hosting」→ Run workflow)
+## 6. 配信(2 回目以降・Claude: Actions → 「Deploy Company Hosting」→ Run workflow)
 
+- 初回は §3(`create-company-and-deploy`)で配信まで済んでいる。**アプリの更新を会社のサイトへ出す 2 回目以降**は `setup = deploy-only`。
 - 入力: `company_key = <会社キー>`・`target_project = komahyouapp-prod`(予行は `komahyouapp-staging`)。
 - 緑なら `https://komahyou-<会社キー>.web.app/version.json` が本番 `komahyouapp-prod.web.app/version.json` と同じ版(会社版は空 = コア版)。
-- 赤の見方: 前提検査(プロファイル未登録・サイト一覧未登録・target 無し・secret の食い違い)はログの箇条書きを直す。
+- 赤の見方: 前提検査(プロファイル未登録・サイト一覧未登録・target 無し・設定の食い違い)はログの箇条書きを直す。
   `is the current active version` は既に同じ内容が配信済み(成功扱い)。
 
 ---
 
-## 7. 教室・室長・開発用教室を作る(オーナー・2 社目のサイトで)
+## 7. 教室・室長を作る(オーナー・2 社目のサイトで)
 
 1. `https://komahyou-<会社キー>.web.app` を開き、オーナー(developer)でログイン(ログイン前のタブ名「コマ表アプリ」)。
 2. 開発者画面 → 教室を追加(自動 ID)→ 室長会員を発行(会社側には室長会員だけ・developer は作らない D-8)。
-3. 同じ手順で **開発用教室**を 1 つ作り、教室 ID を控える。
+   **教室ごとに室長の名前とメールアドレスが要る**。
+3. 開発用教室は作らない(全社でひとつ = `main` の開発用教室・§8)。
 
 ---
 
-## 8. 開発用教室の台帳登録(Claude・P-6)
+## 8. 開発用教室の台帳登録(Claude・P-6・既定では行わない)
+
+**既定では行わない**(オーナー決定 2026-12-12: 開発用教室は全社でひとつ = `main` の開発用教室)。会社専用の検証用教室が必要になったときだけ、この手順で足す。
 
 1. `src/utils/developmentClassroomRegistry.ts` の `DEVELOPMENT_CLASSROOM_REGISTRY` に 1 行:
    `{ workspaceKey: '<会社キー>', classroomId: '<教室 ID>', kind: 'development', label: '<会社名>の開発用教室' },`
@@ -142,13 +170,14 @@ node tools/provision-workspace.mjs \
   2 社目の請求担当がオーナー以外になるときは、その人の developer 会員に `billingAllowed: true`(Firebase コンソール)。
 - [ ] 確認リスト(開発用教室の確認リストパネル)を 2 社目のサイトで 1 周・「質問・要望」の通知先を確認(オーナー)。
 - [ ] 会社へ URL・室長アカウント・QR の使い方(`docs/user-manual.md`)を渡す。ハードリロード(Ctrl+Shift+R)の案内。
+- [ ] 保護者 QR・講習 QR・盤面の共有リンクが会社のサイトの住所で開くこと(未確認)。
 - [ ] 台帳 `src/utils/developmentStatusLedger.ts` の行を更新。
 
 ### P-9 予行演習の記録(staging・架空の会社 `demo`)
 
 | 日付 | 所要時間 | 詰まった箇所 → runbook の修正 |
 |---|---|---|
-| (未実施) | | |
+| 2026-12-12(Actions run 48921610230・版 1.5.749) | 約 2 分・1 回で緑 | 詰まりなし。残り = オーナーが会社のサイト(`https://komahyou-demo-staging.web.app`)で開発者としてログインし教室を 2 つ追加すること(§7)。本番は社名が決まってから(本番のサービスアカウントに Firestore 書き込みと Hosting サイト作成の権限があるかは本番で初めて分かる) |
 
 ---
 

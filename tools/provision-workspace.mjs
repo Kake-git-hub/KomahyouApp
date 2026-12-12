@@ -301,7 +301,7 @@ export async function provisionWorkspace(options, { fetchImpl = fetch, token, lo
 
   const check = await http('GET', `${base}/${docs.workspacePath}`, undefined, guard, accessToken, fetchImpl)
   log(`照合: companyName=${check?.fields?.companyName?.stringValue ?? '?'} standardUnitPrice=${check?.fields?.billing?.mapValue?.fields?.standardUnitPrice?.integerValue ?? '?'}`)
-  log('\n次の手順(runbook §4): src/company/profiles/<会社キー>.ts → tools/company-sites.json → .firebaserc / firebase.json → Hosting サイト作成 → secret 登録 → Deploy Company Hosting。')
+  log('\n次の手順(runbook §4): リポジトリ側の登録(src/company/profiles/<会社キー>.ts → tools/company-sites.json → .firebaserc / firebase.json)→ Actions「Deploy Company Hosting」。Hosting サイトの作成と secret の登録は不要。')
 }
 
 async function main() {
