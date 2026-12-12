@@ -101,9 +101,72 @@
 
 ---
 
-### Task 3: 文書・台帳・確認リスト(予行の結果が出てから)
+### Task 3: 文書・台帳・確認リスト・レビューで出た小さな直し(予行の結果を反映)
 
-**Files:** `docs/runbooks/company-onboarding.md`, `docs/spec-multi-tenant.md`, `docs/plan-2026-09-18-second-company-onboarding.md`,
-`src/utils/developmentStatusLedger.ts`, `src/utils/verificationChecklist.ts`(+test), `CHANGELOG.md`
+**Files:** `package.json`(scripts の 1 行だけ), `tools/provision-workspace.mjs`(末尾の案内文だけ), `docs/runbooks/company-onboarding.md`,
+`docs/spec-multi-tenant.md`, `docs/plan-2026-09-18-second-company-onboarding.md`, `src/utils/developmentStatusLedger.ts`,
+`src/utils/verificationChecklist.ts`(+ 追随するテスト), `CHANGELOG.md`
 
-主セッションが予行の結果(所要時間・詰まった所)を渡す。内容は dispatch で指定する。
+**予行の結果(事実・このとおり書く)**: 2026-12-12、検証環境(`komahyouapp-staging`)で架空の会社 `demo`(会社名「仮社名」)を作った。
+Actions「Deploy Company Hosting」を作業ブランチから `company_key=demo`・`target_project=komahyouapp-staging`・`setup=create-company-and-deploy` で 1 回実行し、
+約 2 分・1 回で緑(run 48921610230)。中身: 会社の文書 `workspaces/demo` を作成 → `main` の開発者 1 人を写して登録 → Hosting サイト
+`komahyou-demo-staging` を自動で作成 → 会社用の設定を `STAGING_FIREBASE_WEB_ENV` から作ってビルド → 配信 → ライブ検証 OK
+(`https://komahyou-demo-staging.web.app`・版 1.5.749)。詰まった箇所はなし。まだ済んでいないのは、オーナーがそのサイトで開発者としてログインし、
+教室を 2 つ追加すること(手順書 §7)と、本番(社名が決まってから)。本番のサービスアカウントに Firestore への書き込みと Hosting サイトの作成の
+権限があるかは、本番で初めて分かる(検証環境では両方通った)。
+
+**要件**
+
+1. **`package.json`**: `emulators:firebase` の `--only auth,firestore,hosting` を `--only auth,firestore,hosting:main` に直す
+   (`firebase.json` の hosting に `demo` を足したので、本番プロジェクトで `hosting` 全部を起動すると「Deploy target demo not configured」で止まる。
+   `hosting:main` なら起動することを主セッションが確認済み)。version は触らない。
+2. **`tools/provision-workspace.mjs`**: 実行後に出す「次の手順(runbook §4): … Hosting サイト作成 → secret 登録 → Deploy Company Hosting。」の案内文を、
+   今の流れ(リポジトリ側の登録 → Actions「Deploy Company Hosting」。サイトの作成と secret の登録は不要)に合わせて直す。ロジックは触らない。
+3. **`docs/runbooks/company-onboarding.md`** を今の流れに書き直す(章立ては保ち、次を反映):
+   - §0 記入欄: 「開発用教室の名前」「オーナーの Firebase Auth UID」の行を消す(開発者は `main` から写す・開発用教室は作らない)。
+   - §1 前提チェック: `--dry-run` の例を `--developers-from main` に。
+   - §2 予行: 「Actions → Deploy Company Hosting を `setup=create-company-and-deploy`・`target_project=komahyouapp-staging` で 1 回」。新しい会社の登録
+     (§4)を載せた作業ブランチから実行できる(main へ入れる前に試せる)。
+   - §3 本番の会社作成: 主経路は Actions(`setup=create-company-and-deploy`・`target_project=komahyouapp-prod`・`confirm=<会社キー>`)。
+     このワークフローが 会社の文書 → `main` の開発者を写す → Hosting サイトを作る → 配信 → ライブ検証 まで行う。入力欄にメール・UID は書かない
+     (公開リポジトリ)。請求先・標準単価・ブランド名はワークフローでは入れない(標準単価は既定 300・あとで請求画面の「この会社」タブで直す)。
+     PC から手で流す従来のコマンドは「別の方法」として残す。
+     途中で失敗したとき: 会社の文書だけできて止まった場合、もう一度 `create-company-and-deploy` を流すと「既に存在」で止まる。
+     検証環境なら Firebase コンソールで `workspaces/<会社キー>` を消して流し直す。サイトの作成だけ失敗した場合は Firebase コンソール →
+     Hosting →「別のサイトを追加」で作り、`setup=deploy-only` で流す。本番の削除は Claude は行わない。
+   - §4 リポジトリ側の登録: 順番を §3 より前に行うことを明記(ワークフローの前提検査が登録を見るため)。検証環境だけの会社は
+     `tools/company-sites.json` に staging のサイトだけ書けばよい(`monitor: false`)。本番に出す会社は本番のサイトも書き `monitor: true`。
+   - §5 Hosting サイトと secret: 「オーナーの作業は不要になった(2026-12-12)」。サイトはワークフローが作る。会社ごとの secret は任意
+     (あれば優先・無ければ既存の `FIREBASE_WEB_ENV` / `STAGING_FIREBASE_WEB_ENV` から会社用の設定を作る)。
+   - §6 配信: 2 回目以降(アプリの更新を会社のサイトへ出す)は `setup=deploy-only`。
+   - §7: 開発用教室を作る手順 3 を消す。「教室を追加」には教室ごとに室長の名前とメールアドレスが要ることを書く。
+   - §8 開発用教室の台帳登録: 「既定では行わない(オーナー決定 2026-12-12: 開発用教室は全社でひとつ = `main` の開発用教室)。会社専用の検証用教室が
+     必要になったときだけ、この手順で足す」と冒頭に書き、手順は残す。
+   - §10: 予行演習の記録の表に上の結果を 1 行(2026-12-12・約 2 分・詰まりなし。残り = オーナーの教室追加)。
+     仕上げのチェックに「保護者 QR・講習 QR・盤面の共有リンクが会社のサイトの住所で開くこと」を 1 行足す(未確認の項目として)。
+   - ロールバック節・請求許可者の第 2 段の節は内容を変えない。
+4. **`docs/spec-multi-tenant.md`**: §7 の表 7-14 を「**全社でひとつ**(`main` の開発用教室を共通の確認場所にする・オーナー決定 2026-12-12)。
+   新しい会社には登録しない(§4-2-8 の未登録の扱い)。他社の教室データを開発用教室へ写す道は作らない(§1-3)。会社専用の検証用教室が要るときだけ台帳へ足す」
+   に直す(旧決定「会社ごとに 1 教室(2026-09-16/18)」を取り消し線か括弧で残す)。§4-2 の不変条件(会社ごとに高々 1 件)は変えない。
+   §6-2 に「実行の入口は Actions の Deploy Company Hosting(`setup=create-company-and-deploy`)。開発者は `--developers-from main` で写す」を 1〜2 行。
+   §12-1 の「会社を足す手順」の古い文(コンソールでサイトを作る・両プロジェクトに target)を今の流れに直す。変更履歴に 2026-12-12 の 1 行。
+5. **`docs/plan-2026-09-18-second-company-onboarding.md`**: D-4 の回答の下に「**2026-12-12 改定**: 開発用教室は全社でひとつ(…)」を 2〜3 行追記。
+   P-9 の行に「2026-12-12 に検証環境で実施(`docs/plan-2026-12-12-second-company-staging-rehearsal.md`)」を追記。ほかは触らない。
+6. **`src/utils/developmentStatusLedger.ts`** の `second-company-onboarding` 行を更新(題名はそのまま。`summary`・`nextAction` は平易な短い文・社内記号なし。
+   既存のテストが長さと記号を検査する。`updatedOn: '2026-12-12'`):
+   - `summary`: 検証環境に架空の会社(仮社名)を作り、その会社のサイトを出した。本番は社名が決まってから作る。
+   - `nextAction`: オーナーが検証環境の新しい会社のサイトで、教室を 2 つ追加する。
+   - `notes`: 経緯(2026-12-12 の予行の結果・サイトの住所・ワークフロー名と入力・開発者は main から写す・開発用教室は全社でひとつに改定・
+     残り = オーナーの教室追加/本番(社名と会社キーが決まってから・`confirm` 必須)/P-0/請求許可者の第 2 段)。
+   - `references` に `docs/plan-2026-12-12-second-company-staging-rehearsal.md` を足す。
+7. **`src/utils/verificationChecklist.ts`**: 項目を 1 つ足す(ファイル冒頭と既存項目の書き方・上限〔操作 3 手順まで・確認 3 つまで・各行の字数〕に従う。
+   版の扱いは CLAUDE.md とファイル内コメントの規則どおり: 次にデプロイされる版 = `package.json` の version の patch +1 へ `VERIFICATION_CHECKLIST_VERSION` を上げ、
+   版コメントを 1 段足し、追随するテストを直す)。項目の中身:
+   - id `co-1`・area は既存の分類に合うもの(無ければ「複数会社」)・title「検証環境の新しい会社のサイトで教室を追加する」
+   - 操作: ① `https://komahyou-demo-staging.web.app` を開き、検証環境の開発者のアカウントでログインする ② 開発者画面で教室を 2 つ追加する(室長の名前とメールを入れる)
+     ③ 追加した教室を開き、何か 1 つ入力して保存する
+   - 確認: 教室の一覧に追加した 2 教室だけが出る(今の検証環境の教室は出ない)／保存が成功する／タブ名が「コマ表アプリ_教室名」になる
+8. **`CHANGELOG.md`** の `## 未リリース` に追記(docs / fix を分けて 1〜2 行)。
+
+**テスト**: 台帳と確認リストの既存テストを緑に保つ(確認リストは版・項目数などを固定するテストがあるので先に直して落ちるのを見る)。
+`npm run lint && npm run test:unit` を通す。
