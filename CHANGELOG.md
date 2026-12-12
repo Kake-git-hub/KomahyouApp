@@ -14,6 +14,10 @@
 
 ## 未リリース
 
+## v1.5.751 (2026-12-12)
+
+- docs: Claude の記憶に「2 社目の受け入れ」を追加(.claude/memory/komahyou-second-company-onboarding.md・オーナー決定 2026-12-12 と会社の作成〜配信の流れ。アプリの動きは変わらない)
+
 ## v1.5.750 (2026-12-12)
 
 - feat: 会社サイトの配信ワークフロー(deploy-company-hosting.yml)をオーナーの手作業なしで通せるようにした。会社ごとの secret が無ければ既存の FIREBASE_WEB_ENV / STAGING_FIREBASE_WEB_ENV から workspace キーと会社キーの 2 行だけ置き換えて作る(company-deploy-guard.mjs の deriveCompanyEnvText / --derive-env・同じ env 検査を通す)。入力 setup=create-company-and-deploy で、ビルド前に会社の文書の作成と main の開発者の写し(provision-workspace.mjs --developers-from main)・Hosting サイトが無ければ作成を行う。company-sites.json の「本番のサイト必須」を monitor: true の会社だけにし、検証環境だけの架空の会社 demo(仮社名・komahyou-demo-staging)を登録(profiles/demo.ts・.firebaserc・firebase.json)。main のビルド出力・URL・配信経路は不変(計画 plan-2026-12-12-second-company-staging-rehearsal Task 2・spec-multi-tenant §12)
