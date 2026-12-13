@@ -145,6 +145,14 @@ describe('合算に含める教室(excludedClassroomIds)', () => {
     expect([...resolveCompanyInvoiceExcludedIds(parseCompanyBillingProfile('demo', {}), ['v8OZ7zH8vONNHjjYVcR1'])]).toEqual([])
   })
 
+  // 2026-12-14 オーナー決定: 開発用教室は会社ごとに 1 つ。c002 の開発用教室も既定で合算から外れる(main と同じ扱い)。
+  it('c002 の開発用教室も既定で除外・他社の開発用教室 ID は除外しない', () => {
+    const c002 = parseCompanyBillingProfile('c002', {})
+    expect([...resolveCompanyInvoiceExcludedIds(c002, ['UzeM5oUdGKRB4IuGrcTS', 'roomA', 'roomB'])]).toEqual(['UzeM5oUdGKRB4IuGrcTS'])
+    expect([...resolveCompanyInvoiceExcludedIds(c002, ['v8OZ7zH8vONNHjjYVcR1', 'test_classroom_20260507_dai'])]).toEqual([])
+    expect([...resolveCompanyInvoiceExcludedIds(parseCompanyBillingProfile('main', {}), ['UzeM5oUdGKRB4IuGrcTS'])]).toEqual([])
+  })
+
   it('保存済み(配列)ならその一覧どおり・空配列は「全教室を含める」(既定除外を使わない)', () => {
     const saved = parseCompanyBillingProfile('main', { billing: { excludedClassroomIds: ['prodB'] } })
     expect([...resolveCompanyInvoiceExcludedIds(saved, ['v8OZ7zH8vONNHjjYVcR1', 'prodB'])]).toEqual(['prodB'])

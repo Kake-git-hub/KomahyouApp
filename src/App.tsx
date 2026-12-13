@@ -51,7 +51,6 @@ import { appDocumentTitle, appName, roleLabel } from '@company/profile'
 import { reflectParentOwnedSubmissionFields } from './utils/submissionReflection'
 import { bumpMemCounter } from './utils/memoryDiagnostics'
 import { readBackupFileText } from './utils/backupFileText'
-import { SERVER_AUTO_BACKUP_ESTIMATED_RETAINED_COUNT } from './utils/backupRetentionEstimate'
 import { clearOperationEvents, restoreOperationEvents, setOperationLogClassroomId, takeOperationEvents } from './utils/operationLog'
 import { clearOperationTraceMemory, collectOperationTraceSinceLastSave, markOperationTraceSaved, peekOperationTrace, recordOperationTrace, setOperationTraceClassroomId } from './utils/operationTrace'
 import { buildUnsentCloudSaveOpenPrompt, buildUnsentCloudSaveRecord, buildUnsentCloudSaveReportBody, clearUnsentCloudSaveIfSameSession, deleteUnsentCloudSave, deleteUnsentCloudSaveIfUnchanged, isUnsentCloudSaveExpired, readUnsentCloudSave, resolveSaveFailureDialog, shouldPromptUnsentCloudSaveOnOpen, writeUnsentCloudSave, type UnsentCloudSaveRecord } from './utils/unsentCloudSave'
@@ -322,35 +321,6 @@ type DeveloperCloudBackupDirectoryHandle = {
 
 type DeveloperCloudBackupRuntimeWindow = Window & typeof globalThis & {
   showDirectoryPicker?: (options?: DeveloperCloudBackupPermissionOptions) => Promise<DeveloperCloudBackupDirectoryHandle>
-}
-
-type BlazeFreeTierEstimate = {
-  currentClassroomCount: number
-  currentWorkspaceDailyBytes: number
-  currentWorkspaceRetentionBytes: number
-  currentWorkspaceUsageRate: number
-  currentWorkspaceMaxRetentionDays: number
-  estimatedAverageClassroomBytes: number
-  estimatedReferenceDailyBytes: number
-  estimatedReferenceRetentionBytes: number
-  estimatedReferenceUsageRate: number
-  estimatedReferenceMaxRetentionDays: number
-  referenceClassroomCount: number
-  estimatedRetainedBackupCount: number
-  freeTierStorageBytes: number
-}
-
-// 保持される概算本数は src/utils/backupRetentionEstimate.ts(スペックロック付き)へ切り出した。
-// 過去の実装がここだけ短縮反映漏れになっていたバグ(7a9b1e2)と、400日延長の取り残し(2026-09-04)の再発防止。
-const BLAZE_STORAGE_FREE_TIER_BYTES = 5_000_000_000
-const BLAZE_STORAGE_REFERENCE_CLASSROOM_COUNT = 50
-
-function measureUtf8Bytes(text: string) {
-  return new TextEncoder().encode(text).length
-}
-
-function measureJsonBytes(value: unknown) {
-  return measureUtf8Bytes(JSON.stringify(value))
 }
 
 type DeveloperRestoreModalOption = {
@@ -2146,69 +2116,6 @@ function AuthenticatedApp() {
       })
     }
   }, [actingClassroomId, buildWorkspaceSnapshot])
-
-  const blazeFreeTierEstimate = useMemo<BlazeFreeTierEstimate | null>(() => {
-    const snapshot = buildWorkspaceSnapshot(new Date().toISOString())
-    const currentClassroomCount = snapshot.classrooms.length
-    const currentWorkspaceDailyBytes = measureUtf8Bytes(serializeWorkspaceSnapshot(snapshot))
-    if (currentClassroomCount === 0) {
-      return {
-        currentClassroomCount: 0,
-        currentWorkspaceDailyBytes,
-        currentWorkspaceRetentionBytes: 0,
-        currentWorkspaceUsageRate: 0,
-        currentWorkspaceMaxRetentionDays: 0,
-        estimatedAverageClassroomBytes: 0,
-        estimatedReferenceDailyBytes: 0,
-        estimatedReferenceRetentionBytes: 0,
-        estimatedReferenceUsageRate: 0,
-        estimatedReferenceMaxRetentionDays: 0,
-        referenceClassroomCount: BLAZE_STORAGE_REFERENCE_CLASSROOM_COUNT,
-        estimatedRetainedBackupCount: SERVER_AUTO_BACKUP_ESTIMATED_RETAINED_COUNT,
-        freeTierStorageBytes: BLAZE_STORAGE_FREE_TIER_BYTES,
-      }
-    }
-
-    const developerUsers = snapshot.users.filter((user) => user.role === 'developer')
-    const fixedSnapshot: WorkspaceSnapshot = {
-      ...snapshot,
-      currentUserId: developerUsers.some((user) => user.id === snapshot.currentUserId)
-        ? snapshot.currentUserId
-        : (developerUsers[0]?.id ?? ''),
-      actingClassroomId: null,
-      classrooms: [],
-      users: developerUsers,
-    }
-    const fixedSnapshotBytes = measureUtf8Bytes(serializeWorkspaceSnapshot(fixedSnapshot))
-    const classroomManagerUsers = snapshot.classrooms.flatMap((classroom) => {
-      const manager = snapshot.users.find((user) => user.role === 'manager' && user.id === classroom.managerUserId)
-      return manager ? [manager] : []
-    })
-    const totalClassroomBytes = snapshot.classrooms.reduce((sum, classroom) => sum + measureJsonBytes(classroom), 0)
-    const totalManagerBytes = classroomManagerUsers.reduce((sum, user) => sum + measureJsonBytes(user), 0)
-    const estimatedAverageClassroomBytes = Math.max(1, Math.round((totalClassroomBytes + totalManagerBytes) / currentClassroomCount))
-    const estimateDailyBytes = (classroomCount: number) => fixedSnapshotBytes + estimatedAverageClassroomBytes * Math.max(0, classroomCount)
-
-    const currentWorkspaceRetentionBytes = currentWorkspaceDailyBytes * SERVER_AUTO_BACKUP_ESTIMATED_RETAINED_COUNT
-    const estimatedReferenceDailyBytes = estimateDailyBytes(BLAZE_STORAGE_REFERENCE_CLASSROOM_COUNT)
-    const estimatedReferenceRetentionBytes = estimatedReferenceDailyBytes * SERVER_AUTO_BACKUP_ESTIMATED_RETAINED_COUNT
-
-    return {
-      currentClassroomCount,
-      currentWorkspaceDailyBytes,
-      currentWorkspaceRetentionBytes,
-      currentWorkspaceUsageRate: currentWorkspaceRetentionBytes / BLAZE_STORAGE_FREE_TIER_BYTES * 100,
-      currentWorkspaceMaxRetentionDays: Math.floor(BLAZE_STORAGE_FREE_TIER_BYTES / currentWorkspaceDailyBytes),
-      estimatedAverageClassroomBytes,
-      estimatedReferenceDailyBytes,
-      estimatedReferenceRetentionBytes,
-      estimatedReferenceUsageRate: estimatedReferenceRetentionBytes / BLAZE_STORAGE_FREE_TIER_BYTES * 100,
-      estimatedReferenceMaxRetentionDays: Math.floor(BLAZE_STORAGE_FREE_TIER_BYTES / estimatedReferenceDailyBytes),
-      referenceClassroomCount: BLAZE_STORAGE_REFERENCE_CLASSROOM_COUNT,
-      estimatedRetainedBackupCount: SERVER_AUTO_BACKUP_ESTIMATED_RETAINED_COUNT,
-      freeTierStorageBytes: BLAZE_STORAGE_FREE_TIER_BYTES,
-    }
-  }, [buildWorkspaceSnapshot])
 
   const queueRemoteWorkspaceClassroomUpdate = useCallback((params: {
     classroomId: string
@@ -6355,7 +6262,6 @@ function AuthenticatedApp() {
         users={workspaceUsers}
         actingClassroomId={actingClassroomId}
         onAddClassroom={addClassroom}
-        blazeFreeTierEstimate={blazeFreeTierEstimate}
         serverAutoBackupSummaries={serverAutoBackupSummaries}
         serverAutoBackupLoading={serverAutoBackupLoading}
         serverAutoBackupDiagnostics={[]}

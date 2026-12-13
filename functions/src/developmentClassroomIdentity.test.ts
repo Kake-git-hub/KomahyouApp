@@ -60,6 +60,24 @@ describe('isDevelopmentClassroomIdentity', () => {
 
 // index.ts の developmentOnly 分岐(saveDevelopmentClassroomSnapshot)は教室IDの直書き定数をやめ、
 // ここから会社ごとに解決する。未登録の会社では null → failed-precondition で止まる。
+// 2026-12-14 オーナー決定: 開発用教室は会社ごとに 1 つ(12/12 の「全社でひとつ」は取り消し)。
+//   サーバーも同じ台帳(複製)を読むので、c002(本番)・demo(検証環境)の開発用教室がそれぞれの会社の中だけで効く。
+describe('会社ごとの開発用教室(2026-12-14)', () => {
+  it('c002・demo の開発用教室はその会社のキーでだけ true', () => {
+    expect(isDevelopmentClassroomIdentity({ workspaceKey: 'c002', classroomId: 'UzeM5oUdGKRB4IuGrcTS' })).toBe(true)
+    expect(isDevelopmentClassroomIdentity({ workspaceKey: 'demo', classroomId: '8sn3WBVIGyfhsZLS6uZW' })).toBe(true)
+    expect(isDevelopmentClassroomIdentity({ workspaceKey: 'main', classroomId: 'UzeM5oUdGKRB4IuGrcTS' })).toBe(false)
+    expect(isDevelopmentClassroomIdentity({ workspaceKey: 'c002', classroomId: 'v8OZ7zH8vONNHjjYVcR1' })).toBe(false)
+    expect(isDevelopmentClassroomIdentity({ workspaceKey: 'c002', classroomId: '8sn3WBVIGyfhsZLS6uZW' })).toBe(false)
+  })
+
+  it('resolveDevelopmentClassroomId は会社ごとの開発用教室を返す', () => {
+    expect(resolveDevelopmentClassroomId('c002')).toBe('UzeM5oUdGKRB4IuGrcTS')
+    expect(resolveDevelopmentClassroomId('demo')).toBe('8sn3WBVIGyfhsZLS6uZW')
+    expect(resolveDevelopmentClassroomId('main')).toBe('v8OZ7zH8vONNHjjYVcR1')
+  })
+})
+
 describe('resolveDevelopmentClassroomId', () => {
   it('会社ごとに開発用教室IDを返し、未登録なら null', () => {
     expect(resolveDevelopmentClassroomId('main')).toBe('v8OZ7zH8vONNHjjYVcR1')
@@ -85,10 +103,11 @@ describe('isDevelopmentClassroomIdentity の引数は名前付き(オブジェ�
     expect(source).not.toMatch(/export function isDevelopmentClassroomIdentity\(\s*\r?\n?\s*workspaceKey:/u)
   })
 
-  it('呼び出し側(index.ts・parentPortal.ts・questionAiAnswer.ts)はすべて名前付きで渡す', () => {
+  it('呼び出し側(index.ts・developmentBackupAccess.ts・parentPortal.ts・questionAiAnswer.ts)はすべて名前付きで渡す', () => {
     // 2026-09-18(Phase 1 T1-2): 質問 AI の判定は index.ts から questionAiAnswer.ts の isQuestionAiAnswerEnabledForClassroom へ移動(index 5→4・questionAiAnswer 1)。
     // 2026-11-03: 確認リストの「どの教室で確認済みか」listVerificationChecklistResults が呼び出し元教室と報告元教室の 2 か所で使う(index 4→6)。
-    for (const [relativePath, expectedCalls] of [['./index.ts', 6], ['./parentPortal.ts', 1], ['./questionAiAnswer.ts', 1]] as const) {
+    // 2026-12-14: Feature B の 3 か所(権限確認・読み込み元の一覧・教室 1 つの取得)を developmentBackupAccess.ts の純関数へ切り出した(index 6→3・developmentBackupAccess 3)。
+    for (const [relativePath, expectedCalls] of [['./index.ts', 3], ['./developmentBackupAccess.ts', 3], ['./parentPortal.ts', 1], ['./questionAiAnswer.ts', 1]] as const) {
       const calls = readSource(relativePath).match(/isDevelopmentClassroomIdentity\([^)]*\)/gu) ?? []
       expect(calls.length, relativePath).toBe(expectedCalls)
       for (const call of calls) {

@@ -43,10 +43,12 @@ describe('functions/src/generated/developmentClassroomRegistry.ts は src/utils/
     expect(Object.keys(generatedModule).sort()).toEqual(Object.keys(appModule).sort())
     expect(generatedModule.DEVELOPMENT_CLASSROOM_REGISTRY).toEqual(appModule.DEVELOPMENT_CLASSROOM_REGISTRY)
 
-    const workspaceKeys = ['main', 'company-b', '', 'MAIN', ' main ']
+    const workspaceKeys = ['main', 'company-b', '', 'MAIN', ' main ', 'c002', 'demo']
     const classroomIds = [
       'v8OZ7zH8vONNHjjYVcR1',
       'test_classroom_20260507_dai',
+      'UzeM5oUdGKRB4IuGrcTS',
+      '8sn3WBVIGyfhsZLS6uZW',
       '5w5OMueETerSKrSf14HC',
       'KzFnOQoTFLsCxwUp1tvh',
       '6xnnbSTbwgGrBLy0EJKb',

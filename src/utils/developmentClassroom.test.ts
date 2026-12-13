@@ -296,4 +296,13 @@ describe('resolveVerificationChecklistAudience(2026-10-15)', () => {
     expect(resolveVerificationChecklistAudience({ id: 'v8OZ7zH8vONNHjjYVcR1' }, 'other')).toBeNull()
     expect(resolveVerificationChecklistAudience(null, 'main')).toBeNull()
   })
+
+  // 2026-12-14 オーナー決定: 開発用教室は会社ごとに 1 つ。c002・demo の開発用教室でも main と同じく全項目を出す。
+  it('c002・demo の開発用教室は development(全項目)・他社の開発用教室 ID は null(会社の取り違えなし)', () => {
+    expect(resolveVerificationChecklistAudience({ id: 'UzeM5oUdGKRB4IuGrcTS' }, 'c002')).toBe('development')
+    expect(resolveVerificationChecklistAudience({ id: '8sn3WBVIGyfhsZLS6uZW' }, 'demo')).toBe('development')
+    expect(resolveVerificationChecklistAudience({ id: 'UzeM5oUdGKRB4IuGrcTS' }, 'main')).toBeNull()
+    expect(resolveVerificationChecklistAudience({ id: 'v8OZ7zH8vONNHjjYVcR1' }, 'c002')).toBeNull()
+    expect(resolveVerificationChecklistAudience({ id: '8sn3WBVIGyfhsZLS6uZW' }, 'c002')).toBeNull()
+  })
 })

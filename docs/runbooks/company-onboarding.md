@@ -134,7 +134,7 @@ node tools/provision-workspace.mjs \
 1. `https://komahyou-<会社キー>.web.app` を開き、オーナー(developer)でログイン(ログイン前のタブ名「コマ表アプリ」)。
 2. 開発者画面 → 教室を追加(自動 ID)→ 室長会員を発行(会社側には室長会員だけ・developer は作らない D-8)。
    **教室ごとに室長の名前とメールアドレスが要る**。
-3. 開発用教室は作らない(全社でひとつ = `main` の開発用教室・§8)。
+3. 開発用教室は会社ごとに 1 つ作る(オーナー決定 2026-12-14・12/12 の「全社でひとつ」は取り消し)。作り方と台帳への登録は §8。
 
 ### 7-2. デモ室長つきの教室を Actions から足す(2026-12-13)
 
@@ -164,16 +164,28 @@ node tools/provision-workspace.mjs \
 
 ---
 
-## 8. 開発用教室の台帳登録(Claude・P-6・既定では行わない)
+## 8. 開発用教室を作って台帳へ登録する(主セッション/オーナー + Claude・P-6)
 
-**既定では行わない**(オーナー決定 2026-12-12: 開発用教室は全社でひとつ = `main` の開発用教室)。会社専用の検証用教室が必要になったときだけ、この手順で足す。
+**会社ごとに 1 つ作る**(オーナー決定 2026-12-14・2026-12-12 の「全社でひとつ」は取り消し・spec-multi-tenant §7-14)。
+既存運営会社 `main` の開発用教室と同じく、その会社の開発者画面から開けて、確認リスト・先行機能・他教室バックアップの読み込みが使える。
+教室はその会社の workspace の中に作るので、会社をまたいでデータが混ざることはない(判定は (会社キー, 教室 ID) の完全一致・spec §4-2)。
 
-1. `src/utils/developmentClassroomRegistry.ts` の `DEVELOPMENT_CLASSROOM_REGISTRY` に 1 行:
+1. **教室を作る**: Actions →「Deploy Company Hosting」を `setup=add-demo-classrooms`・`classroom_names=開発用教室` で流す(§7-2・本番は `confirm` に会社キー)。
+   ログに出た**教室 ID** を控える(デモ室長つき・中身は空)。
+2. **台帳へ登録する**(Claude): `src/utils/developmentClassroomRegistry.ts` の `DEVELOPMENT_CLASSROOM_REGISTRY` に 1 行:
    `{ workspaceKey: '<会社キー>', classroomId: '<教室 ID>', kind: 'development', label: '<会社名>の開発用教室' },`
-2. `npm --prefix functions run sync-shared` → 生成物 `functions/src/generated/developmentClassroomRegistry.ts` もコミット
-   (パリティテスト `functions/src/developmentClassroomRegistry.parity.test.ts` が緑)。
-3. main マージ → `functions/**` が変わるので「Deploy Cloud Functions」が自動で走る(緑を確認)。これでその教室だけが
-   会社の検証用教室(先行機能・他教室バックアップの読み込み)になる(spec §4-2)。`main` の判定結果は不変(パリティテスト)。
+   → `npm --prefix functions run sync-shared` で生成物 `functions/src/generated/developmentClassroomRegistry.ts` も更新してコミット
+   (パリティテスト `functions/src/developmentClassroomRegistry.parity.test.ts` が緑)。台帳のテスト
+   (`src/utils/developmentClassroomRegistry.test.ts`)にその会社の行を足す。`kind: 'development'` は会社ごとに 1 件まで(テストが検出)。
+3. **main マージ** → `functions/**` が変わるので「Deploy Cloud Functions」が自動で走る(緑を確認)。
+   サーバー側(確認リストの結果の読み取り・他教室バックアップの読み込み・開発用教室限定の保存実験など)はこれで効く。
+4. **会社のサイトを再配信する**: main へ入れても会社のサイトは自動で更新されない。Actions →「Deploy Company Hosting」を
+   `setup=deploy-only`(会社キー・プロジェクトを指定)で流し、`https://komahyou-<会社キー>.web.app/version.json` が本番と同じ版になったのを確かめる。
+   画面側(確認リストのパネル・先行機能)はこれで効く。
+5. **確かめる**: 会社のサイトに開発者でログイン → 開発者画面の教室一覧に「開発用教室」が出る → 開くと確認リストが出る。
+
+- 登録済み: `c002`(本番)= `UzeM5oUdGKRB4IuGrcTS`・`demo`(検証環境)= `8sn3WBVIGyfhsZLS6uZW`(2026-12-14)。
+- `main` の判定結果は変わらない(パリティテスト・台帳テスト)。
 
 ---
 

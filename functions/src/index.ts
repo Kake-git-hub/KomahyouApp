@@ -11,6 +11,7 @@ import { setGlobalOptions } from 'firebase-functions/v2/options'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import * as logger from 'firebase-functions/logger'
 import { isDevelopmentClassroomIdentity, resolveDevelopmentClassroomId } from './developmentClassroomIdentity'
+import { canDownloadClassroomServerBackup, resolveDevelopmentBackupAccessDecision, selectDevelopmentBackupSourceClassrooms } from './developmentBackupAccess'
 import { countClassroomManagementData } from './classroomManagementCount'
 // 保護者向け固定QR: 日程計算の権威は src/utils/parentSchedule.ts。functions へは prebuild(sync-shared)で複製した
 // generated/parentSchedule.ts を使う(手書きコピーの持ち込み禁止・docs/spec-parent-portal.md §D)。
@@ -3590,12 +3591,11 @@ async function resolveDevelopmentBackupAccess(authUid: string | undefined, works
   const memberSnapshot = await firestore.collection('workspaces').doc(workspaceKey).collection('members').doc(authUid).get()
   if (!memberSnapshot.exists) throw new HttpsError('permission-denied', 'この教室を利用する権限がありません。')
   const member = memberSnapshot.data() as FirebaseWorkspaceMemberDoc
-  if (member.role === 'developer') return { member, isDeveloper: true as const }
-  const assignedId = typeof member.assignedClassroomId === 'string' ? member.assignedClassroomId.trim() : ''
+  // 判定は純関数(./developmentBackupAccess・2026-12-14 切り出し)。member と同じ会社(workspaceKey)の台帳で引く。
   // 教室名は判定に使わないので、教室 doc は読まない(登録台帳に (workspaceKey, 教室ID) があるかだけ)。
-  if (assignedId && isDevelopmentClassroomIdentity({ workspaceKey, classroomId: assignedId })) {
-    return { member, isDeveloper: false as const, developmentClassroomId: assignedId }
-  }
+  const decision = resolveDevelopmentBackupAccessDecision(workspaceKey, member)
+  if (decision.allowed && decision.isDeveloper) return { member, isDeveloper: true as const }
+  if (decision.allowed) return { member, isDeveloper: false as const, developmentClassroomId: decision.developmentClassroomId }
   throw new HttpsError('permission-denied', 'この操作には開発者または検証用教室(開発用教室・テスト教室)の権限が必要です。')
 }
 
@@ -3624,10 +3624,8 @@ export const listDevelopmentClassroomBackupSources = onCall({ invoker: 'public',
   })
 
   // 読み込み元候補は検証用教室(開発用教室・テスト教室)を除いた全教室。サンドボックス同士のコピーはしない。
-  const classrooms = classroomsSnapshot.docs
-    .map((entry) => ({ id: entry.id, name: (entry.data() as FirebaseClassroomDoc).name ?? entry.id }))
-    .filter((classroom) => !isDevelopmentClassroomIdentity({ workspaceKey, classroomId: classroom.id }))
-    .sort((left, right) => left.name.localeCompare(right.name, 'ja'))
+  const classrooms = selectDevelopmentBackupSourceClassrooms(workspaceKey, classroomsSnapshot.docs
+    .map((entry) => ({ id: entry.id, name: (entry.data() as FirebaseClassroomDoc).name ?? entry.id })))
 
   return { backups, classrooms }
 })
@@ -3651,13 +3649,9 @@ export const downloadClassroomFromServerAutoBackup = onCall({ invoker: 'public',
   }
 
   // 許可: 開発者 / 自分の担当教室 / 検証用教室(開発用教室・テスト教室)の室長(任意教室を自教室へ読み込むため)。
+  // 判定は純関数(./developmentBackupAccess・2026-12-14 切り出し)。member と同じ会社(workspaceKey)の台帳で引く。
   const member = memberSnapshot.data() as FirebaseWorkspaceMemberDoc | undefined
-  let allowed = member?.role === 'developer' || member?.assignedClassroomId === classroomId
-  // 自分の担当教室が「その会社で登録済みの検証用教室」かだけを見る(教室名は判定に使わないので doc は読まない)。
-  if (!allowed && typeof member?.assignedClassroomId === 'string' && member.assignedClassroomId) {
-    if (isDevelopmentClassroomIdentity({ workspaceKey, classroomId: member.assignedClassroomId })) allowed = true
-  }
-  if (!allowed) {
+  if (!canDownloadClassroomServerBackup({ workspaceKey, member, classroomId })) {
     throw new HttpsError('permission-denied', 'この教室のバックアップにアクセスする権限がありません。')
   }
 

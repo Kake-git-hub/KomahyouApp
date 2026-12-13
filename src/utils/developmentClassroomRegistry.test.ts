@@ -83,6 +83,46 @@ describe('developmentClassroomRegistry: 会社ごとの開発用教室の解決'
   })
 })
 
+// ★2026-12-14 オーナー決定: 開発用教室は「会社ごとに 1 つ」(12/12 の「全社でひとつ」は取り消し)。
+//   2 社目 c002(本番)と検証環境の架空の会社 demo に、それぞれの会社の中の開発用教室を登録した。
+//   会社の壁はそのまま: 他社の開発用教室の ID を自社のキーで引いても検証用教室にはならない。
+describe('developmentClassroomRegistry: 会社ごとの開発用教室(2026-12-14)', () => {
+  const C002_DEVELOPMENT_ID = 'UzeM5oUdGKRB4IuGrcTS'
+  const DEMO_DEVELOPMENT_ID = '8sn3WBVIGyfhsZLS6uZW'
+
+  it('c002(本番の 2 社目)と demo(検証環境)の開発用教室が登録されている', () => {
+    expect(findDevelopmentClassroomEntry('c002', C002_DEVELOPMENT_ID)?.kind).toBe('development')
+    expect(findDevelopmentClassroomEntry('demo', DEMO_DEVELOPMENT_ID)?.kind).toBe('development')
+    expect(resolveDevelopmentClassroomId('c002')).toBe(C002_DEVELOPMENT_ID)
+    expect(resolveDevelopmentClassroomId('demo')).toBe(DEMO_DEVELOPMENT_ID)
+  })
+
+  it('main の開発用教室・テスト教室は変わらない', () => {
+    expect(resolveDevelopmentClassroomId('main')).toBe('v8OZ7zH8vONNHjjYVcR1')
+    expect(findDevelopmentClassroomEntry('main', 'test_classroom_20260507_dai')?.kind).toBe('sandbox')
+  })
+
+  it('会社の取り違えは通さない(他社の開発用教室 ID を自社のキーで引くと false)', () => {
+    const ids = ['v8OZ7zH8vONNHjjYVcR1', 'test_classroom_20260507_dai', C002_DEVELOPMENT_ID, DEMO_DEVELOPMENT_ID]
+    const owner: Record<string, string> = {
+      v8OZ7zH8vONNHjjYVcR1: 'main',
+      test_classroom_20260507_dai: 'main',
+      [C002_DEVELOPMENT_ID]: 'c002',
+      [DEMO_DEVELOPMENT_ID]: 'demo',
+    }
+    for (const workspaceKey of ['main', 'c002', 'demo']) {
+      for (const id of ids) {
+        expect(isRegisteredDevelopmentClassroom(workspaceKey, id), `${workspaceKey}/${id}`).toBe(owner[id] === workspaceKey)
+      }
+    }
+  })
+
+  it('c002 にはテスト教室(sandbox)は無い(開発用教室 1 つだけ)', () => {
+    expect(DEVELOPMENT_CLASSROOM_REGISTRY.filter((entry) => entry.workspaceKey === 'c002').map((entry) => entry.kind)).toEqual(['development'])
+    expect(DEVELOPMENT_CLASSROOM_REGISTRY.filter((entry) => entry.workspaceKey === 'demo').map((entry) => entry.kind)).toEqual(['development'])
+  })
+})
+
 describe('developmentClassroomRegistry: 台帳の不変条件', () => {
   it('(workspaceKey, classroomId) の重複が無い', () => {
     const keys = DEVELOPMENT_CLASSROOM_REGISTRY.map((entry) => `${entry.workspaceKey}__${entry.classroomId}`)

@@ -32,21 +32,6 @@ type DeveloperAdminScreenProps = {
     contractStartDate?: string
     contractEndDate?: string
   }) => void
-  blazeFreeTierEstimate: null | {
-    currentClassroomCount: number
-    currentWorkspaceDailyBytes: number
-    currentWorkspaceRetentionBytes: number
-    currentWorkspaceUsageRate: number
-    currentWorkspaceMaxRetentionDays: number
-    estimatedAverageClassroomBytes: number
-    estimatedReferenceDailyBytes: number
-    estimatedReferenceRetentionBytes: number
-    estimatedReferenceUsageRate: number
-    estimatedReferenceMaxRetentionDays: number
-    referenceClassroomCount: number
-    estimatedRetainedBackupCount: number
-    freeTierStorageBytes: number
-  }
   serverAutoBackupSummaries: ServerAutoBackupSummary[]
   serverAutoBackupLoading: boolean
   serverAutoBackupDiagnostics: GoogleDriveBackupDiagnostic[]
@@ -143,13 +128,6 @@ function formatSavedAt(savedAt: string) {
   return parsed.toLocaleString('ja-JP')
 }
 
-function formatPercent(value: number) {
-  if (!Number.isFinite(value) || value <= 0) return '0%'
-  if (value >= 100) return `${value.toFixed(0)}%`
-  if (value >= 10) return `${value.toFixed(1)}%`
-  return `${value.toFixed(2)}%`
-}
-
 function formatGoogleDriveBackupStatus(status?: 'disabled' | 'synced' | 'failed') {
   if (status === 'synced') return '成功'
   if (status === 'failed') return '失敗'
@@ -172,7 +150,7 @@ function buildFirebaseConsoleUrl(projectId: string, path: string) {
   return `https://console.firebase.google.com/project/${encodeURIComponent(normalizedProjectId)}${path}`
 }
 
-export function DeveloperAdminScreen({ currentUser, authMode, firebaseProjectId, persistenceMessage, developerCloudBackupEnabled, developerCloudBackupFolderName, developerCloudBackupStatus, onConnectDeveloperCloudBackupFolder, onDisconnectDeveloperCloudBackupFolder, classrooms, users, actingClassroomId, onAddClassroom, blazeFreeTierEstimate, serverAutoBackupSummaries, serverAutoBackupLoading, serverAutoBackupDiagnostics, onLoadServerAutoBackupSummaries, onTriggerServerAutoBackup, onRestoreServerAutoBackup, bulkTemporarySuspensionReason, onBulkTemporarySuspensionReasonChange, areAllContractedClassroomsTemporarilySuspended, onToggleContractedClassroomsTemporarySuspension, onUpdateClassroom, onReplaceClassroomManagerUid, onExportWorkspaceBackup, onImportWorkspaceBackup, onLoadStudentHistory, studentHistoryState, onCloseStudentHistory, restoreModalState, onToggleRestoreClassroom, onSelectAllRestoreClassrooms, onClearAllRestoreClassrooms, onConfirmRestoreSelection, onCancelRestoreSelection, onDeleteClassroom, onOpenClassroom, onLogout }: DeveloperAdminScreenProps) {
+export function DeveloperAdminScreen({ currentUser, authMode, firebaseProjectId, persistenceMessage, developerCloudBackupEnabled, developerCloudBackupFolderName, developerCloudBackupStatus, onConnectDeveloperCloudBackupFolder, onDisconnectDeveloperCloudBackupFolder, classrooms, users, actingClassroomId, onAddClassroom, serverAutoBackupSummaries, serverAutoBackupLoading, serverAutoBackupDiagnostics, onLoadServerAutoBackupSummaries, onTriggerServerAutoBackup, onRestoreServerAutoBackup, bulkTemporarySuspensionReason, onBulkTemporarySuspensionReasonChange, areAllContractedClassroomsTemporarilySuspended, onToggleContractedClassroomsTemporarySuspension, onUpdateClassroom, onReplaceClassroomManagerUid, onExportWorkspaceBackup, onImportWorkspaceBackup, onLoadStudentHistory, studentHistoryState, onCloseStudentHistory, restoreModalState, onToggleRestoreClassroom, onSelectAllRestoreClassrooms, onClearAllRestoreClassrooms, onConfirmRestoreSelection, onCancelRestoreSelection, onDeleteClassroom, onOpenClassroom, onLogout }: DeveloperAdminScreenProps) {
   const workspaceBackupImportRef = useRef<HTMLInputElement | null>(null)
   const [showProvisioningGuide, setShowProvisioningGuide] = useState(false)
   const [serverBackupListExpanded, setServerBackupListExpanded] = useState(false)
@@ -302,15 +280,6 @@ export function DeveloperAdminScreen({ currentUser, authMode, firebaseProjectId,
           <div className="basic-data-row-actions" style={{ marginBottom: 12 }}>
             <a className="secondary-button slim developer-guide-link-button" href="/billing">生徒数・請求一覧を表示</a>
           </div>
-
-          {authMode === 'firebase' && blazeFreeTierEstimate ? (
-            <section className="basic-data-section-card developer-backup-panel">
-              <div className="basic-data-card-head">
-                <h3>Blaze 無料枠の目安</h3>
-              </div>
-              <div className="toolbar-status">Cloud Storage 5 GB 中 <strong>{formatPercent(blazeFreeTierEstimate.currentWorkspaceUsageRate)}</strong> 使用中（バックアップ概算 {blazeFreeTierEstimate.estimatedRetainedBackupCount} 本 × {blazeFreeTierEstimate.currentClassroomCount} 教室で概算）</div>
-            </section>
-          ) : null}
 
           <section className="basic-data-section-card developer-backup-panel">
             <div className="basic-data-card-head">
