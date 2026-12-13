@@ -14,6 +14,10 @@
 
 ## 未リリース
 
+## v1.5.752 (2026-12-13)
+
+- feat: 2 社目の会社 c002(会社名は仮の「仮会社」・オーナー指示 2026-12-13)を登録し、本番に作成した(src/company/profiles/c002.ts・tools/company-sites.json・.firebaserc・firebase.json)。Actions「Deploy Company Hosting」(setup=create-company-and-deploy・run 49058835587)で会社の文書・main の開発者 2 人・サイト komahyou-c002 を作り配信まで 1 回で通った。外形監視の対象に追加。確認リスト co-1 を本番の会社のサイト向けに書き換え、台帳・手順書に記録
+
 ## v1.5.751 (2026-12-12)
 
 - docs: Claude の記憶に「2 社目の受け入れ」を追加(.claude/memory/komahyou-second-company-onboarding.md・オーナー決定 2026-12-12 と会社の作成〜配信の流れ。アプリの動きは変わらない)

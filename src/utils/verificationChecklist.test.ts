@@ -1801,7 +1801,7 @@ describe('第154版(2026-12-12・v1.5.750 で入る): 検証環境の新しい�
     expect(item!.check!.length).toBeLessThanOrEqual(3)
   })
 
-  it('co-1 の操作は検証環境の会社のサイトを開く手順から始まる', () => {
-    expect(item!.steps[0]).toContain('https://komahyou-demo-staging.web.app')
+  it('co-1 の操作は新しい会社(c002)のサイトを開く手順から始まる', () => {
+    expect(item!.steps[0]).toContain('https://komahyou-c002.web.app')
   })
 })
