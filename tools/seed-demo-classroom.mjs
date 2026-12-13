@@ -16,10 +16,17 @@
 //   - --project は staging/prod の 2 つだけ・--workspace は必須で main は拒否・命名規則・--classroom-name は 1 つ以上・本番は --confirm <会社キー>。
 //   - 対象教室は名前の完全一致で workspaces/<会社キー>/classrooms から引く(無ければ中止)。
 //   - その教室の室長の会員文書が「役割=室長・担当教室=その教室・メール=demo-<会社キー>-<16 進 8 桁>@example.com」のときだけ書く
-//     (室長を本番の人へ差し替えた後の教室には書かない)。1 教室でも合わなければ、どの教室にも書かずに中止。
+//     (室長を本番の人へ差し替えた後の教室には書かない)。さらにサインイン後、Auth 側(accounts:lookup)でもそのアカウントの UID が室長と同じで
+//     メールが同じ形かを確かめる(会員文書だけデモ用のまま Auth を本番の人へ変えた教室にも書かない)。
+//   - 全部の点検(教室・会員文書・人数・全教室ぶんのデモデータ作り・全教室の室長のサインインと Auth 側の確認)が通ってから書き始める。
+//     1 教室でも合わなければ、どの教室にも書かずに中止。
+//   - 送る版数(baseVersion)は読んだ文書の版数。版数の無い文書・文書が無いときは 0(サーバーは版数の無い文書を 0 とみなす・
+//     functions/src/optimisticVersion.ts)。読んでから保存するまでに室長が保存していれば STALE で止まる。
 //   - 既に生徒か講師が 3 人以上いる教室は --overwrite が無ければ中止(流し直しで二重にしない・入れたデータを黙って消さない)。1〜2 人は置き換える(ログに出す)。
 //   - 読むのは対象の会社の教室一覧・対象教室の文書・その室長の会員文書・その教室のスナップショット(目次と部品)だけ。書くのは保存の callable 1 本だけ
-//     (サインインは ID トークンの取得)。http() がそれ以外を例外で拒否する。
+//     (サインインは ID トークンの取得・accounts:lookup はその ID トークンのアカウントのメールの取得)。http() がそれ以外を例外で拒否する。
+//   - --dry-run: 読む・確かめる・作る・室長のサインインと Auth 側の確認まで行い、保存の callable だけ呼ばない(鍵か API キーが無ければサインインの確認も
+//     飛ばしてログに出す)。サインインするのでデモ室長アカウントの「最後のログイン」は更新される。
 //   - 出力は教室名・教室 ID・人数・コマ数・保存結果だけ。UID・メール・トークン・鍵は出さない(公開リポジトリの Actions ログに残るため)。
 //   - 保存後に読み戻し(アプリの読み手と同じ共有の読み手)、生徒 30・講師 15・テンプレの机の数などが入っていなければ失敗で終わる。
 //
@@ -43,6 +50,10 @@ export const OVERWRITE_THRESHOLD = 3
 export const DEFAULT_FUNCTIONS_REGION = 'asia-northeast1'
 export const SAVE_CALLABLE_NAME = 'saveClassroomSnapshot'
 export const SIGN_IN_WITH_CUSTOM_TOKEN_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken'
+/** ID トークンのアカウント情報(Firebase Auth の SDK の getAccountInfo と同じ: POST { idToken } → { users: [{ localId, email, … }] })。 */
+export const ACCOUNTS_LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup'
+/** Cloud Functions のリージョンの形(asia-northeast1・us-central1 など)。URL の組み立てに使うので形を固定する。 */
+export const REGION_PATTERN = /^[a-z]+-[a-z]+[0-9]{1,2}$/
 const CUSTOM_TOKEN_AUDIENCE = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit'
 const DOC_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const PART_DOC_ID_PATTERN = /^[A-Za-z0-9_~.:-]{1,1500}$/
@@ -85,6 +96,7 @@ export function validateArgs(options) {
 }
 
 export function callableUrl(projectId, region = DEFAULT_FUNCTIONS_REGION, name = SAVE_CALLABLE_NAME) {
+  if (!REGION_PATTERN.test(String(region))) throw new Error('Cloud Functions のリージョンの形が違います(例: asia-northeast1)。何も書いていません。')
   return `https://${region}-${projectId}.cloudfunctions.net/${name}`
 }
 
@@ -124,6 +136,18 @@ export function readEnvFile(text) {
   return result
 }
 
+/** サービスアカウントの鍵の JSON。読めないときのエラー文に中身の断片(JSON.parse の文言は入力の一部を含む)を出さない。 */
+export function parseServiceAccountJson(text) {
+  let value
+  try {
+    value = JSON.parse(String(text))
+  } catch {
+    throw new Error('サービスアカウントの JSON を読めません(形が違います)。何も書いていません。')
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('サービスアカウントの JSON の形が違います。何も書いていません。')
+  return value
+}
+
 /** 保存の saveId(アプリの createRemoteSaveId と同じ形: `${savedAt}_${classroomId}_${uuid}` の記号を - に)。 */
 export function buildSaveId(savedAt, classroomId, uuid) {
   return `${savedAt}_${classroomId}_${uuid}`.replace(/[^A-Za-z0-9_-]+/g, '-')
@@ -131,7 +155,7 @@ export function buildSaveId(savedAt, classroomId, uuid) {
 
 /**
  * 保存の callable に送る data。アプリの saveClassroomSnapshotViaFunction(src/integrations/firebase/adminFunctions.ts)と同じ項目:
- * workspaceKey・classroomId・savedAt・saveId・payload(sanitizeForFirestore 済み)・baseVersion(読んだ版数があれば)・lessonLedger(生徒授業台帳)・
+ * workspaceKey・classroomId・savedAt・saveId・payload(sanitizeForFirestore 済み)・baseVersion(読んだ版数・無ければ 0)・lessonLedger(生徒授業台帳)・
  * client(アプリの版数・UA)・operationTrace(操作痕跡・この道具で入れたことを残す)。変わった部品だけ送る形(partsSave)は使わない(全量)。
  */
 export function buildSaveRequest({ workspaceKey, classroomId, savedAt, saveId, payload, baseVersion, lessonLedger, appVersion, summary }) {
@@ -141,7 +165,9 @@ export function buildSaveRequest({ workspaceKey, classroomId, savedAt, saveId, p
     savedAt,
     saveId,
     payload,
-    ...(typeof baseVersion === 'number' && Number.isFinite(baseVersion) ? { baseVersion } : {}),
+    // 版数の無い文書(作ったばかりの教室)・文書が無いときは 0。サーバー(functions/src/optimisticVersion.ts)は版数の無い文書を 0 とみなすので
+    // 照合は通り、読んでから保存するまでに室長が保存していれば(版数 1 以上)STALE で止まる。送らないと照合が効かない(レビュー I-1)。
+    baseVersion: typeof baseVersion === 'number' && Number.isFinite(baseVersion) ? baseVersion : 0,
     ...(lessonLedger ? { lessonLedger } : {}),
     operationTrace: [{
       at: savedAt,
@@ -185,7 +211,7 @@ function redact(text, secrets = []) {
 
 /**
  * 通信のガード。GET は対象の会社の教室一覧・対象教室の文書・その室長の会員文書・対象教室のスナップショット(目次と部品)だけ。
- * POST はサインイン(ID トークンの取得)と、対象教室の保存の callable だけ。ほかのメソッド・URL は例外。
+ * POST はサインイン(ID トークンの取得)・accounts:lookup(ID トークンだけを送る形)・対象教室の保存の callable だけ。ほかのメソッド・URL は例外。
  * allowedClassroomIds / allowedManagerUids は教室一覧を読んだ後に足す(一覧の前は空)。
  */
 export function assertRequestAllowed({ method, url, body, projectId, workspaceKey, region = DEFAULT_FUNCTIONS_REGION, allowedClassroomIds, allowedManagerUids }) {
@@ -209,6 +235,11 @@ export function assertRequestAllowed({ method, url, body, projectId, workspaceKe
   }
   if (method !== 'POST') throw new Error(`許可されていないメソッド: ${method} ${shown}`)
   if (urlPath === SIGN_IN_WITH_CUSTOM_TOKEN_URL) return
+  if (urlPath === ACCOUNTS_LOOKUP_URL) {
+    // ID トークンのアカウントだけを引く(localId・email を指定して他人を引く形は送らない)。
+    if (body && typeof body === 'object' && Object.keys(body).length === 1 && typeof body.idToken === 'string' && body.idToken) return
+    throw new Error('アカウントの照会を拒否(ID トークン以外の指定)。')
+  }
   if (urlPath === callableUrl(projectId, region)) {
     const data = body?.data ?? {}
     if (data.workspaceKey !== workspaceKey) throw new Error('保存を拒否(対象の会社ではない)。')
@@ -275,8 +306,10 @@ function countPeople(payload) {
 
 /**
  * 検査済みの options でデモデータを入れる(main から呼ぶ・テストは偽の fetchImpl と偽の entry で通す)。
- * 1. 教室一覧 → 名前の完全一致 → 室長の会員文書(デモ用か)→ 今の教室データ(人数・版数)を、全教室ぶん先に確かめる(1 つでも駄目なら何も書かない)。
- * 2. 教室ごとに: デモデータを作る → 室長としてサインイン → 保存の callable → 読み戻して要約を照合。
+ * 1. 教室一覧 → 名前の完全一致 → 室長の会員文書(デモ用か)→ 今の教室データ(人数・版数)→ デモデータ作り(送る形・台帳まで)を、全教室ぶん先に済ませる。
+ * 2. 全教室の室長としてサインインし、Auth 側(accounts:lookup)で UID とメールの形を確かめる(--dry-run でも行う)。
+ *    1・2 のどこかで 1 つでも駄目なら何も書かない(レビュー I-2・I-3)。
+ * 3. 教室ごとに: 保存の callable → 読み戻して要約を照合(--dry-run ではしない)。
  */
 export async function seedDemoClassrooms(options, {
   fetchImpl = fetch,
@@ -301,15 +334,17 @@ export async function seedDemoClassrooms(options, {
 
 async function runSeed(options, { fetchImpl, token, log, now, entry, serviceAccount, apiKey, region, appVersion, randomUUID, referer, secrets }) {
   if (!entry) throw new Error('アプリの関数(entry)がありません。')
+  const saveUrl = callableUrl(options.project, region) // リージョンの形をここで確かめる(通信の前)
   const names = options.classroomNames.map((name) => String(name).trim())
   const guard = { projectId: options.project, workspaceKey: options.workspaceKey, region, allowedClassroomIds: new Set(), allowedManagerUids: new Set() }
   const workspaceUrl = `${firestoreBase(options.project)}/workspaces/${options.workspaceKey}`
-  if (!options.dryRun) {
+  const hasAuthMaterial = Boolean(serviceAccount?.private_key && serviceAccount?.client_email && apiKey)
+  if (!options.dryRun || hasAuthMaterial) {
     if (!serviceAccount?.private_key || !serviceAccount?.client_email) throw new Error('サービスアカウントの鍵がありません(GOOGLE_APPLICATION_CREDENTIALS か --service-account-file)。何も書いていません。')
     if (serviceAccount.project_id !== options.project) throw new Error(`サービスアカウントのプロジェクトが --project(${options.project})と違います。何も書いていません。`)
     if (!apiKey) throw new Error('Web API キーがありません(--env-file の VITE_FIREBASE_API_KEY か FIREBASE_WEB_API_KEY)。何も書いていません。')
-    if (!appVersion) throw new Error('アプリの版数がありません。何も書いていません。')
   }
+  if (!options.dryRun && !appVersion) throw new Error('アプリの版数がありません。何も書いていません。')
   const accessToken = token ?? getAccessToken()
   secrets.add(accessToken)
   const readHeaders = { Authorization: `Bearer ${accessToken}` }
@@ -371,7 +406,8 @@ async function runSeed(options, { fetchImpl, token, log, now, entry, serviceAcco
       refetchManifest: readSnapshot,
     })
     const snapshotDoc = await readSnapshot()
-    target.baseVersion = typeof snapshotDoc?.version === 'number' ? snapshotDoc.version : undefined
+    // 版数の無い文書・文書が無いときは 0(サーバーと同じ見なし・buildSaveRequest も 0 に揃える)。
+    target.baseVersion = typeof snapshotDoc?.version === 'number' && Number.isFinite(snapshotDoc.version) ? snapshotDoc.version : 0
     target.basePayload = await target.readPayload(snapshotDoc)
     const count = countPeople(target.basePayload)
     target.existing = count
@@ -385,22 +421,63 @@ async function runSeed(options, { fetchImpl, token, log, now, entry, serviceAcco
     log(`対象: ${target.name}(教室 ID ${target.classroomId}・室長はデモ用${note})`)
   }
 
-  // 3. 教室ごとに作って保存し、読み戻す。
+  // 3. 全教室ぶんのデモデータを先に作る(送る形・生徒授業台帳まで)。1 つでも例外なら何も書かない(レビュー I-2)。
+  for (const target of targets) {
+    let built
+    try {
+      const { payload, summary } = entry.buildDemoClassroomPayload({ now, classroomId: target.classroomId, workspaceKey: options.workspaceKey, basePayload: target.basePayload })
+      built = { summary, payload: entry.sanitizeForFirestore(payload), lessonLedger: entry.buildStudentLessonLedger({ payload, now }) }
+    } catch (error) {
+      throw new Error(`教室「${target.name}」のデモデータを作れませんでした。何も書いていません。\n${error instanceof Error ? error.message : String(error)}`)
+    }
+    target.built = built
+    const { summary } = built
+    log(`作る: ${target.name} 生徒 ${summary.studentCount}・講師 ${summary.teacherCount}・テンプレ ${summary.templateDeskCount} 机(生徒の授業 ${summary.templateStudentLessonCount} コマ/週)・反映日 ${summary.effectiveStartDate}・盤面の授業 ${summary.boardStudentLessonCount} コマ`)
+  }
+
+  // 4. 全教室の室長としてサインインし、Auth 側でも UID とメールの形を確かめる(レビュー I-3・書き込みの前に全教室ぶん)。
+  //    会員文書だけデモ用のまま、Auth のアカウントを本番の人へ変えた教室にも書かない。ログにメール・UID・トークンは出さない。
+  if (hasAuthMaterial) {
+    const authHeaders = referer ? { Referer: referer } : {}
+    for (const target of targets) {
+      const customToken = buildCustomToken({ serviceAccount, uid: target.managerUserId, nowSeconds: Math.floor(now.getTime() / 1000) })
+      const signIn = await http('POST', `${SIGN_IN_WITH_CUSTOM_TOKEN_URL}?key=${encodeURIComponent(apiKey)}`, {
+        body: { token: customToken, returnSecureToken: true },
+        headers: authHeaders,
+      }, guard, fetchImpl)
+      const idToken = String(signIn?.idToken ?? '')
+      if (!idToken) throw new Error(`教室「${target.name}」の室長としてサインインできませんでした(ID トークンが無い)。何も書いていません。`)
+      secrets.add(idToken)
+      if (signIn?.refreshToken) secrets.add(String(signIn.refreshToken))
+      const lookup = await http('POST', `${ACCOUNTS_LOOKUP_URL}?key=${encodeURIComponent(apiKey)}`, { body: { idToken }, headers: authHeaders }, guard, fetchImpl)
+      const users = Array.isArray(lookup?.users) ? lookup.users : []
+      const account = users.length === 1 ? users[0] : null
+      const accountEmail = String(account?.email ?? '')
+      const accountUid = String(account?.localId ?? '')
+      if (accountEmail) secrets.add(accountEmail)
+      if (accountUid) secrets.add(accountUid)
+      if (!account || accountUid !== target.managerUserId) {
+        throw new Error(`教室「${target.name}」の室長のアカウントを Auth 側で確かめられませんでした(UID が合わない)。何も書いていません。`)
+      }
+      if (!demoEmail.test(accountEmail)) {
+        throw new Error(`教室「${target.name}」の室長のアカウントが Auth 側でデモ用のメールではありません(本番の室長へ差し替え済みの教室には書きません)。何も書いていません。`)
+      }
+      target.idToken = idToken
+    }
+    log(`室長の確認: ${targets.length} 教室とも Auth 側もデモ用のアカウント`)
+  } else {
+    log('--dry-run: サービスアカウントの鍵か Web API キーが無いので、室長のサインインと Auth 側の確認は飛ばしました。')
+  }
+
+  if (options.dryRun) {
+    log(`\n--dry-run: 保存はしていません(対象 ${targets.length} 教室)。`)
+    return { seeded: [], targets: targets.map((target) => ({ name: target.name, classroomId: target.classroomId })) }
+  }
+
+  // 5. 教室ごとに保存し、読み戻す。
   const seeded = []
   for (const target of targets) {
-    const { payload, summary } = entry.buildDemoClassroomPayload({ now, classroomId: target.classroomId, workspaceKey: options.workspaceKey, basePayload: target.basePayload })
-    log(`作る: ${target.name} 生徒 ${summary.studentCount}・講師 ${summary.teacherCount}・テンプレ ${summary.templateDeskCount} 机(生徒の授業 ${summary.templateStudentLessonCount} コマ/週)・反映日 ${summary.effectiveStartDate}・盤面の授業 ${summary.boardStudentLessonCount} コマ`)
-    if (options.dryRun) continue
-
-    const customToken = buildCustomToken({ serviceAccount, uid: target.managerUserId, nowSeconds: Math.floor(now.getTime() / 1000) })
-    const signIn = await http('POST', `${SIGN_IN_WITH_CUSTOM_TOKEN_URL}?key=${encodeURIComponent(apiKey)}`, {
-      body: { token: customToken, returnSecureToken: true },
-      headers: referer ? { Referer: referer } : {},
-    }, guard, fetchImpl)
-    const idToken = String(signIn?.idToken ?? '')
-    if (!idToken) throw new Error(`教室「${target.name}」の室長としてサインインできませんでした(ID トークンが無い)。保存した教室: ${seeded.length} 件。`)
-    secrets.add(idToken)
-
+    const { payload, summary, lessonLedger } = target.built
     const savedAt = now.toISOString()
     const saveId = buildSaveId(savedAt, target.classroomId, randomUUID())
     const data = buildSaveRequest({
@@ -408,19 +485,19 @@ async function runSeed(options, { fetchImpl, token, log, now, entry, serviceAcco
       classroomId: target.classroomId,
       savedAt,
       saveId,
-      payload: entry.sanitizeForFirestore(payload),
+      payload,
       baseVersion: target.baseVersion,
-      lessonLedger: entry.buildStudentLessonLedger({ payload, now }),
+      lessonLedger,
       appVersion,
       summary,
     })
     let response
     try {
-      response = await http('POST', callableUrl(options.project, region), { body: { data }, headers: { Authorization: `Bearer ${idToken}` } }, guard, fetchImpl)
+      response = await http('POST', saveUrl, { body: { data }, headers: { Authorization: `Bearer ${target.idToken}` } }, guard, fetchImpl)
     } catch (error) {
       throw new Error(`教室「${target.name}」の保存に失敗しました。保存した教室: ${seeded.length} 件。\n${redact(error instanceof Error ? error.message : String(error))}`)
     }
-    if (response?.error) throw new Error(`教室「${target.name}」の保存に失敗しました: ${redact(JSON.stringify(response.error).slice(0, 400))}`)
+    if (response?.error) throw new Error(`教室「${target.name}」の保存に失敗しました。保存した教室: ${seeded.length} 件。\n${redact(JSON.stringify(response.error).slice(0, 400))}`)
     const result = response?.result ?? {}
     if (result.verified !== true) throw new Error(`教室「${target.name}」の保存の応答が確認済みではありません。保存した教室: ${seeded.length} 件。`)
 
@@ -434,8 +511,7 @@ async function runSeed(options, { fetchImpl, token, log, now, entry, serviceAcco
     log(`保存した: ${target.name}(教室 ID ${target.classroomId}・版数 ${result.version ?? '?'}・書き方 ${result.writeMode ?? '?'})・読み戻し OK`)
   }
 
-  if (options.dryRun) log(`\n--dry-run: サインインも保存もしていません(対象 ${targets.length} 教室)。`)
-  else log(`\n保存した ${seeded.length} 教室。室長として画面で確かめるときは、開発者画面からその教室を開いてください。`)
+  log(`\n保存した ${seeded.length} 教室。室長として画面で確かめるときは、開発者画面からその教室を開いてください。`)
   return { seeded, targets: targets.map((target) => ({ name: target.name, classroomId: target.classroomId })) }
 }
 
@@ -465,7 +541,7 @@ async function main() {
   const apiKey = (process.env.FIREBASE_WEB_API_KEY ?? '').trim() || env.VITE_FIREBASE_API_KEY || ''
   const region = env.VITE_FIREBASE_FUNCTIONS_REGION || DEFAULT_FUNCTIONS_REGION
   const serviceAccountFile = options.serviceAccountFile || (process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '').trim()
-  const serviceAccount = serviceAccountFile ? JSON.parse(readFileSync(serviceAccountFile, 'utf8')) : null
+  const serviceAccount = serviceAccountFile ? parseServiceAccountJson(readFileSync(serviceAccountFile, 'utf8')) : null
   const appVersion = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version
   const { entry, cleanup } = await loadSeedEntry()
   try {

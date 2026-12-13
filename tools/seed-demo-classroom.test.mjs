@@ -14,6 +14,7 @@ import {
   fromFirestoreFields,
   loadSeedEntry,
   parseArgs,
+  parseServiceAccountJson,
   readEnvFile,
   seedDemoClassrooms,
   validateArgs,
@@ -23,6 +24,7 @@ const PROJECT = 'komahyouapp-staging'
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`
 const WS = `${BASE}/workspaces/demo`
 const SIGN_IN = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken'
+const LOOKUP = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup'
 const CALLABLE = `https://asia-northeast1-${PROJECT}.cloudfunctions.net/saveClassroomSnapshot`
 const ROOM_A = 'roomAAAAAAAAAAAAAAAA'
 const ROOM_B = 'roomBBBBBBBBBBBBBBBB'
@@ -102,8 +104,13 @@ describe('通信のガード', () => {
     }
   })
 
-  it('書くのは対象教室の保存の callable 1 本だけ(サインインは ID トークンの取得)', () => {
+  it('書くのは対象教室の保存の callable 1 本だけ(サインインは ID トークンの取得・accounts:lookup はそのアカウントのメールの取得)', () => {
     expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: `${SIGN_IN}?key=${API_KEY}`, body: { token: 'x', returnSecureToken: true } })).not.toThrow()
+    expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: `${LOOKUP}?key=${API_KEY}`, body: { idToken: 'x' } })).not.toThrow()
+    // lookup は ID トークンだけを送る(localId や email を指定して他人を引く形は拒否)
+    expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: `${LOOKUP}?key=${API_KEY}`, body: { localId: [UID_B] } })).toThrow()
+    expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: `${LOOKUP}?key=${API_KEY}`, body: { idToken: 'x', email: ['a@example.com'] } })).toThrow()
+    expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: 'https://identitytoolkit.googleapis.com/v1/accounts:update', body: { idToken: 'x' } })).toThrow()
     expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: CALLABLE, body: { data: { workspaceKey: 'demo', classroomId: ROOM_A } } })).not.toThrow()
     expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: CALLABLE, body: { data: { workspaceKey: 'main', classroomId: ROOM_A } } })).toThrow(/会社/)
     expect(() => assertRequestAllowed({ ...guard, method: 'POST', url: CALLABLE, body: { data: { workspaceKey: 'demo', classroomId: ROOM_B } } })).toThrow(/教室/)
@@ -114,8 +121,12 @@ describe('通信のガード', () => {
     expect(() => assertRequestAllowed({ ...guard, method: 'DELETE', url: `${WS}/classroomSnapshots/${ROOM_A}` })).toThrow()
   })
 
-  it('callable の URL はリージョンとプロジェクトから', () => {
+  it('callable の URL はリージョンとプロジェクトから・リージョンの形が違えば例外', () => {
     expect(callableUrl(PROJECT, 'asia-northeast1')).toBe(CALLABLE)
+    expect(callableUrl(PROJECT, 'us-central1')).toBe(`https://us-central1-${PROJECT}.cloudfunctions.net/saveClassroomSnapshot`)
+    for (const region of ['', 'asia-northeast1.evil.com/x', 'ASIA-NORTHEAST1', 'asia_northeast1', 'evil.com#']) {
+      expect(() => callableUrl(PROJECT, region)).toThrow(/リージョン/)
+    }
   })
 })
 
@@ -152,14 +163,28 @@ describe('認証と保存のリクエスト', () => {
     expect(request.operationTrace).toHaveLength(1)
     expect(request.operationTrace[0]).toMatchObject({ at: '2026-12-14T03:00:00.000Z', kind: 'auto' })
     expect(request.operationTrace[0].summary).toMatch(/生徒 30・講師 15/)
-    // 版数を持たない文書(作ったばかりの教室)は版数を送らない(サーバーは照合しない)
+    // 版数を持たない文書(作ったばかりの教室・文書が無い)は 0 を送る(サーバーの optimisticVersion は版数の無い文書を 0 とみなす。
+    // 送らないと照合が効かず、道具の読み取りと保存の間に室長が保存した中身を黙って上書きする)
     const noVersion = buildSaveRequest({ workspaceKey: 'demo', classroomId: ROOM_A, savedAt: 'x', saveId: 'y', payload: {}, baseVersion: undefined, lessonLedger: null, appVersion: '1.5.753', summary: {} })
-    expect('baseVersion' in noVersion).toBe(false)
+    expect(noVersion.baseVersion).toBe(0)
     expect('lessonLedger' in noVersion).toBe(false)
+    expect(buildSaveRequest({ workspaceKey: 'demo', classroomId: ROOM_A, savedAt: 'x', saveId: 'y', payload: {}, baseVersion: Number.NaN, appVersion: '1', summary: {} }).baseVersion).toBe(0)
   })
 
   it('.env 形式の読み取り(API キーとプロジェクト)', () => {
     expect(readEnvFile('# c\nVITE_FIREBASE_API_KEY=abc\nVITE_FIREBASE_PROJECT_ID="komahyouapp-staging"\n\n')).toEqual({ VITE_FIREBASE_API_KEY: 'abc', VITE_FIREBASE_PROJECT_ID: 'komahyouapp-staging' })
+  })
+
+  it('サービスアカウントの JSON が読めないときは中身の断片を出さない', () => {
+    const broken = '{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----\\nMIIEvSECRETSECRET'
+    let message = ''
+    try { parseServiceAccountJson(broken) } catch (error) { message = error.message }
+    expect(message).toMatch(/サービスアカウント/)
+    expect(message).not.toContain('SECRET')
+    expect(message).not.toContain('PRIVATE')
+    expect(message).not.toContain('service_account')
+    expect(() => parseServiceAccountJson('[1]')).toThrow(/サービスアカウント/)
+    expect(parseServiceAccountJson(JSON.stringify(SERVICE_ACCOUNT)).client_email).toBe(SERVICE_ACCOUNT.client_email)
   })
 
   it('Firestore REST の値を JS の値へ', () => {
@@ -212,8 +237,12 @@ function restDoc(path, fields) {
   return { name: `projects/${PROJECT}/databases/(default)/documents/${path}`, fields }
 }
 
-/** 偽のサーバー。classrooms: [{ id, name, uid, email, role, assigned, students, version }]。 */
-function makeFakeServer({ classrooms, callableError = null, readbackOverride = null }) {
+/**
+ * 偽のサーバー。classrooms: [{ id, name, uid, email, role, assigned, students, version, noMember, authEmail, authUid }]。
+ * authEmail / authUid は Auth 側(accounts:lookup)が返すメールと UID(既定は会員文書と同じ)。
+ * callableErrors: { [classroomId]: error }(その教室の保存だけ失敗させる)。
+ */
+function makeFakeServer({ classrooms, callableError = null, callableErrors = {}, readbackOverride = null }) {
   const calls = []
   const saved = new Map()
   const fetchImpl = async (url, init = {}) => {
@@ -227,6 +256,7 @@ function makeFakeServer({ classrooms, callableError = null, readbackOverride = n
     }
     for (const room of classrooms) {
       if (method === 'GET' && path === `${WS}/members/${room.uid}`) {
+        if (room.noMember) return json(404, { error: { code: 404, status: 'NOT_FOUND' } })
         return json(200, restDoc(`workspaces/demo/members/${room.uid}`, { email: { stringValue: room.email }, role: { stringValue: room.role ?? 'manager' }, assignedClassroomId: { stringValue: room.assigned ?? room.id } }))
       }
       if (method === 'GET' && path === `${WS}/classroomSnapshots/${room.id}`) {
@@ -244,10 +274,18 @@ function makeFakeServer({ classrooms, callableError = null, readbackOverride = n
       }
     }
     if (method === 'POST' && path === SIGN_IN) {
-      return json(200, { idToken: ID_TOKEN, localId: 'ignored' })
+      const uid = JSON.parse(Buffer.from(String(body.token).split('.')[1], 'base64url').toString()).uid
+      return json(200, { idToken: `${ID_TOKEN}:${uid}`, localId: uid })
+    }
+    if (method === 'POST' && path === LOOKUP) {
+      const uid = String(body?.idToken ?? '').split(':').pop()
+      const room = classrooms.find((entry) => entry.uid === uid)
+      if (!room) return json(400, { error: { message: 'INVALID_ID_TOKEN' } })
+      return json(200, { kind: 'identitytoolkit#GetAccountInfoResponse', users: [{ localId: room.authUid ?? room.uid, email: room.authEmail ?? room.email, emailVerified: false }] })
     }
     if (method === 'POST' && path === CALLABLE) {
-      if (callableError) return json(400, { error: callableError })
+      const error = callableErrors[body.data.classroomId] ?? callableError
+      if (error) return json(400, { error })
       saved.set(body.data.classroomId, { saveId: body.data.saveId, payload: body.data.payload })
       return json(200, { result: { classroomId: body.data.classroomId, verified: true, version: 1, saveId: body.data.saveId, payloadHash: 'h' } })
     }
@@ -298,34 +336,49 @@ function assertNoSecrets(text) {
   for (const secret of [UID_A, UID_B, DEMO_MAIL_A, DEMO_MAIL_B, ID_TOKEN, ACCESS_TOKEN, API_KEY, 'BEGIN PRIVATE KEY']) expect(text).not.toContain(secret)
 }
 
+const postsOf = (server) => server.calls.filter((call) => call.method === 'POST')
+const callablePostsOf = (server) => postsOf(server).filter((call) => call.url.split('?')[0] === CALLABLE)
+
+async function runExpectingFailure(promise) {
+  let message = ''
+  await promise.then(() => { throw new Error('失敗するはずが成功した') }, (error) => { message = error.message })
+  return message
+}
+
 describe('流れ', () => {
-  it('2 教室: デモ室長を確かめ、室長としてサインインし、保存の callable で書き、読み戻して人数とテンプレを確かめる', async () => {
+  it('2 教室: デモ室長を確かめ、全教室の室長としてサインインと Auth 側のメールの確認を済ませてから、保存の callable で書き、読み戻す', async () => {
     const server = makeFakeServer({ classrooms: ROOMS })
     const fake = patchEntryForParts(makeFakeEntry())
     const { logs, value } = deps(server, fake)
     const result = await seedDemoClassrooms(good, value)
     expect(result.seeded.map((entry) => entry.classroomId)).toEqual([ROOM_A, ROOM_B])
 
-    const posts = server.calls.filter((call) => call.method === 'POST')
-    expect(posts.map((call) => call.url.split('?')[0])).toEqual([SIGN_IN, CALLABLE, SIGN_IN, CALLABLE])
+    const posts = postsOf(server)
+    // 全教室ぶんのサインインと lookup が、最初の保存より前に済んでいる
+    expect(posts.map((call) => call.url.split('?')[0])).toEqual([SIGN_IN, LOOKUP, SIGN_IN, LOOKUP, CALLABLE, CALLABLE])
     // 室長ごとのカスタムトークン(uid = その教室の室長)
-    const firstToken = posts[0].body.token
-    expect(JSON.parse(Buffer.from(firstToken.split('.')[1], 'base64url').toString()).uid).toBe(UID_A)
+    expect(JSON.parse(Buffer.from(posts[0].body.token.split('.')[1], 'base64url').toString()).uid).toBe(UID_A)
     expect(JSON.parse(Buffer.from(posts[2].body.token.split('.')[1], 'base64url').toString()).uid).toBe(UID_B)
-    // callable は ID トークンで呼ぶ
-    expect(posts[1].headers.Authorization).toBe(`Bearer ${ID_TOKEN}`)
-    const request = posts[1].body.data
+    // lookup は ID トークンだけを送り、鍵のクエリで呼ぶ
+    expect(posts[1].body).toEqual({ idToken: `${ID_TOKEN}:${UID_A}` })
+    expect(posts[1].url).toContain(`key=${encodeURIComponent(API_KEY)}`)
+    // callable はその教室の室長の ID トークンで呼ぶ
+    expect(posts[4].headers.Authorization).toBe(`Bearer ${ID_TOKEN}:${UID_A}`)
+    expect(posts[5].headers.Authorization).toBe(`Bearer ${ID_TOKEN}:${UID_B}`)
+    const request = posts[4].body.data
     expect(request.workspaceKey).toBe('demo')
     expect(request.classroomId).toBe(ROOM_A)
     expect(request.baseVersion).toBe(2)
     expect(request.payload.marker).toBe(`built-${ROOM_A}`)
     expect(request.payload.basedOn).toBe('before') // 今の教室データを土台に渡す(設定と室長を引き継ぐ)
     expect(request.savedAt).toBe(NOW.toISOString())
-    // 版数の無い教室(作ったばかり)は版数を送らない
-    expect('baseVersion' in posts[3].body.data).toBe(false)
-    // Firestore の読み取りはアクセストークン・サインインは鍵のクエリだけ(Authorization なし)
+    // 版数の無い教室(作ったばかり)は 0 を送る(サーバーは版数の無い文書を 0 とみなして照合する)
+    expect(posts[5].body.data.classroomId).toBe(ROOM_B)
+    expect(posts[5].body.data.baseVersion).toBe(0)
+    // Firestore の読み取りはアクセストークン・サインインと lookup は鍵のクエリだけ(Authorization なし)
     for (const call of server.calls.filter((entry) => entry.method === 'GET')) expect(call.headers.Authorization).toBe(`Bearer ${ACCESS_TOKEN}`)
     expect(posts[0].headers.Authorization).toBeUndefined()
+    expect(posts[1].headers.Authorization).toBeUndefined()
 
     const text = logs.join('\n')
     expect(text).toContain('スクールIE 船橋芝山校')
@@ -335,15 +388,34 @@ describe('流れ', () => {
     assertNoSecrets(text)
   })
 
-  it('--dry-run: 読んで確かめて作るだけ(サインインも保存もしない)', async () => {
+  it('--dry-run: 読んで確かめて作り、室長のサインインと Auth 側のメールの確認までする(保存の callable は呼ばない)', async () => {
     const server = makeFakeServer({ classrooms: ROOMS })
     const fake = patchEntryForParts(makeFakeEntry())
     const { logs, value } = deps(server, fake)
     await seedDemoClassrooms({ ...good, dryRun: true }, value)
-    expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
+    expect(postsOf(server).map((call) => call.url.split('?')[0])).toEqual([SIGN_IN, LOOKUP, SIGN_IN, LOOKUP])
+    expect(callablePostsOf(server)).toEqual([])
     expect(fake.built).toHaveLength(2)
     expect(logs.join('\n')).toMatch(/--dry-run/)
     assertNoSecrets(logs.join('\n'))
+  })
+
+  it('--dry-run で Auth 側がデモ用でなければ失敗で終わる(本番の前の予行で気づける)', async () => {
+    const server = makeFakeServer({ classrooms: [ROOMS[0], { ...ROOMS[1], authEmail: 'someone@school.example.jp' }] })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { value } = deps(server, fake)
+    const message = await runExpectingFailure(seedDemoClassrooms({ ...good, dryRun: true }, value))
+    expect(message).toMatch(/Auth/)
+    expect(callablePostsOf(server)).toEqual([])
+  })
+
+  it('--dry-run で鍵か API キーが無ければ、サインインの確認は飛ばしたとログに出す(POST は 0 本)', async () => {
+    const server = makeFakeServer({ classrooms: ROOMS })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { logs, value } = deps(server, fake, { serviceAccount: null, apiKey: '' })
+    await seedDemoClassrooms({ ...good, dryRun: true }, value)
+    expect(postsOf(server)).toEqual([])
+    expect(logs.join('\n')).toMatch(/Auth 側の確認は飛ばしました/)
   })
 
   it('名前の一致する教室が無ければ何も書かずに中止', async () => {
@@ -351,18 +423,75 @@ describe('流れ', () => {
     const fake = patchEntryForParts(makeFakeEntry())
     const { value } = deps(server, fake)
     await expect(seedDemoClassrooms({ ...good, classroomNames: ['スクールIE 船橋芝山校', 'スクールIE 無い校'] }, value)).rejects.toThrow(/無い校/)
-    expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
+    expect(postsOf(server)).toEqual([])
+  })
+
+  it('教室一覧に同じ名前の教室が 2 つあれば何も書かずに中止', async () => {
+    const server = makeFakeServer({ classrooms: [...ROOMS, { ...ROOMS[1], id: 'roomCCCCCCCCCCCCCCCC', uid: 'uidManagerCCCCCCCCCCCCCCCCC' }] })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { value } = deps(server, fake)
+    await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/重複/)
+    expect(postsOf(server)).toEqual([])
+  })
+
+  it('室長の会員文書が無い(404)教室があれば何も書かずに中止', async () => {
+    const server = makeFakeServer({ classrooms: [ROOMS[0], { ...ROOMS[1], noMember: true }] })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { value } = deps(server, fake)
+    await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/会員文書がありません/)
+    expect(postsOf(server)).toEqual([])
+  })
+
+  it('2 つ目の教室でデモデータ作りが失敗したら、どの教室にも書かない(POST 0 本)', async () => {
+    const server = makeFakeServer({ classrooms: ROOMS })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const build = fake.entry.buildDemoClassroomPayload
+    fake.entry.buildDemoClassroomPayload = (params) => {
+      if (params.classroomId === ROOM_B) throw new Error('テンプレ保存の後処理が空ではありません')
+      return build(params)
+    }
+    const { value } = deps(server, fake)
+    await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/後処理/)
+    expect(postsOf(server)).toEqual([])
   })
 
   it('室長がデモ用のメールでない(本番の人へ差し替え済み)教室があれば、どの教室にも書かずに中止', async () => {
     const server = makeFakeServer({ classrooms: [ROOMS[0], { ...ROOMS[1], email: 'someone@school.example.jp' }] })
     const fake = patchEntryForParts(makeFakeEntry())
     const { value } = deps(server, fake)
-    let message = ''
-    await seedDemoClassrooms(good, value).catch((error) => { message = error.message })
+    const message = await runExpectingFailure(seedDemoClassrooms(good, value))
     expect(message).toMatch(/デモ用/)
     assertNoSecrets(message)
-    expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
+    expect(postsOf(server)).toEqual([])
+  })
+
+  it('会員文書のメールが大文字まじり(デモ用の形と違う)なら中止', async () => {
+    const server = makeFakeServer({ classrooms: [ROOMS[0], { ...ROOMS[1], email: DEMO_MAIL_B.toUpperCase() }] })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { value } = deps(server, fake)
+    await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/デモ用/)
+    expect(postsOf(server)).toEqual([])
+  })
+
+  it('Auth 側のメールがデモ用でない(会員文書だけデモ用のまま)教室があれば、どの教室にも保存の callable を呼ばない', async () => {
+    for (const room of [
+      { ...ROOMS[1], authEmail: 'someone@school.example.jp' },
+      { ...ROOMS[1], authEmail: DEMO_MAIL_B.toUpperCase() },
+      { ...ROOMS[1], authEmail: 'demo-c002-0a1b2c3d@example.com' },
+      { ...ROOMS[1], authEmail: '' },
+      { ...ROOMS[1], authUid: 'uidSomeoneElseXXXXXXXXXXXXX' },
+    ]) {
+      const server = makeFakeServer({ classrooms: [ROOMS[0], room] })
+      const fake = patchEntryForParts(makeFakeEntry())
+      const { logs, value } = deps(server, fake)
+      const message = await runExpectingFailure(seedDemoClassrooms(good, value))
+      expect(message).toMatch(/Auth/)
+      expect(message).toMatch(/何も書いていません/)
+      assertNoSecrets(message)
+      assertNoSecrets(logs.join('\n'))
+      expect(message).not.toContain('someone@school.example.jp')
+      expect(callablePostsOf(server)).toEqual([])
+    }
   })
 
   it('別の会社のデモ用メール・室長でない・担当教室が違う会員も拒否', async () => {
@@ -375,7 +504,7 @@ describe('流れ', () => {
       const fake = patchEntryForParts(makeFakeEntry())
       const { value } = deps(server, fake)
       await expect(seedDemoClassrooms(good, value)).rejects.toThrow()
-      expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
+      expect(postsOf(server)).toEqual([])
     }
   })
 
@@ -385,7 +514,7 @@ describe('流れ', () => {
     const fake = patchEntryForParts(makeFakeEntry())
     const { value } = deps(server, fake)
     await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/--overwrite/)
-    expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
+    expect(postsOf(server)).toEqual([])
 
     const server2 = makeFakeServer({ classrooms: rooms })
     const fake2 = patchEntryForParts(makeFakeEntry())
@@ -405,9 +534,21 @@ describe('流れ', () => {
     const server = makeFakeServer({ classrooms: ROOMS, callableError: { status: 'PERMISSION_DENIED', message: `この教室を保存する権限がありません。 ${UID_A} ${DEMO_MAIL_A}` } })
     const fake = patchEntryForParts(makeFakeEntry())
     const { value } = deps(server, fake)
-    let message = ''
-    await seedDemoClassrooms(good, value).catch((error) => { message = error.message })
+    const message = await runExpectingFailure(seedDemoClassrooms(good, value))
     expect(message).toMatch(/PERMISSION_DENIED/)
+    assertNoSecrets(message)
+  })
+
+  it('2 つ目の教室の保存が版数の食い違い(failed-precondition / STALE)なら、そこで止まり保存済みの教室の数が出る', async () => {
+    const stale = { status: 'FAILED_PRECONDITION', message: 'STALE_SNAPSHOT:別の端末でこの教室のデータが更新されています(サーバー版数=1/送信版数=0)。' }
+    const server = makeFakeServer({ classrooms: ROOMS, callableErrors: { [ROOM_B]: stale } })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { value } = deps(server, fake)
+    const message = await runExpectingFailure(seedDemoClassrooms(good, value))
+    expect(message).toMatch(/スクールIE 布佐校/)
+    expect(message).toMatch(/STALE_SNAPSHOT/)
+    expect(message).toMatch(/保存した教室: 1 件/)
+    expect(callablePostsOf(server)).toHaveLength(2)
     assertNoSecrets(message)
   })
 
@@ -416,7 +557,15 @@ describe('流れ', () => {
     const fake = patchEntryForParts(makeFakeEntry())
     const { value } = deps(server, fake, { serviceAccount: { ...SERVICE_ACCOUNT, project_id: 'komahyouapp-prod' } })
     await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/サービスアカウント/)
-    expect(server.calls.filter((call) => call.method === 'POST')).toEqual([])
+    expect(postsOf(server)).toEqual([])
+  })
+
+  it('リージョンの形が違えば何もしないで中止', async () => {
+    const server = makeFakeServer({ classrooms: ROOMS })
+    const fake = patchEntryForParts(makeFakeEntry())
+    const { value } = deps(server, fake, { region: 'asia-northeast1.evil.example/x' })
+    await expect(seedDemoClassrooms(good, value)).rejects.toThrow(/リージョン/)
+    expect(server.calls).toEqual([])
   })
 })
 
@@ -442,9 +591,10 @@ describe('ワークフロー deploy-company-hosting.yml の配線(setup=seed-dem
   const yml = readFileSync(new URL('../.github/workflows/deploy-company-hosting.yml', import.meta.url), 'utf8')
   const step = yml.slice(yml.indexOf('- name: Seed demo data'), yml.indexOf('- name: Build app (company profile)'))
 
-  it('選択肢 seed-demo-data と入力 overwrite がある(既存の 3 つの選択肢はそのまま)', () => {
+  it('選択肢 seed-demo-data と入力 overwrite・dry_run がある(既存の 3 つの選択肢はそのまま)', () => {
     expect(yml).toMatch(/options:\n\s+- deploy-only\n\s+- create-company-and-deploy\n\s+- add-demo-classrooms\n\s+- seed-demo-data\n/)
     expect(yml).toMatch(/\n {6}overwrite:\n {8}description: .*\n {8}type: boolean\n/)
+    expect(yml).toMatch(/\n {6}dry_run:\n {8}description: .*\n {8}type: boolean\n {8}required: false\n {8}default: false\n/)
   })
 
   it('step は seed-demo-data のときだけ・ビルドの前・入力は env 経由・本番は --confirm・トークンは隠す・TZ は JST', () => {
@@ -458,6 +608,8 @@ describe('ワークフロー deploy-company-hosting.yml の配線(setup=seed-dem
     expect(step).toContain('echo "::add-mask::$FIRESTORE_ACCESS_TOKEN"')
     expect(step).toContain('CLASSROOM_NAMES: ${{ inputs.classroom_names }}')
     expect(step).toContain('OVERWRITE: ${{ inputs.overwrite }}')
+    expect(step).toContain('DRY_RUN: ${{ inputs.dry_run }}')
+    expect(step).toMatch(/if \[ "\$DRY_RUN" = "true" \]; then\n\s+set -- "\$@" --dry-run\n/)
     expect(step).toContain('TZ: Asia/Tokyo')
     const run = step.slice(step.indexOf('run: |'), step.indexOf('env:'))
     expect(run).not.toContain('${{')

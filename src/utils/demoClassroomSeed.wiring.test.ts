@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const BOARD_TSX = readFileSync(fileURLToPath(new URL('../components/schedule-board/ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
 const SEED_TS = readFileSync(fileURLToPath(new URL('./demoClassroomSeed.ts', import.meta.url)), 'utf8')
+const BASIC_DATA_TSX = readFileSync(fileURLToPath(new URL('../components/basic-data/BasicDataScreen.tsx', import.meta.url)), 'utf8')
 
 function sliceBetween(source: string, startMarker: string, endMarker: string) {
   const start = source.indexOf(startMarker)
@@ -14,6 +15,14 @@ function sliceBetween(source: string, startMarker: string, endMarker: string) {
   const end = source.indexOf(endMarker, start)
   expect(end).toBeGreaterThan(start)
   return source.slice(start, end)
+}
+
+/** オブジェクトリテラルの中身(1 行 1 項目)から項目名を順に取り出す。`...f(x)` は `...f`、コメント行は飛ばす。 */
+function readObjectLiteralKeys(body: string) {
+  return body.split(/\r?\n/).slice(1)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('//'))
+    .map((line) => line.match(/^(\.\.\.[A-Za-z_$][\w$]*|[A-Za-z_$][\w$]*)/)?.[1] ?? `?${line}`)
 }
 
 describe('デモ用の教室データはテンプレ保存の写し元と同じ関数・順番', () => {
@@ -54,6 +63,26 @@ describe('デモ用の教室データはテンプレ保存の写し元と同じ�
     ])
     expect(body).toContain('weeks: cloneWeeksForPublish(applyClassroomAvailability(nextWeeks, plan.nextClassroomSettings)),')
     expect(SEED_TS).toContain('weeks: cloneWeeksForPublish(applyClassroomAvailability(diff.nextWeeks, nextClassroomSettings)),')
+  })
+
+  it('盤面の保存形(onBoardStateChange に渡す項目)と computeTemplateDiffApplyForBoard の引数の並びが写し元と同じ', () => {
+    const saveBody = sliceBetween(BOARD_TSX, 'const handleSaveRegularLessonTemplateByDiff = useCallback(', 'const handleSaveRegularLessonTemplate = useCallback(')
+    const boardKeys = readObjectLiteralKeys(sliceBetween(saveBody, 'onBoardStateChange?.({', '}, { userInitiated: true })'))
+    const seedBoardKeys = readObjectLiteralKeys(sliceBetween(SEED_TS, 'const boardState: PersistedBoardState = {', '\n  }\n'))
+    expect(boardKeys.length).toBeGreaterThan(15)
+    expect(seedBoardKeys).toEqual(boardKeys)
+
+    const planBody = sliceBetween(BOARD_TSX, 'const buildTemplateDiffSavePlan = useCallback(', 'const handleSaveRegularLessonTemplateByDiff')
+    const diffArgs = readObjectLiteralKeys(sliceBetween(planBody, 'const diff = computeTemplateDiffApplyForBoard({', '\n    })'))
+    const seedDiffArgs = readObjectLiteralKeys(sliceBetween(SEED_TS, 'const diff = computeTemplateDiffApplyForBoard({', '\n  })'))
+    expect(diffArgs.length).toBeGreaterThan(10)
+    expect(seedDiffArgs).toEqual(diffArgs)
+  })
+
+  it('講師の表示名は画面の「追加」と同じ deriveManagedDisplayName で作る', () => {
+    const addTeacher = sliceBetween(BASIC_DATA_TSX, 'const addTeacher = () => {', 'const addStudent = () => {')
+    expect(addTeacher).toContain('deriveManagedDisplayName(teacherDraft.name)')
+    expect(SEED_TS).toContain('displayName: deriveManagedDisplayName(name),')
   })
 
   it('テンプレ作成の画面の保存は convertTemplateCellsToTemplate でテンプレを作り、第 2 版の教室は差分反映で保存する', () => {

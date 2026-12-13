@@ -17,7 +17,7 @@
 // ★日付: 反映日 = 実行日の属する週の月曜(JST)。盤面の関数は実行環境の時計(ローカル時刻)を読むので、TZ=Asia/Tokyo で動かすこと
 //   (違えば例外)。乱数は使わない(同じ日付なら同じ結果)。
 import { createNextManagedId } from '../components/basic-data/BasicDataScreen'
-import type { GradeCeiling, StudentRow, TeacherRow, TeacherSubjectCapability } from '../components/basic-data/basicDataModel'
+import { deriveManagedDisplayName, type GradeCeiling, type StudentRow, type TeacherRow, type TeacherSubjectCapability } from '../components/basic-data/basicDataModel'
 import {
   buildRegularLessonsFromTemplate,
   buildTemplateBoardCells,
@@ -141,7 +141,7 @@ export function resolveDemoTeacherWorkdays(teacherIndex: number): number[] {
   return [teacherIndex % 5, (teacherIndex + 2) % 5, (teacherIndex + 4) % 5].map((offset) => offset + 1).sort((a, b) => a - b)
 }
 
-/** 講師 15 人(基本データの「追加」と同じ項目・ID は画面の採番 createNextManagedId)。 */
+/** 講師 15 人(基本データの「追加」と同じ項目・ID は画面の採番 createNextManagedId・表示名は deriveManagedDisplayName)。 */
 export function buildDemoTeachers(params: { entryDate: string }): TeacherRow[] {
   const teachers: TeacherRow[] = []
   DEMO_TEACHER_CAPABILITIES.forEach((capabilities, index) => {
@@ -149,7 +149,8 @@ export function buildDemoTeachers(params: { entryDate: string }): TeacherRow[] {
     teachers.push({
       id: createNextManagedId('teacher', teachers.map((row) => row.id)),
       name,
-      displayName: name,
+      // 画面の講師の「追加」(BasicDataScreen addTeacher)と同じく、表示名の欄が空なら名前から作る(結果は名前と同じ「講師N」)。
+      displayName: deriveManagedDisplayName(name),
       email: '',
       entryDate: params.entryDate,
       withdrawDate: '未定',

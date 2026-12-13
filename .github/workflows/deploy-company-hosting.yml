@@ -35,6 +35,7 @@ name: Deploy Company Hosting
 #                                   callable(saveClassroomSnapshot)だけで、その教室のデモ室長としてサインインして呼ぶ。室長がデモ用のアカウントでない
 #                                   教室(本番の室長へ差し替え済み)には書かない。生徒か講師が 3 人以上いる教室は入力 overwrite を入れないと止まる。
 #                                   本番は入力 confirm に会社キーをもう一度入れる。そのあとの配信は deploy-only と同じ(runbook「デモ教室へデモデータを入れる」)。
+#                                   入力 dry_run を入れると確かめるだけ(読む・作る・室長のサインインと Auth 側の確認まで・保存の callable は呼ばない)。
 #
 # 事前条件(無ければ fail-closed で止まる):
 #   - src/company/profiles/<会社キー>.ts と profiles/index.ts の登録(P-1)
@@ -86,6 +87,11 @@ on:
         default: ''
       overwrite:
         description: 'seed-demo-data のときだけ: 生徒か講師が 3 人以上いる教室も置き換える'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'seed-demo-data のときだけ: 確かめるだけ(読む・データを作る・室長のサインインと Auth 側の確認まで。保存はしない・配信は行う)'
         type: boolean
         required: false
         default: false
@@ -279,6 +285,9 @@ jobs:
           if [ "$OVERWRITE" = "true" ]; then
             set -- "$@" --overwrite
           fi
+          if [ "$DRY_RUN" = "true" ]; then
+            set -- "$@" --dry-run
+          fi
           if [ "$TARGET_PROJECT" = "komahyouapp-prod" ]; then
             set -- "$@" --confirm "$CONFIRM"
           fi
@@ -290,6 +299,7 @@ jobs:
           CLASSROOM_NAMES: ${{ inputs.classroom_names }}
           CONFIRM: ${{ inputs.confirm }}
           OVERWRITE: ${{ inputs.overwrite }}
+          DRY_RUN: ${{ inputs.dry_run }}
           TZ: Asia/Tokyo
 
       # vite.config.ts が env の会社キーで src/company/profiles/<会社キー>.ts を選ぶ(無ければここで失敗)。bump はしない。
