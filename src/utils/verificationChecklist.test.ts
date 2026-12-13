@@ -1804,4 +1804,10 @@ describe('第154版(2026-12-12・v1.5.750 で入る): 検証環境の新しい�
   it('co-1 の操作は新しい会社(c002)のサイトを開く手順から始まる', () => {
     expect(item!.steps[0]).toContain('https://komahyou-c002.web.app')
   })
+
+  it('co-1 は追加済みの 2 教室(船橋芝山校・布佐校)を確かめる(2026-12-13・教室は Actions で追加済み)', () => {
+    expect(item!.check!.join('')).toContain('船橋芝山校')
+    expect(item!.check!.join('')).toContain('布佐校')
+    expect(item!.steps.join('')).not.toContain('教室を 2 つ追加する')
+  })
 })
