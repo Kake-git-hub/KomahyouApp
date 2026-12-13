@@ -106,10 +106,12 @@ describe('buildReport', () => {
 })
 
 describe('buildTargets(監視対象は tools/company-sites.json から・P-3)', () => {
-  it('既定は本番 main だけ。MONITOR_STAGING で staging が足される', () => {
-    expect(buildTargets()).toEqual([{ name: 'prod', base: 'https://komahyouapp-prod.web.app' }])
+  it('既定は本番(main と 2 社目 c002)。MONITOR_STAGING で staging が足される', () => {
+    const c002 = { name: 'prod:c002', base: 'https://komahyou-c002.web.app' }
+    expect(buildTargets()).toEqual([{ name: 'prod', base: 'https://komahyouapp-prod.web.app' }, c002])
     expect(buildTargets({ monitorStaging: true })).toEqual([
       { name: 'prod', base: 'https://komahyouapp-prod.web.app' },
+      c002,
       { name: 'staging', base: 'https://komahyouapp-staging.web.app' },
     ])
   })

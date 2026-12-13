@@ -11,6 +11,14 @@
       "monitor": true
     },
     {
+      "companyKey": "c002",
+      "label": "仮会社(2 社目・会社名は未定)",
+      "hosting": {
+        "komahyouapp-prod": { "siteId": "komahyou-c002", "url": "https://komahyou-c002.web.app" }
+      },
+      "monitor": true
+    },
+    {
       "companyKey": "demo",
       "label": "仮社名(検証環境の予行用・架空の会社)",
       "hosting": {

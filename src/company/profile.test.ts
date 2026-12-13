@@ -158,6 +158,18 @@ describe('会社の選択(P-1): env → 会社キー → profiles/<会社キー>
     if (COMPANY_KEY === 'main') expect(companyProfile).toEqual(selected)
   })
 
+  it('2 社目 c002(本番・会社名は仮)は main と同じ既定値で、会社名だけ「仮会社」・ブランド名は空', () => {
+    const c002 = selectCompanyProfile('c002')
+    expect(c002).toEqual({
+      ...mainCompanyProfile,
+      companyKey: 'c002',
+      displayName: '仮会社',
+      brandName: '',
+      featureDefaults: resolveCompanyFeatureDefaults('c002'),
+    })
+    expect(Object.isFrozen(c002)).toBe(true)
+  })
+
   it('架空の会社 demo(検証環境の予行用)は main と同じ既定値で、会社名だけ「仮社名」・ブランド名は空', () => {
     const demo = selectCompanyProfile('demo')
     expect(demo).toEqual({

@@ -8,6 +8,9 @@
       "hosting": {
         "main": [
           "komahyouapp-prod"
+        ],
+        "c002": [
+          "komahyou-c002"
         ]
       }
     },

@@ -60,10 +60,21 @@ describe('company-sites.json', () => {
     expect(firebaserc.targets['komahyouapp-prod'].hosting.demo).toBeUndefined()
   })
 
+  it('2 社目 c002 は本番だけ(komahyou-c002.web.app・検証環境のサイト無し・外形監視する)', () => {
+    expect(resolveCompanySite(sites, 'c002', 'komahyouapp-prod')).toEqual({
+      companyKey: 'c002', projectId: 'komahyouapp-prod', siteId: 'komahyou-c002', url: 'https://komahyou-c002.web.app', hostingTarget: 'c002',
+    })
+    expect(() => resolveCompanySite(sites, 'c002', 'komahyouapp-staging')).toThrow(/サイトが/)
+    expect(firebaserc.targets['komahyouapp-prod'].hosting.c002).toEqual(['komahyou-c002'])
+    expect(firebaserc.targets['komahyouapp-staging'].hosting.c002).toBeUndefined()
+  })
+
   it('外形監視の対象: 本番は monitor:true の会社すべて・staging は指定時だけ', () => {
-    expect(listMonitoredSites(sites)).toEqual([{ name: 'prod', base: 'https://komahyouapp-prod.web.app', companyKey: 'main' }])
+    const c002 = { name: 'prod:c002', base: 'https://komahyou-c002.web.app', companyKey: 'c002' }
+    expect(listMonitoredSites(sites)).toEqual([{ name: 'prod', base: 'https://komahyouapp-prod.web.app', companyKey: 'main' }, c002])
     expect(listMonitoredSites(sites, { includeStaging: true })).toEqual([
       { name: 'prod', base: 'https://komahyouapp-prod.web.app', companyKey: 'main' },
+      c002,
       { name: 'staging', base: 'https://komahyouapp-staging.web.app', companyKey: 'main' },
     ])
     const two = {
@@ -73,7 +84,7 @@ describe('company-sites.json', () => {
         { companyKey: 'off', label: 'o', hosting: { 'komahyouapp-prod': { siteId: 'komahyou-off', url: 'https://komahyou-off.web.app' } }, monitor: false },
       ],
     }
-    expect(listMonitoredSites(two, { includeStaging: true }).map((t) => t.name)).toEqual(['prod', 'prod:xyz', 'staging'])
+    expect(listMonitoredSites(two, { includeStaging: true }).map((t) => t.name)).toEqual(['prod', 'prod:c002', 'prod:xyz', 'staging'])
   })
 
   it('validateCompanySites: 命名規則違反・重複キー・siteId 重複・本番サイト無し・URL 形式を検出する', () => {
