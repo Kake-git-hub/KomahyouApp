@@ -14,6 +14,9 @@
 
 ## 未リリース
 
+## v1.5.755 (2026-12-14)
+
+- chore: c002 の 2 教室へデモデータを入れる記録。確認リストに co-3(2 教室のデモの生徒と講師を見る)を足し、台帳 second-company-onboarding と記憶を更新(INV 対象外)
 - 道具: デモ教室へ架空の生徒 30 人・講師 15 人・通常授業テンプレ(今週の月曜から)を入れる `tools/seed-demo-classroom.mjs` と Actions「Deploy Company Hosting」の `setup=seed-demo-data` を追加。2 社目のデモ 2 教室に見本のデータを入れるため(オーナー指示 2026-12-14)。書き込みは教室のデモ室長として `saveClassroomSnapshot` を呼ぶ 1 本だけ。データ作りは純関数 `src/utils/demoClassroomSeed.ts`(テンプレ保存と同じ関数を呼ぶ・テストで保証台帳の違反 0 を確認)。デモ室長でない教室・中身のある教室(`--overwrite` なし)・`main` は止める。アプリの挙動は変えない(INV 対象外)
 - 道具 `tools/seed-demo-classroom.mjs` のレビュー指摘を修正: 版数の無い教室でも `baseVersion: 0` を送って版数照合を効かせる(読んでから保存までに室長が保存したら STALE で止まる)/全教室ぶんのデモデータ作りと、全教室の室長のサインイン＋Auth 側(`accounts:lookup`)のメールと UID の確認を、書く前に済ませる(1 つでも駄目なら保存 0 本)/Actions に `dry_run` 入力(保存の callable だけ呼ばない)/リージョンの形の検査・鍵の JSON が読めないときに中身を出さない/講師の表示名を画面と同じ `deriveManagedDisplayName` で作る(結果は同じ)/テンプレ保存の写し元の項目の並びを配線テストで見張る。本番 c002 へ流す前に、別の人のアカウントの教室へ書かないことを Auth 側でも確かめるため(INV 対象外)
 

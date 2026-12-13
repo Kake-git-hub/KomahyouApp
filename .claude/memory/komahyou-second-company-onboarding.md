@@ -67,3 +67,13 @@ metadata:
 - 開発者画面の「Blaze 無料枠の目安」は全社で削除。
 - 室長としてのテストログイン: 教室カードで室長メールをオーナーが受け取れる別アドレス(Gmail の +別名 など)へ書き換え→ログイン画面の再設定メールでパスワードを決める。
 - Claude が書き込んでよい教室は今も main の開発用教室だけ(c002 の開発用教室を書き込み可にするかは未決定)。
+
+## デモデータの投入(2026-12-14・v1.5.755)
+
+- オーナー指示「2 教室に 生徒1…・講師1… で生徒 30 人・講師 15 人、テンプレも適当に作って今週から保存」。
+- 道具 `tools/seed-demo-classroom.mjs`(データ作りは `src/utils/demoClassroomSeed.ts`・アプリのテンプレ保存の関数を呼ぶ)。Actions「Deploy Company Hosting」の `setup=seed-demo-data`(入力 `classroom_names`・`dry_run`・`overwrite`・本番は `confirm`)。
+- 書き方: SA の鍵でデモ室長のカスタムトークンを作ってサインイン → アプリと同じ保存の関数 `saveClassroomSnapshot` を 1 回呼ぶ(Firestore へ直接書かない・版数照合つき)。
+- 止まる条件: main/室長がデモ用でない(会員文書と Auth の両方を見る)/生徒か講師が 3 人以上で overwrite なし/本番で confirm 違い。全教室の点検が通ってから書く。
+- 流し方の順: 検証環境 demo → main へマージ → 本番を dry_run=true → 本番。本番は必ず main の ref で流す。
+- 12/15 の在籍生徒数の記録にデモの 30 人 × 2 教室が入る(請求から外すかはオーナー判断待ち)。
+- テンプレ保存の写しが盤面(ScheduleBoardScreen の buildTemplateDiffSavePlan)と道具の 2 つになった(配線テストが見張る)。中期的には純関数へ切り出して両方から呼ぶのが望ましい。
