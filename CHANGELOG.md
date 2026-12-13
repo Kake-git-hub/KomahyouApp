@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- feat: 既存の会社へデモ室長つきの教室を Actions から足せるようにした(オーナー指示 2026-12-13「デモ用アカウントも作って教室を追加して・あとで差し替えられるように」)。新しい道具 tools/provision-classrooms.mjs(教室ごとにデモ用アカウント〔パスワードは誰も知らない〕と室長会員・教室・空の教室データを 1 回で作る・同じ名前の教室は飛ばす・失敗したら作ったアカウントを消す・UID/メールは出力しない)と、Actions「Deploy Company Hosting」の setup=add-demo-classrooms(入力 classroom_names)。空の初期データは App.tsx から src/utils/emptyClassroomPayload.ts へ挙動を変えずに切り出し、道具用の写し tools/empty-classroom-payload.json との一致をテストで固定。手順は docs/runbooks/company-onboarding.md §7-2
 ## v1.5.752 (2026-12-13)
 
 - feat: 2 社目の会社 c002(会社名は仮の「仮会社」・オーナー指示 2026-12-13)を登録し、本番に作成した(src/company/profiles/c002.ts・tools/company-sites.json・.firebaserc・firebase.json)。Actions「Deploy Company Hosting」(setup=create-company-and-deploy・run 49058835587)で会社の文書・main の開発者 2 人・サイト komahyou-c002 を作り配信まで 1 回で通った。外形監視の対象に追加。確認リスト co-1 を本番の会社のサイト向けに書き換え、台帳・手順書に記録

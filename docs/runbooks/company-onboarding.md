@@ -136,6 +136,32 @@ node tools/provision-workspace.mjs \
    **教室ごとに室長の名前とメールアドレスが要る**。
 3. 開発用教室は作らない(全社でひとつ = `main` の開発用教室・§8)。
 
+### 7-2. デモ室長つきの教室を Actions から足す(2026-12-13)
+
+室長の名前やメールがまだ決まっていないときは、デモ用の室長を付けて教室だけ先に作り、あとで本番の室長へ差し替える。
+
+- **入口**: GitHub → Actions →「Deploy Company Hosting」→ Run workflow
+  - `company_key` = 会社キー(既に作ってある会社。無ければ失敗する)
+  - `target_project` = `komahyouapp-staging` か `komahyouapp-prod`
+  - `setup` = `add-demo-classrooms`
+  - `classroom_names` = 教室名をカンマ区切り(例 `スクールIE 船橋芝山校,スクールIE 布佐校`・10 件まで)
+  - `confirm` = 本番のときだけ会社キーをもう一度
+  - 中身は `tools/provision-classrooms.mjs`(手元からは `node tools/provision-classrooms.mjs --project … --workspace <会社キー> --classroom-name <教室名> … [--confirm <会社キー>] [--dry-run]`)。そのあとの配信は deploy-only と同じ。
+- **作られるもの(教室 1 つごと)**:
+  - Firebase Authentication のデモ用アカウント(メール `demo-<会社キー>-<16進 8 桁>@example.com`・表示名 `デモ室長(<教室名>)`)。
+    **パスワードは道具が乱数で作り、どこにも出さない(誰も知らない)**。
+  - `workspaces/<会社キー>/members/<uid>`(室長会員)・`classrooms/<新ID>`(教室)・`classroomSnapshots/<新ID>`(空の教室データ = `tools/empty-classroom-payload.json`)。
+    3 文書は 1 回でまとめて作り、失敗したら今作ったデモ用アカウントを消す。
+  - 同じ名前の教室が既にあれば、その教室は作らずに飛ばす(流し直しても二重にならない)。
+  - Actions のログに出るのは教室名・教室 ID・作った/飛ばしただけ(UID・メール・パスワードは出さない)。
+- **あとで本番の室長へ差し替える**(会社のサイトの開発者画面 → 教室カード):
+  - 名前とメールを書き換えて、そのデモ用アカウントを室長がそのまま使う場合: 教室カードで名前・メールを書き換えて保存する。
+    パスワードは誰も知らないので、室長がログイン画面でメールを入れて「パスワードリセットまたはパスワード変更」を押し、届いた再設定メールで自分で設定する。
+  - 室長が別のアカウント(既にある UID)を使う場合: 教室カードの「差し替え先 UID」に UID を入れて「この UID に差し替え」。
+    使わなくなったデモ用アカウントは Firebase コンソールの Authentication で消してよい。
+- **SA の権限**: Actions の SA(`RE_FIREBASE_SERVICE_ACCOUNT` / `STAGING_FIREBASE_SERVICE_ACCOUNT`)に、Firestore の書き込みに加えて
+  Firebase Authentication のユーザー作成・削除の権限が要る(Firebase Admin SDK 用の SA なら既定で持つ)。403 で止まったら IAM を確認する。
+
 ---
 
 ## 8. 開発用教室の台帳登録(Claude・P-6・既定では行わない)

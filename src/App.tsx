@@ -6,6 +6,7 @@ import type { StudentDeletionStockSummary } from './components/basic-data/delete
 import { AutoAssignRuleScreen, buildAutoAssignWorkbook, parseAutoAssignWorkbook } from './components/auto-assign-rules/AutoAssignRuleScreen'
 import { autoAssignRuleDefinitions, backfillMissingAutoAssignRules, initialAutoAssignRules } from './components/auto-assign-rules/autoAssignRuleModel'
 import { initialPairConstraints } from './types/pairConstraint'
+import { buildEmptyClassroomPayload, createInitialClassroomSettings } from './utils/emptyClassroomPayload'
 import { deriveManagedDisplayName, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, initialStudents, initialTeachers, isActiveOnDate, isExternalStudentRow, resolveCurrentStudentGradeLabel, type ManagerRow, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from './components/basic-data/basicDataModel'
 import { createInitialRegularLessons, packSortRegularLessonRows, type RegularLessonRow } from './components/basic-data/regularLessonModel'
 import { buildSpecialSessionWorkbook, buildTemplateSpecialSessions, parseSpecialSessionWorkbook, SpecialSessionScreen } from './components/special-data/SpecialSessionScreen'
@@ -806,21 +807,6 @@ function createInitialPairConstraintRows() {
   return cloneInitialValue(initialPairConstraints)
 }
 
-function createInitialClassroomSettings(): ClassroomSettings {
-  return {
-    closedWeekdays: [0],
-    holidayDates: [],
-    forceOpenDates: [],
-    deskCount: 14,
-    scheduleNotes: {},
-    boardShareToken: '',
-    regularLessonTemplate: null,
-    initialSetupCompletedAt: '',
-    initialSetupMakeupStocks: [],
-    initialSetupLectureStocks: [],
-  }
-}
-
 function createDraftId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 }
@@ -834,22 +820,6 @@ function buildInitialClassroomPayload(useImportedMasterData: boolean): AppSnapsh
     students: createInitialStudents(useImportedMasterData),
     regularLessons: createInitialRegularLessonRows(useImportedMasterData),
     groupLessons: createInitialGroupLessonRows(),
-    specialSessions: createInitialSpecialSessionRows(),
-    autoAssignRules: createInitialAutoAssignRuleRows(),
-    pairConstraints: createInitialPairConstraintRows(),
-    boardState: null,
-  }
-}
-
-function buildEmptyClassroomPayload(): AppSnapshotPayload {
-  return {
-    screen: 'board',
-    classroomSettings: createInitialClassroomSettings(),
-    managers: [],
-    teachers: [],
-    students: [],
-    regularLessons: [],
-    groupLessons: [],
     specialSessions: createInitialSpecialSessionRows(),
     autoAssignRules: createInitialAutoAssignRuleRows(),
     pairConstraints: createInitialPairConstraintRows(),

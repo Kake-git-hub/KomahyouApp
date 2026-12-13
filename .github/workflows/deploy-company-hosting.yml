@@ -24,6 +24,12 @@ name: Deploy Company Hosting
 #                                   --developers-from main。会社が既にあれば失敗する → deploy-only でやり直す)、
 #                                   (b) Hosting サイト(tools/company-sites.json の siteId)が無ければ作る。
 #                                   本番で会社を作るときは入力 confirm に会社キーをもう一度入れる(provision の --confirm)。
+#   add-demo-classrooms           … ビルドの前に、既存の会社へデモ室長つきの教室を足す(tools/provision-classrooms.mjs・2026-12-13)。
+#                                   入力 classroom_names にカンマ区切りで教室名(例: スクールIE 船橋芝山校,スクールIE 布佐校)。
+#                                   教室ごとにデモ用アカウント(demo-<会社キー>-…@example.com・パスワードは誰も知らない)と
+#                                   室長会員・教室・空の教室データを作る。同じ名前の教室が既にあれば飛ばす(流し直してよい)。
+#                                   会社が無ければ失敗する。本番は入力 confirm に会社キーをもう一度入れる。
+#                                   室長はあとで開発者画面の教室カードで差し替える(runbook §7-2)。そのあとの配信は deploy-only と同じ。
 #
 # 事前条件(無ければ fail-closed で止まる):
 #   - src/company/profiles/<会社キー>.ts と profiles/index.ts の登録(P-1)
@@ -49,20 +55,26 @@ on:
           - komahyouapp-staging
           - komahyouapp-prod
       setup:
-        description: 'deploy-only = 配信だけ / create-company-and-deploy = 会社の文書と Hosting サイトを作ってから配信'
+        description: 'deploy-only = 配信だけ / create-company-and-deploy = 会社の文書と Hosting サイトを作ってから配信 / add-demo-classrooms = 既存の会社へデモ室長つきの教室を足してから配信'
         type: choice
         required: true
         default: deploy-only
         options:
           - deploy-only
           - create-company-and-deploy
+          - add-demo-classrooms
       company_name:
         description: '会社名(create-company-and-deploy のときだけ使う)'
         type: string
         required: false
         default: '仮社名'
+      classroom_names:
+        description: '教室名をカンマ区切りで(add-demo-classrooms のときだけ使う・10 件まで)'
+        type: string
+        required: false
+        default: ''
       confirm:
-        description: '本番(komahyouapp-prod)で会社を作るときだけ、会社キーをもう一度入れる'
+        description: '本番(komahyouapp-prod)で会社を作る/教室を足すときだけ、会社キーをもう一度入れる'
         type: string
         required: false
         default: ''
@@ -177,6 +189,38 @@ jobs:
           }
         env:
           COMPANY_NAME: ${{ inputs.company_name }}
+          CONFIRM: ${{ inputs.confirm }}
+
+      # 既存の会社へデモ室長つきの教室を足す(UID・メール・パスワードは出力に出さない)。
+      #     同じ名前の教室が既にあれば飛ばす。会社が無ければ失敗する。トークンはこの step の中だけで使う。
+      - name: Add demo classrooms (setup=add-demo-classrooms)
+        if: ${{ inputs.setup == 'add-demo-classrooms' }}
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/firebase-sa.json" --quiet >/dev/null 2>&1 || {
+            echo "サービスアカウントで gcloud に認証できませんでした($TARGET_PROJECT)。"
+            exit 1
+          }
+          FIRESTORE_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          if [ -z "$FIRESTORE_ACCESS_TOKEN" ]; then
+            echo "アクセストークンを取得できませんでした($TARGET_PROJECT)。"
+            exit 1
+          fi
+          echo "::add-mask::$FIRESTORE_ACCESS_TOKEN"
+          export FIRESTORE_ACCESS_TOKEN
+          set -- --project "$TARGET_PROJECT" --workspace "$COMPANY_KEY"
+          IFS=',' read -r -a NAMES <<< "$CLASSROOM_NAMES"
+          for NAME in "${NAMES[@]}"; do
+            set -- "$@" --classroom-name "$NAME"
+          done
+          if [ "$TARGET_PROJECT" = "komahyouapp-prod" ]; then
+            set -- "$@" --confirm "$CONFIRM"
+          fi
+          node tools/provision-classrooms.mjs "$@" || {
+            echo "会社 $COMPANY_KEY へ教室を足せませんでした($TARGET_PROJECT)。上の文言を確認してください(同じ名前の教室は流し直しても二重になりません)。"
+            exit 1
+          }
+        env:
+          CLASSROOM_NAMES: ${{ inputs.classroom_names }}
           CONFIRM: ${{ inputs.confirm }}
 
       # (b) Hosting サイトが無ければ作る(siteId は tools/company-sites.json から引く)。
