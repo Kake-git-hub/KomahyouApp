@@ -14,6 +14,9 @@
 
 ## 未リリース
 
+## v1.5.754 (2026-12-14)
+
+- chore: 台帳 second-company-onboarding と記憶を新しい決定(開発用教室は会社ごとに 1 つ)へ更新。台帳コメントの個人情報を伏せ字に。昇格で落ちるテストを実在フラグ名に頼らない形へ(レビュー指摘)
 - feat: 開発用教室を会社ごとに 1 つにし、2 社目 c002(本番 `UzeM5oUdGKRB4IuGrcTS`)と検証環境の会社 demo(`8sn3WBVIGyfhsZLS6uZW`)の開発用教室を台帳へ登録した(オーナー決定 2026-12-14「main の開発者画面と同じように c002 にも」・12/12 の「全社でひとつ」は取り消し)。判定は (会社キー, 教室 ID) の完全一致のままで、main の行は不変。他教室バックアップの読み込みの権限判定を純関数 `functions/src/developmentBackupAccess.ts` へ切り出し(挙動は同じ)、同じ会社の中だけで動くことをテストで固定。仕様 spec-multi-tenant §7-14・runbook company-onboarding §8・計画 D-4 を改定。確認リスト co-1 は OK 済みで外し co-2 を追加(INV 対象外・会社の壁は spec-multi-tenant §4-2)。
 - chore: 開発者画面から「Blaze 無料枠の目安」を外した(オーナー指示 2026-12-14・全社共通)。見積りの計算(教室データ全体を文字列にして大きさを測る useMemo)も App.tsx から消した。`backupRetentionEstimate.ts` は保持期間のスペックロックとして残す。確認リスト ad-1(INV 対象外)。
 

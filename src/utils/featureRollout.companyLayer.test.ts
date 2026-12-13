@@ -60,11 +60,13 @@ describe('isFeatureEnabledForClassroom: 会社既定(2 段目)', () => {
 // 2026-12-14 オーナー決定: 開発用教室は会社ごとに 1 つ。c002 の開発用教室でも development-only の先行機能が main の開発用教室と同じく効く。
 describe('isFeatureEnabledForClassroom: 会社ごとの開発用教室(2026-12-14)', () => {
   it("development-only の機能は c002 の開発用教室で有効・c002 の他の教室と他社の開発用教室 ID では無効", () => {
-    expect(featureRolloutRegistry.lectureGradePeriods.scope).toBe('development-only')
-    expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id: 'UzeM5oUdGKRB4IuGrcTS' }, 'c002')).toBe(true)
-    expect(isFeatureEnabledForClassroom('lectureGradePeriods', DEV_CLASSROOM, 'main')).toBe(true)
-    expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id: 'some-c002-classroom' }, 'c002')).toBe(false)
-    expect(isFeatureEnabledForClassroom('lectureGradePeriods', DEV_CLASSROOM, 'c002')).toBe(false)
-    expect(isFeatureEnabledForClassroom('lectureGradePeriods', { id: 'UzeM5oUdGKRB4IuGrcTS' }, 'main')).toBe(false)
+    // 実在のフラグ名に頼らない(昇格しても落ちないよう、いま development-only のフラグを 1 つ選ぶ。無ければ確かめる物が無い)。
+    const flag = (Object.keys(featureRolloutRegistry) as Array<keyof typeof featureRolloutRegistry>).find((key) => featureRolloutRegistry[key].scope === 'development-only')
+    if (!flag) return
+    expect(isFeatureEnabledForClassroom(flag, { id: 'UzeM5oUdGKRB4IuGrcTS' }, 'c002')).toBe(true)
+    expect(isFeatureEnabledForClassroom(flag, DEV_CLASSROOM, 'main')).toBe(true)
+    expect(isFeatureEnabledForClassroom(flag, { id: 'some-c002-classroom' }, 'c002')).toBe(false)
+    expect(isFeatureEnabledForClassroom(flag, DEV_CLASSROOM, 'c002')).toBe(false)
+    expect(isFeatureEnabledForClassroom(flag, { id: 'UzeM5oUdGKRB4IuGrcTS' }, 'main')).toBe(false)
   })
 })

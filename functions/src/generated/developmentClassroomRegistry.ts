@@ -46,7 +46,7 @@ export type DevelopmentClassroomRegistryEntry = {
 export const DEVELOPMENT_CLASSROOM_REGISTRY: readonly DevelopmentClassroomRegistryEntry[] = [
   // 既存運営会社(workspaces/main)の開発用教室。本番 Firestore で書き込みが許される唯一の教室(CLAUDE.md)。
   { workspaceKey: 'main', classroomId: 'v8OZ7zH8vONNHjjYVcR1', kind: 'development', label: '既存運営会社の開発用教室' },
-  // テスト教室(管理者 石川 / dai.in.the.mood@gmail.com / UID 6HptuGOIqHcuEAqlXxZFb7Nv3Yu1)。
+  // テスト教室(管理者はテスト担当者・実名/メール/UID は公開リポジトリなので書かない)。
   // オーナー確定 2026-07-28: 手動テスト手順書をこの教室で回すため、検証用教室に含める(commit 020cd46)。
   { workspaceKey: 'main', classroomId: 'test_classroom_20260507_dai', kind: 'sandbox', label: 'テスト教室(石川・2026-07-28 オーナー確定)' },
   // ★2026-12-14 オーナー決定: 開発用教室は「会社ごとに 1 つ」(2026-12-12 の「全社でひとつ」は取り消し・docs/spec-multi-tenant.md §7-14)。

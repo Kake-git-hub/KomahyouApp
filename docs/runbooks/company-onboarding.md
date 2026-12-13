@@ -189,6 +189,8 @@ node tools/provision-workspace.mjs \
 
 ---
 
+- **注意**: 開発用教室の室長は、同じ会社の全教室のバックアップを開発用教室へ読み込める。開発用教室の室長を差し替えるときは、その人に会社の全教室を見せてよいかを確かめる(デモ用アカウントのままなら誰もログインできない)。
+
 ## 9. 初期データの取込(室長 + Claude・P-7)
 
 1. 会社へ雛形 `docs/runbooks/company-onboarding-template.xlsx` を渡す(再生成: `node tools/build-company-onboarding-template.mjs`)。
