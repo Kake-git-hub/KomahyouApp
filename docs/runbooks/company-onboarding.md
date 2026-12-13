@@ -158,7 +158,7 @@ node tools/provision-workspace.mjs \
   - 名前とメールを書き換えて、そのデモ用アカウントを室長がそのまま使う場合: 教室カードで名前・メールを書き換えて保存する。
     パスワードは誰も知らないので、室長がログイン画面でメールを入れて「パスワードリセットまたはパスワード変更」を押し、届いた再設定メールで自分で設定する。
   - 室長が別のアカウント(既にある UID)を使う場合: 教室カードの「差し替え先 UID」に UID を入れて「この UID に差し替え」。
-    使わなくなったデモ用アカウントは Firebase コンソールの Authentication で消してよい。
+    UID を差し替えると、前のデモ用アカウントは自動で消える(手で消す必要はない)。
 - **SA の権限**: Actions の SA(`RE_FIREBASE_SERVICE_ACCOUNT` / `STAGING_FIREBASE_SERVICE_ACCOUNT`)に、Firestore の書き込みに加えて
   Firebase Authentication のユーザー作成・削除の権限が要る(Firebase Admin SDK 用の SA なら既定で持つ)。403 で止まったら IAM を確認する。
 
