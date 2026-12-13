@@ -30,6 +30,11 @@ name: Deploy Company Hosting
 #                                   室長会員・教室・空の教室データを作る。同じ名前の教室が既にあれば飛ばす(流し直してよい)。
 #                                   会社が無ければ失敗する。本番は入力 confirm に会社キーをもう一度入れる。
 #                                   室長はあとで開発者画面の教室カードで差し替える(runbook §7-2)。そのあとの配信は deploy-only と同じ。
+#   seed-demo-data                … ビルドの前に、デモ教室へデモデータ(生徒 30・講師 15・通常授業テンプレ・反映日=今週の月曜)を入れる
+#                                   (tools/seed-demo-classroom.mjs・2026-12-14)。入力 classroom_names を使い回す。書き込みはアプリの保存の
+#                                   callable(saveClassroomSnapshot)だけで、その教室のデモ室長としてサインインして呼ぶ。室長がデモ用のアカウントでない
+#                                   教室(本番の室長へ差し替え済み)には書かない。生徒か講師が 3 人以上いる教室は入力 overwrite を入れないと止まる。
+#                                   本番は入力 confirm に会社キーをもう一度入れる。そのあとの配信は deploy-only と同じ(runbook「デモ教室へデモデータを入れる」)。
 #
 # 事前条件(無ければ fail-closed で止まる):
 #   - src/company/profiles/<会社キー>.ts と profiles/index.ts の登録(P-1)
@@ -55,7 +60,7 @@ on:
           - komahyouapp-staging
           - komahyouapp-prod
       setup:
-        description: 'deploy-only = 配信だけ / create-company-and-deploy = 会社の文書と Hosting サイトを作ってから配信 / add-demo-classrooms = 既存の会社へデモ室長つきの教室を足してから配信'
+        description: 'deploy-only = 配信だけ / create-company-and-deploy = 会社の文書と Hosting サイトを作ってから配信 / add-demo-classrooms = 既存の会社へデモ室長つきの教室を足してから配信 / seed-demo-data = デモ教室へデモデータを入れてから配信'
         type: choice
         required: true
         default: deploy-only
@@ -63,21 +68,27 @@ on:
           - deploy-only
           - create-company-and-deploy
           - add-demo-classrooms
+          - seed-demo-data
       company_name:
         description: '会社名(create-company-and-deploy のときだけ使う)'
         type: string
         required: false
         default: '仮社名'
       classroom_names:
-        description: '教室名をカンマ区切りで(add-demo-classrooms のときだけ使う・10 件まで)'
+        description: '教室名をカンマ区切りで(add-demo-classrooms / seed-demo-data のときだけ使う・10 件まで)'
         type: string
         required: false
         default: ''
       confirm:
-        description: '本番(komahyouapp-prod)で会社を作る/教室を足すときだけ、会社キーをもう一度入れる'
+        description: '本番(komahyouapp-prod)で会社を作る/教室を足す/デモデータを入れるときだけ、会社キーをもう一度入れる'
         type: string
         required: false
         default: ''
+      overwrite:
+        description: 'seed-demo-data のときだけ: 生徒か講師が 3 人以上いる教室も置き換える'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -242,6 +253,44 @@ jobs:
           fi
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+
+      # デモ教室へデモデータを入れる(UID・メール・トークン・鍵は出力に出さない)。書き込みは保存の callable 1 本だけ。
+      #     読み取りのアクセストークンと鍵のファイルはこの step の中だけで使う。Web API キーはビルド設定(.env.production.local)から読む。
+      #     盤面の関数は実行環境の時計を読むので TZ=Asia/Tokyo(道具の中でも合わせる)。
+      - name: Seed demo data (setup=seed-demo-data)
+        if: ${{ inputs.setup == 'seed-demo-data' }}
+        run: |
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/firebase-sa.json" --quiet >/dev/null 2>&1 || {
+            echo "サービスアカウントで gcloud に認証できませんでした($TARGET_PROJECT)。"
+            exit 1
+          }
+          FIRESTORE_ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          if [ -z "$FIRESTORE_ACCESS_TOKEN" ]; then
+            echo "アクセストークンを取得できませんでした($TARGET_PROJECT)。"
+            exit 1
+          fi
+          echo "::add-mask::$FIRESTORE_ACCESS_TOKEN"
+          export FIRESTORE_ACCESS_TOKEN
+          set -- --project "$TARGET_PROJECT" --workspace "$COMPANY_KEY" --env-file .env.production.local --service-account-file "$RUNNER_TEMP/firebase-sa.json"
+          IFS=',' read -r -a NAMES <<< "$CLASSROOM_NAMES"
+          for NAME in "${NAMES[@]}"; do
+            set -- "$@" --classroom-name "$NAME"
+          done
+          if [ "$OVERWRITE" = "true" ]; then
+            set -- "$@" --overwrite
+          fi
+          if [ "$TARGET_PROJECT" = "komahyouapp-prod" ]; then
+            set -- "$@" --confirm "$CONFIRM"
+          fi
+          node tools/seed-demo-classroom.mjs "$@" || {
+            echo "会社 $COMPANY_KEY のデモ教室へデモデータを入れられませんでした($TARGET_PROJECT)。上の文言を確認してください。"
+            exit 1
+          }
+        env:
+          CLASSROOM_NAMES: ${{ inputs.classroom_names }}
+          CONFIRM: ${{ inputs.confirm }}
+          OVERWRITE: ${{ inputs.overwrite }}
+          TZ: Asia/Tokyo
 
       # vite.config.ts が env の会社キーで src/company/profiles/<会社キー>.ts を選ぶ(無ければここで失敗)。bump はしない。
       - name: Build app (company profile)

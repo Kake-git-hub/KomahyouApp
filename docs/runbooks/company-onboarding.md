@@ -162,6 +162,29 @@ node tools/provision-workspace.mjs \
 - **SA の権限**: Actions の SA(`RE_FIREBASE_SERVICE_ACCOUNT` / `STAGING_FIREBASE_SERVICE_ACCOUNT`)に、Firestore の書き込みに加えて
   Firebase Authentication のユーザー作成・削除の権限が要る(Firebase Admin SDK 用の SA なら既定で持つ)。403 で止まったら IAM を確認する。
 
+### 7-3. デモ教室へデモデータを入れる(2026-12-14)
+
+7-2 で作ったデモ教室に、見本の生徒・講師・通常授業テンプレを入れる。
+
+- **入口**: GitHub → Actions →「Deploy Company Hosting」→ Run workflow
+  - `company_key` = 会社キー / `target_project` = staging か本番
+  - `setup` = `seed-demo-data`
+  - `classroom_names` = 教室名をカンマ区切り(教室一覧の名前と完全に一致・10 件まで)
+  - `confirm` = 本番のときだけ会社キーをもう一度
+  - `overwrite` = 生徒か講師が既に 3 人以上いる教室を置き換えるときだけ ON(既定 OFF)
+  - 先に staging(会社 `demo`)で流して画面を見てから本番で流す。そのあとの配信は deploy-only と同じ(データには影響しない)。
+  - 手元からは `TZ=Asia/Tokyo node tools/seed-demo-classroom.mjs --project <staging|prod> --workspace <会社キー> --classroom-name <教室名> … --env-file <Web 設定> --service-account-file <SA の JSON> [--confirm <会社キー>] [--overwrite] [--dry-run]`。
+- **入るもの(教室 1 つごと・中身は毎回同じ)**:
+  - 生徒 30 人(`生徒1`〜`生徒30`・小4〜高2・1〜2 科目)と講師 15 人(`講師1`〜`講師15`・担当科目つき)。入塾日は実行した週の月曜。
+  - 通常授業テンプレ(開始日 = 実行した週の月曜・1 週に机 29・生徒の授業 45 コマ・3〜5 限)。盤面には今週以降の週に授業が並ぶ(先週は空)。
+  - 教室の休み・机の数・連絡事項などの設定と室長の情報は元の教室データから引き継ぐ。**元の生徒・講師・テンプレ・特別講習・自動割振ルールは置き換わる**。
+- **止まるとき(何も書かない)**: 会社キー `main`、教室名が無い/2 つある、教室の室長が `demo-<会社キー>-…@example.com` のデモ室長でない、中身のある教室で `overwrite` OFF、本番で `confirm` 違い。
+  複数の教室を指定したときは、全部の点検が通ってから書き始める。
+- **書き方**: 教室のデモ室長としてログインした扱い(SA の鍵でカスタムトークンを作る)で、アプリの保存と同じ `saveClassroomSnapshot` を 1 回呼ぶ。書いたあと読み直して人数とテンプレの数を確かめる。
+  ログに出るのは教室名・教室 ID・人数だけ(UID・メール・トークンは出さない)。
+- **SA の権限**: Firestore の読み取り(会社の教室・室長会員・教室データだけ読む)と、カスタムトークンの署名に使う秘密鍵(SA の JSON に入っている)。Firestore へ直接は書かない。
+- **注意**: 毎月 15 日の在籍生徒数の記録には、この 30 人も数えられる(デモ教室を請求に含めるかは別に決める)。デモ室長アカウントの「最後のログイン」も更新される。
+
 ---
 
 ## 8. 開発用教室を作って台帳へ登録する(主セッション/オーナー + Claude・P-6)

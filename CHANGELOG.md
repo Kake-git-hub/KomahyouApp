@@ -14,6 +14,8 @@
 
 ## 未リリース
 
+- 道具: デモ教室へ架空の生徒 30 人・講師 15 人・通常授業テンプレ(今週の月曜から)を入れる `tools/seed-demo-classroom.mjs` と Actions「Deploy Company Hosting」の `setup=seed-demo-data` を追加。2 社目のデモ 2 教室に見本のデータを入れるため(オーナー指示 2026-12-14)。書き込みは教室のデモ室長として `saveClassroomSnapshot` を呼ぶ 1 本だけ。データ作りは純関数 `src/utils/demoClassroomSeed.ts`(テンプレ保存と同じ関数を呼ぶ・テストで保証台帳の違反 0 を確認)。デモ室長でない教室・中身のある教室(`--overwrite` なし)・`main` は止める。アプリの挙動は変えない(INV 対象外)
+
 ## v1.5.754 (2026-12-14)
 
 - chore: 台帳 second-company-onboarding と記憶を新しい決定(開発用教室は会社ごとに 1 つ)へ更新。台帳コメントの個人情報を伏せ字に。昇格で落ちるテストを実在フラグ名に頼らない形へ(レビュー指摘)
