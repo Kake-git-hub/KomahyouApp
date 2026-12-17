@@ -141,6 +141,9 @@ type ParentBoardStudentEntry = {
 
 type ParentBoardStatusEntry = ParentBoardStudentEntry & {
   status: string
+  /** moved(移動元の記録)の移動先。補うお休みの時限を記録のコマへ寄せる照合に使う(Issue #96)。 */
+  moveDestinationDateKey?: string
+  moveDestinationSlotNumber?: number
 }
 
 type ParentBoardDesk = {
@@ -542,7 +545,12 @@ function readBoardEntry(value: unknown): ParentBoardStudentEntry | null {
 function readBoardStatusEntry(value: unknown): ParentBoardStatusEntry | null {
   const entry = readBoardEntry(value)
   if (!entry || !isRecord(value)) return null
-  return { ...entry, status: readString(value.status) }
+  const status: ParentBoardStatusEntry = { ...entry, status: readString(value.status) }
+  const moveDestinationDateKey = readString(value.moveDestinationDateKey)
+  if (isValidDateKey(moveDestinationDateKey)) status.moveDestinationDateKey = moveDestinationDateKey
+  const moveDestinationSlotNumber = readNumber(value.moveDestinationSlotNumber, Number.NaN)
+  if (Number.isInteger(moveDestinationSlotNumber)) status.moveDestinationSlotNumber = moveDestinationSlotNumber
+  return status
 }
 
 function readBoardCell(value: unknown): ParentBoardCell | null {
@@ -731,12 +739,15 @@ function resolveComparableStudentKeys(entry: { managedStudentId?: string; name: 
   return keys
 }
 
+// moved(移動元の記録)も起点にする(lessonLinks.ts と同じ・元コマは記録が載っているコマ自身)。
+// moved のリンクは行にはせず、補うお休みの時限を記録のコマへ寄せる照合だけに使う(Issue #96)。
 function resolveStatusLinkKeys(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
-  if (statusEntry.status !== 'absent') return []
-  if (statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return []
+  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved') return []
+  const isMovedSourceMarker = statusEntry.status === 'moved'
+  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return []
   const stockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
-  const dateKey = statusEntry.makeupSourceDate ?? cell.dateKey
-  const slotNumber = parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber
+  const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
+  const slotNumber = isMovedSourceMarker ? cell.slotNumber : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
   const keys: string[] = []
   for (const studentKey of resolveComparableStudentKeys(statusEntry)) {
     for (const slot of [slotNumber, null]) {
@@ -1164,6 +1175,8 @@ type ParentMakeupOriginLink = {
   slotNumber: number
   subject: string
   destination: { dateKey: string; slotNumber: number }
+  /** 時限を移動元の記録(moved)のコマから取った(Issue #96)。その限の通常の行で代わりにしない。 */
+  fromSourceRecord?: boolean
 }
 
 // 振替元の日 → その日から出ていった振替(振替先)の一覧(確認リスト k-11 2026-09-14「休みとなった日が行表示されない」)。
@@ -1204,6 +1217,85 @@ function buildMakeupOriginLinksByDate(
   return linksByDate
 }
 
+// 回帰防止(Issue #96・INV-04・オーナー決定 2026-12-17): 通常授業を同じ日の別の時限へ動かしてから(例 5限 → 4限)別の日へ振り替えると、
+// 移動元の記録(moved)は動かした先の 4限に載り、振替コマの makeupSourceLabel は動かす前の 5限を持つ。moved は行にならないので、
+// 補うお休みが 5限に出て生徒日程表(「休」も振替授業欄も 4限)と食い違っていた。日程表に合わせ、記録が載っているコマの時限で出す。
+// 照合は日程表側(v1.5.762)と同じく 科目・元日付(記録の日)・リンク解決済みの振替先 の一致。加えて記録の移動先(moveDestination*)を
+// 持つときはそれとも一致を求める(限なしのリンク照合は同じ日・同じ科目の別の記録にも結び付くため・Issue #95 を悪化させない)。
+// 候補がちょうど 1 つのときだけ寄せ、0 個や 2 個以上なら従来どおり makeupSourceLabel の時限。1 つの記録は 1 件にしか使わない。
+// 2 段目(レビュー指摘 B-1): 振替をさらに別の日へ動かすと記録の移動先は古いまま残る(lessonLinks.resolveMovedSourceDestinationLabel)。
+//   移動先が一致する候補が 0 個のときに限り、記録の移動先のコマが空いている(この生徒のその科目の授業がもう無い)記録だけを
+//   リンク解決済みの振替先で照合し、ちょうど 1 つなら寄せる。移動先にまだ授業がある記録は、限なしのリンク照合が別の振替へ
+//   結び付けただけなので候補にしない(既定の盤面の「9/14 2限 → 9/16」のような記録を丸ごと振替の行へ寄せないため)。
+// ★日程表側(scheduleHtml.ts の hasLinkedOriginRow)はリンクの日付だけで照合する。こちらが移動先も見るのは、日程表は記録と振替を
+//   別々の行に持ち「消すかどうか」を決めるだけなのに対し、こちらは記録の無い行の時限を決めるため、誤って結び付くと
+//   お休みが別の時限へ動いてしまうから(候補を絞る・決まらなければ従来どおり)。
+// absent の記録は行として出るので、ここでは扱わない(appendMakeupOriginAbsences の sameMakeupAbsence が 1 行にする)。
+// ★linksByDate(originLinksByDate)の要素をその場で書き換える(slotNumber / fromSourceRecord)。
+function alignMakeupOriginSlotsToSourceRecords(
+  linksByDate: Map<string, ParentMakeupOriginLink[]>,
+  cells: ParentBoardCell[],
+  matches: (entry: { managedStudentId?: string; name: string }) => boolean,
+  linkedDestinationByStatusId: Map<string, { dateKey: string; slotNumber: number }>,
+) {
+  type SourceRecord = { slotNumber: number; subject: string; linked: { dateKey: string; slotNumber: number }; entry: ParentBoardStatusEntry }
+  const recordsByDate = new Map<string, SourceRecord[]>()
+  for (const cell of sortCells(cells)) {
+    if (!linksByDate.has(cell.dateKey)) continue
+    for (const desk of cell.desks) {
+      for (const statusEntry of desk.statusSlots) {
+        if (!statusEntry || statusEntry.status !== 'moved' || statusEntry.lessonType === 'special' || statusEntry.lessonType === 'trial') continue
+        if (!statusEntry.id || !matches(statusEntry)) continue
+        const linked = linkedDestinationByStatusId.get(statusEntry.id)
+        if (!linked) continue
+        const list = recordsByDate.get(cell.dateKey) ?? []
+        list.push({ slotNumber: cell.slotNumber, subject: resolveDisplayedSubjectForGrade(statusEntry.subject, statusEntry.grade), linked, entry: statusEntry })
+        recordsByDate.set(cell.dateKey, list)
+      }
+    }
+  }
+  // 記録の移動先のコマに、この生徒のその科目の授業(配置・出欠の記録)がまだあるか。コマが読めなければ「ある」扱い(寄せない側)。
+  const cellsByKey = new Map<string, ParentBoardCell[]>()
+  for (const cell of cells) {
+    const list = cellsByKey.get(cell.dateKey) ?? []
+    list.push(cell)
+    cellsByKey.set(cell.dateKey, list)
+  }
+  const isMoveDestinationVacated = (record: SourceRecord) => {
+    const { moveDestinationDateKey, moveDestinationSlotNumber } = record.entry
+    if (!moveDestinationDateKey) return false
+    const dayCells = (cellsByKey.get(moveDestinationDateKey) ?? []).filter((cell) => moveDestinationSlotNumber === undefined || cell.slotNumber === moveDestinationSlotNumber)
+    if (dayCells.length === 0) return false
+    const isSameLesson = (entry: ParentBoardStudentEntry | null) => (
+      Boolean(entry) && matches(entry!) && resolveDisplayedSubjectForGrade(entry!.subject, entry!.grade) === record.subject
+    )
+    return !dayCells.some((cell) => cell.desks.some((desk) => desk.studentSlots.some(isSameLesson) || desk.statusSlots.some(isSameLesson)))
+  }
+  for (const [dateKey, records] of recordsByDate) {
+    const claimed = new Set<SourceRecord>()
+    for (const link of linksByDate.get(dateKey) ?? []) {
+      const linkedHere = records.filter((record) => (
+        !claimed.has(record)
+        && record.subject === link.subject
+        && record.linked.dateKey === link.destination.dateKey
+        && record.linked.slotNumber === link.destination.slotNumber
+      ))
+      const moveMatched = linkedHere.filter((record) => (
+        (record.entry.moveDestinationDateKey === undefined || record.entry.moveDestinationDateKey === link.destination.dateKey)
+        && (record.entry.moveDestinationSlotNumber === undefined || record.entry.moveDestinationSlotNumber === link.destination.slotNumber)
+      ))
+      const candidates = moveMatched.length > 0 ? moveMatched : linkedHere.filter(isMoveDestinationVacated)
+      if (candidates.length !== 1) continue
+      claimed.add(candidates[0])
+      // 限が実際に変わったときだけ印を付ける(ふつうの別日移動は従来どおり、その限の同じ科目の行があれば足さない・レビュー指摘 B-2)。
+      if (candidates[0].slotNumber !== link.slotNumber) {
+        link.slotNumber = candidates[0].slotNumber
+        link.fromSourceRecord = true
+      }
+    }
+  }
+}
+
 // その日の授業行に、振替元として出ていった分の「お休み＋振替先」を足す。
 // 同じ限・同じ科目の「その日本来の授業」の行が既にあれば足さない(absent は振替先の欠けだけ埋める・通常/出席は授業があった扱い)。
 // 振替元を持つ行(別の日から来た振替を出席/振無休にしたもの)や振替・増コマはその日本来の授業ではないので数えない(レビュー指摘 A-2)。
@@ -1225,7 +1317,8 @@ function appendMakeupOriginAbsences(
       && lesson.makeupDestination?.slotNumber === link.destination.slotNumber
     ))
     if (sameMakeupAbsence) continue
-    const existing = next.find((lesson) => (
+    // 移動元の記録のコマから時限を取った分は、その限の授業は記録の 1 件が出ていった後の別の授業なので代わりにしない(Issue #96)。
+    const existing = link.fromSourceRecord ? undefined : next.find((lesson) => (
       lesson.slotNumber === link.slotNumber && lesson.subject === link.subject
       // 講習の行(§0-8)は振替元の行の代わりにしない(同じ限・同じ科目の講習があっても別の授業)。
       && lesson.kind !== 'makeup' && lesson.kind !== 'extra' && !lesson.makeupOrigin && !lesson.isLecture
@@ -1376,6 +1469,7 @@ export function buildParentScheduleView(payload: unknown, studentId: string, ran
   const linkedDestinationByStatusId = buildLinkedLessonDestinationMap(allCells)
   // 振替先は表示期間の内外を問わず全週から引く(§D-5 と同じ)。
   const originLinksByDate = buildMakeupOriginLinksByDate(allCells, matches)
+  alignMakeupOriginSlotsToSourceRecords(originLinksByDate, allCells, matches, linkedDestinationByStatusId)
 
   // テンプレ補完は必要になった日に初めて計算する(盤面が全日そろっていれば不要)。
   let templateContext: { regularLessons: ParentRegularLessonRow[]; suppressedKeys: Set<string> } | null = null
