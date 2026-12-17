@@ -1222,7 +1222,15 @@ function buildMakeupOriginLinksByDate(
 // 照合は日程表側(v1.5.762)と同じく 科目・元日付(記録の日)・リンク解決済みの振替先 の一致。加えて記録の移動先(moveDestination*)を
 // 持つときはそれとも一致を求める(限なしのリンク照合は同じ日・同じ科目の別の記録にも結び付くため・Issue #95 を悪化させない)。
 // 候補がちょうど 1 つのときだけ寄せ、0 個や 2 個以上なら従来どおり makeupSourceLabel の時限。1 つの記録は 1 件にしか使わない。
+// 2 段目(レビュー指摘 B-1): 振替をさらに別の日へ動かすと記録の移動先は古いまま残る(lessonLinks.resolveMovedSourceDestinationLabel)。
+//   移動先が一致する候補が 0 個のときに限り、記録の移動先のコマが空いている(この生徒のその科目の授業がもう無い)記録だけを
+//   リンク解決済みの振替先で照合し、ちょうど 1 つなら寄せる。移動先にまだ授業がある記録は、限なしのリンク照合が別の振替へ
+//   結び付けただけなので候補にしない(既定の盤面の「9/14 2限 → 9/16」のような記録を丸ごと振替の行へ寄せないため)。
+// ★日程表側(scheduleHtml.ts の hasLinkedOriginRow)はリンクの日付だけで照合する。こちらが移動先も見るのは、日程表は記録と振替を
+//   別々の行に持ち「消すかどうか」を決めるだけなのに対し、こちらは記録の無い行の時限を決めるため、誤って結び付くと
+//   お休みが別の時限へ動いてしまうから(候補を絞る・決まらなければ従来どおり)。
 // absent の記録は行として出るので、ここでは扱わない(appendMakeupOriginAbsences の sameMakeupAbsence が 1 行にする)。
+// ★linksByDate(originLinksByDate)の要素をその場で書き換える(slotNumber / fromSourceRecord)。
 function alignMakeupOriginSlotsToSourceRecords(
   linksByDate: Map<string, ParentMakeupOriginLink[]>,
   cells: ParentBoardCell[],
@@ -1245,21 +1253,44 @@ function alignMakeupOriginSlotsToSourceRecords(
       }
     }
   }
+  // 記録の移動先のコマに、この生徒のその科目の授業(配置・出欠の記録)がまだあるか。コマが読めなければ「ある」扱い(寄せない側)。
+  const cellsByKey = new Map<string, ParentBoardCell[]>()
+  for (const cell of cells) {
+    const list = cellsByKey.get(cell.dateKey) ?? []
+    list.push(cell)
+    cellsByKey.set(cell.dateKey, list)
+  }
+  const isMoveDestinationVacated = (record: SourceRecord) => {
+    const { moveDestinationDateKey, moveDestinationSlotNumber } = record.entry
+    if (!moveDestinationDateKey) return false
+    const dayCells = (cellsByKey.get(moveDestinationDateKey) ?? []).filter((cell) => moveDestinationSlotNumber === undefined || cell.slotNumber === moveDestinationSlotNumber)
+    if (dayCells.length === 0) return false
+    const isSameLesson = (entry: ParentBoardStudentEntry | null) => (
+      Boolean(entry) && matches(entry!) && resolveDisplayedSubjectForGrade(entry!.subject, entry!.grade) === record.subject
+    )
+    return !dayCells.some((cell) => cell.desks.some((desk) => desk.studentSlots.some(isSameLesson) || desk.statusSlots.some(isSameLesson)))
+  }
   for (const [dateKey, records] of recordsByDate) {
     const claimed = new Set<SourceRecord>()
     for (const link of linksByDate.get(dateKey) ?? []) {
-      const candidates = records.filter((record) => (
+      const linkedHere = records.filter((record) => (
         !claimed.has(record)
         && record.subject === link.subject
         && record.linked.dateKey === link.destination.dateKey
         && record.linked.slotNumber === link.destination.slotNumber
-        && (record.entry.moveDestinationDateKey === undefined || record.entry.moveDestinationDateKey === link.destination.dateKey)
+      ))
+      const moveMatched = linkedHere.filter((record) => (
+        (record.entry.moveDestinationDateKey === undefined || record.entry.moveDestinationDateKey === link.destination.dateKey)
         && (record.entry.moveDestinationSlotNumber === undefined || record.entry.moveDestinationSlotNumber === link.destination.slotNumber)
       ))
+      const candidates = moveMatched.length > 0 ? moveMatched : linkedHere.filter(isMoveDestinationVacated)
       if (candidates.length !== 1) continue
       claimed.add(candidates[0])
-      link.slotNumber = candidates[0].slotNumber
-      link.fromSourceRecord = true
+      // 限が実際に変わったときだけ印を付ける(ふつうの別日移動は従来どおり、その限の同じ科目の行があれば足さない・レビュー指摘 B-2)。
+      if (candidates[0].slotNumber !== link.slotNumber) {
+        link.slotNumber = candidates[0].slotNumber
+        link.fromSourceRecord = true
+      }
     }
   }
 }
