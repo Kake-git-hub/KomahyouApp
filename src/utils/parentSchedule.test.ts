@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addDaysToDateKey,
   buildManagedOccurrenceKey,
+  buildParentLinkedLessonDestinationMap,
   buildParentScheduleView,
   getWeekdayFromDateKey,
   isParentLessonAbsenceReportable,
@@ -748,7 +749,7 @@ describe('buildParentScheduleView k-11: 振替元の日にお休み＋振替先�
     ])
   })
 
-  it('#96 振替をさらに動かした形と、同じ日・同じ科目のそのままの振替が並んでも、3限へ取り違えて寄せない(#95 を増やさない)', () => {
+  it('#96/#95 振替をさらに動かした形と、同じ日・同じ科目のそのままの振替が並んでも、それぞれの振替先で 2 行(3限へ取り違えて寄せない)', () => {
     const payload = clonePayload()
     const origin = findCell(weekCells(payload, 1), '2026-09-14', 1)
     const aoki = origin.desks[0].lesson!.studentSlots[0]!
@@ -760,11 +761,40 @@ describe('buildParentScheduleView k-11: 振替元の日にお休み＋振替先�
     findCell(weekCells(payload, 2), '2026-10-01', 1).desks[0].lesson = { id: 'mk2', studentSlots: [makeupEntry({ ...aoki, id: 'aoki-2' }, '2026-09-14', '2026/9/14(月) 1限'), null] }
     findCell(weekCells(payload, 2), '2026-10-02', 1).desks[0].lesson = { id: 'mk', studentSlots: [makeupEntry(aoki, '2026-09-14', '2026/9/14(月) 1限'), null] }
     const lessons = dayOf(buildView('s001', DEFAULT_RANGE, payload), '2026-09-14').lessons
-    // 1限の記録は 10/1 へ。どちらの振替も元表記は 1限で、リンクの照合(限なし)は両方とも先の 10/1 に結び付くので、
-    // 10/2 の分は寄せる先が決まらず従来どおり 1限(同じ限の 10/1 のお休みに吸収され 1 行になるのは #95 の既知の形・修正前と同じ)。
+    // 1限の記録は自分の移動先(10/1 1限)で 10/1 へ。3限の記録(移動先 9/30 は古いまま)は同日移動の元の時限(1限)で残りの 10/2 へ
+    // 結ぶ(Issue #95 の修正・リンク解決の 1 対 1 化)。10/2 の分は記録が載っている 3限へ寄せる(#96)。
+    // ★#96 の時点では 2 つのリンクが 10/1 に重なる #95 の既知の形として「1限の 1 行だけ(10/2 の行が消える)」を固定していた。
+    //   #95 で正しい 2 行へ直したので期待を書き換えた(保証の強化であって薄化ではない・INV-04)。
     expect(lessons.map((lesson) => [lesson.slotNumber, lesson.kind, lesson.makeupDestination])).toEqual([
       [1, 'absent', { dateKey: '2026-10-01', slotNumber: 1 }],
+      [3, 'absent', { dateKey: '2026-10-02', slotNumber: 1 }],
     ])
+  })
+
+  // 回帰防止(Issue #95・INV-04): 同じ日に同じ科目の授業が 2 つ(1限=休み・3限=1限から同日移動して 9/30 へ振替)あり、
+  // 休みの方も 10/1 へ振り替えた。リンク解決が 2 つの記録を同じ 9/30 へ結び付けると、3限のお休み(9/30)が
+  // 「同じ振替先のお休み」とみなされて消え、10/1 がどこにも出なかった。記録と振替コマを 1 対 1 に結ぶ(lessonLinks.ts と同じ規則)。
+  it('#95 同じ日・同じ科目の休み(1限)と同日移動のあとの振替(3限)は、それぞれの振替先で 2 行', () => {
+    const payload = clonePayload()
+    const origin = findCell(weekCells(payload, 1), '2026-09-14', 1)
+    const aoki = origin.desks[0].lesson!.studentSlots[0]!
+    origin.desks[0].lesson = undefined
+    origin.desks[0].statusSlots = [statusSlot({ id: 'status-0914-absent', grade: aoki.grade, slotNumber: 1 }), null]
+    const shifted = findCell(weekCells(payload, 1), '2026-09-14', 3)
+    shifted.desks[0].lesson = undefined
+    shifted.desks[0].statusSlots = [shiftedMovedRecord('status-0914-shifted-moved', aoki.grade, 3, { dateKey: '2026-09-30', slotNumber: 1 }), null]
+    findCell(weekCells(payload, 2), '2026-09-30', 1).desks[0].lesson = { id: 'mk', studentSlots: [makeupEntry(aoki, '2026-09-14', '2026/9/14(月) 1限'), null] }
+    findCell(weekCells(payload, 2), '2026-10-01', 1).desks[0].lesson = { id: 'mk2', studentSlots: [makeupEntry({ ...aoki, id: 'aoki-2' }, '2026-09-14', '2026/9/14(月) 1限'), null] }
+    const lessons = dayOf(buildView('s001', DEFAULT_RANGE, payload), '2026-09-14').lessons
+    expect(lessons.map((lesson) => [lesson.slotNumber, lesson.kind, lesson.makeupDestination])).toEqual([
+      [1, 'absent', { dateKey: '2026-10-01', slotNumber: 1 }],
+      [3, 'absent', { dateKey: '2026-09-30', slotNumber: 1 }],
+    ])
+    // 写しの元(lessonLinks.buildLinkedLessonDestinationMap)と同じ結び付き。
+    const allCells = payload.boardState!.weeks.flatMap((week) => (Array.isArray(week) ? week : (week as { cells: SlotCell[] }).cells) as SlotCell[])
+    const authority = buildLinkedLessonDestinationMap(allCells)
+    expect(authority.get('status-0914-absent')).toEqual({ dateKey: '2026-10-01', slotNumber: 1 })
+    expect(authority.get('status-0914-shifted-moved')).toEqual({ dateKey: '2026-09-30', slotNumber: 1 })
   })
 
   // レビュー指摘 B-2: 同じ日の時限移動の無いふつうの別日への移動(記録の限＝元表記の限)では、その限に同じ科目の行があれば
@@ -1355,6 +1385,96 @@ describe('resolveParentPublishedLectureEndDateKey / 範囲の延長(2026-11-03 �
     expect(resolveParentScheduleRange({ from: '2027-01-15' }, '2026-12-03')).toMatchObject({ from: '2026-12-01' })
     expect(resolveParentScheduleRange({}, '2026-12-03', '2026-12-10').bounds.maxTo).toBe('2026-12-31')
     expect(resolveParentScheduleRange({}, '2026-12-03', 'bad').bounds.maxTo).toBe('2026-12-31')
+  })
+})
+
+// ============================================================================
+// Issue #95 レビュー指摘: 休み→振替先の解決が、権威(lessonLinks.buildLinkedLessonDestinationMap)と保護者ページの写しで
+// 同じ盤面入力に対して同じ結果になることを直接確かめる。#95 で記録どうしが振替コマを取り合うようになったので、写しが
+// 起点の種類(absent / moved / holiday)を 1 つでも落とすと、別の記録の結果まで変わる(holiday が取った振替コマを写しでは
+// absent が取る等)。absent / moved の分(保護者ページが使う分)を全部突き合わせる。
+// ============================================================================
+describe('休み→振替先: 権威(lessonLinks)と保護者ページの写しのパリティ(Issue #95)', () => {
+  const who = { managedStudentId: 's001', name: '青木', grade: '中3', subject: '数', teacherType: 'normal', teacherName: '田中' }
+  const record = (id: string, dateKey: string, slotNumber: number, status: string, overrides: Record<string, unknown> = {}) => ({
+    ...who, id, studentId: 's001', sourceManagedLesson: true, lessonType: 'regular', dateKey, slotNumber,
+    recordedAt: '2027-01-01T00:00:00.000Z', status, sourceLessonId: 'l', ...overrides,
+  })
+  const makeup = (id: string, sourceDate: string, sourceLabel: string | undefined, overrides: Record<string, unknown> = {}) => ({
+    ...who, id, lessonType: 'makeup', makeupSourceDate: sourceDate, ...(sourceLabel ? { makeupSourceLabel: sourceLabel } : {}), ...overrides,
+  })
+  const cell = (dateKey: string, slotNumber: number, desk: { students?: unknown[]; statuses?: unknown[] }) => ({
+    id: `${dateKey}_${slotNumber}`, dateKey, slotNumber, timeLabel: '17:00-18:20', dayLabel: '', dateLabel: '', slotLabel: '', isOpenDay: true,
+    desks: [{
+      id: 'd1', teacher: '田中',
+      ...(desk.students ? { lesson: { id: `lesson-${dateKey}-${slotNumber}`, studentSlots: [desk.students[0] ?? null, desk.students[1] ?? null] } } : {}),
+      ...(desk.statuses ? { statusSlots: [desk.statuses[0] ?? null, desk.statuses[1] ?? null] } : {}),
+    }],
+  })
+  const label = (dateKey: string, slot: number) => `${dateKey.replace(/-/g, '/').replace(/\/0/g, '/')}(火) ${slot}限`
+
+  function expectParity(cells: SlotCell[] | ReturnType<typeof cell>[], name: string) {
+    const authority = buildLinkedLessonDestinationMap(cells as SlotCell[])
+    const parent = buildParentLinkedLessonDestinationMap(cells)
+    const ids: string[] = []
+    for (const current of cells as SlotCell[]) {
+      for (const desk of current.desks) {
+        for (const statusEntry of desk.statusSlots ?? []) {
+          if (statusEntry && (statusEntry.status === 'absent' || statusEntry.status === 'moved') && statusEntry.id) ids.push(statusEntry.id)
+        }
+      }
+    }
+    expect(ids.length, name).toBeGreaterThan(0)
+    for (const id of ids) {
+      expect(parent.get(id) ?? null, `${name}: ${id}`).toEqual(authority.get(id) ?? null)
+    }
+    return authority
+  }
+
+  it('#95 の形(同日移動のあとの振替＋休み・振替コマ 2 つ)', () => {
+    const cells = [
+      cell('2027-01-08', 5, { students: [makeup('a', '2027-01-19', label('2027-01-19', 5))] }),
+      cell('2027-01-14', 5, { students: [makeup('b', '2027-01-19', label('2027-01-19', 5))] }),
+      cell('2027-01-19', 4, { statuses: [record('m4', '2027-01-19', 4, 'moved', { sameDayMoveSourceDate: '2027-01-19', sameDayMoveSourceLabel: label('2027-01-19', 5), moveDestinationDateKey: '2027-01-08', moveDestinationSlotNumber: 5 })] }),
+      cell('2027-01-19', 5, { statuses: [record('a5', '2027-01-19', 5, 'absent')] }),
+    ]
+    const authority = expectParity(cells, '#95')
+    expect(authority.get('a5')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+  })
+
+  it('休日記録(holiday)が振替コマを取る形でも、休みの振替先が一致する(holiday は行に出ないが取り合いには加わる)', () => {
+    const cells = [
+      cell('2027-01-08', 5, { students: [makeup('a', '2027-01-19', label('2027-01-19', 4))] }),
+      cell('2027-01-14', 5, { students: [makeup('b', '2027-01-19', undefined)] }),
+      cell('2027-01-19', 3, { statuses: [record('a3', '2027-01-19', 3, 'absent')] }),
+      cell('2027-01-19', 4, { statuses: [record('h4', '2027-01-19', 4, 'holiday')] }),
+    ]
+    const authority = expectParity(cells, 'holiday')
+    expect(authority.get('a3')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+  })
+
+  it('出席・振無休にした振替コマ、A→B→C の動かし直し、丸ごと振替', () => {
+    expectParity([
+      cell('2027-01-08', 5, { statuses: [{ ...makeup('a', '2027-01-19', label('2027-01-19', 5)), status: 'attended', studentId: 's001', dateKey: '2027-01-08', slotNumber: 5 }] }),
+      cell('2027-01-14', 5, { statuses: [{ ...makeup('b', '2027-01-19', label('2027-01-19', 4)), status: 'absent-no-makeup', studentId: 's001', dateKey: '2027-01-14', slotNumber: 5 }] }),
+      cell('2027-01-19', 4, { statuses: [record('a4', '2027-01-19', 4, 'absent')] }),
+      cell('2027-01-19', 5, { statuses: [record('a5', '2027-01-19', 5, 'absent')] }),
+    ], '出席・振無休')
+    expectParity([
+      cell('2027-01-19', 1, { statuses: [record('m1', '2027-01-19', 1, 'moved', { moveDestinationDateKey: '2027-01-21', moveDestinationSlotNumber: 4 })] }),
+      cell('2027-01-21', 4, { students: [] }),
+      cell('2027-01-26', 5, { students: [makeup('c', '2027-01-19', label('2027-01-19', 1))] }),
+    ], 'A→B→C')
+    expectParity([
+      cell('2027-01-19', 4, { statuses: [record('w4', '2027-01-19', 4, 'moved', { moveDestinationDateKey: '2027-01-20', moveDestinationSlotNumber: 4, wholeDayPairDerived: true })] }),
+      cell('2027-01-19', 5, { statuses: [record('w5', '2027-01-19', 5, 'moved', { moveDestinationDateKey: '2027-01-20', moveDestinationSlotNumber: 5, wholeDayPairDerived: true })] }),
+      cell('2027-01-20', 4, { students: [makeup('p4', '2027-01-19', label('2027-01-19', 4), { wholeDayPairSourceDate: '2027-01-19' })] }),
+      cell('2027-01-20', 5, { students: [makeup('p5', '2027-01-19', label('2027-01-19', 5), { wholeDayPairSourceDate: '2027-01-19' })] }),
+    ], '丸ごと振替')
+  })
+
+  it('保護者ページの fixture(3 週)全体でも一致する', () => {
+    expectParity([...parentScheduleFixtureWeek0907, ...parentScheduleFixtureWeek0914, ...parentScheduleFixtureWeek0928], 'fixture')
   })
 })
 

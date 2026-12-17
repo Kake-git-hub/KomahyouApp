@@ -143,6 +143,9 @@ type ParentBoardStatusEntry = ParentBoardStudentEntry & {
   /** moved(移動元の記録)の移動先。補うお休みの時限を記録のコマへ寄せる照合に使う(Issue #96)。 */
   moveDestinationDateKey?: string
   moveDestinationSlotNumber?: number
+  /** 同じ日の中で動かした授業の元の日付・表示ラベル(「N限」を読む)。休み→振替先を 1 対 1 に結ぶ手掛かり(Issue #95)。 */
+  sameDayMoveSourceDate?: string
+  sameDayMoveSourceLabel?: string
 }
 
 type ParentBoardDesk = {
@@ -549,6 +552,10 @@ function readBoardStatusEntry(value: unknown): ParentBoardStatusEntry | null {
   if (isValidDateKey(moveDestinationDateKey)) status.moveDestinationDateKey = moveDestinationDateKey
   const moveDestinationSlotNumber = readNumber(value.moveDestinationSlotNumber, Number.NaN)
   if (Number.isInteger(moveDestinationSlotNumber)) status.moveDestinationSlotNumber = moveDestinationSlotNumber
+  const sameDayMoveSourceDate = readString(value.sameDayMoveSourceDate)
+  if (isValidDateKey(sameDayMoveSourceDate)) status.sameDayMoveSourceDate = sameDayMoveSourceDate
+  const sameDayMoveSourceLabel = readString(value.sameDayMoveSourceLabel)
+  if (sameDayMoveSourceLabel) status.sameDayMoveSourceLabel = sameDayMoveSourceLabel
   return status
 }
 
@@ -738,19 +745,29 @@ function resolveComparableStudentKeys(entry: { managedStudentId?: string; name: 
   return keys
 }
 
-// moved(移動元の記録)も起点にする(lessonLinks.ts と同じ・元コマは記録が載っているコマ自身)。
+// 記録が指す元コマ(在庫種別・日付・時限)。起点にならない記録は null(lessonLinks.ts resolveStatusOrigin の写し)。
+// 起点は absent / moved / holiday の 3 種(lessonLinks.ts と同じ・moved の元コマは記録が載っているコマ自身)。
+// ★holiday は保護者ページの行には出さない(extractBoardLessons が落とす)が、リンク解決では起点に含める(Issue #95 レビュー指摘):
+//   記録どうしが振替コマを 1 対 1 で取り合うので、holiday を落とすと holiday が取るはずの振替コマを別の記録が取り、
+//   盤面・日程表と休みの振替先が食い違う。
 // moved のリンクは行にはせず、補うお休みの時限を記録のコマへ寄せる照合だけに使う(Issue #96)。
-function resolveStatusLinkKeys(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
-  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved') return []
+function resolveStatusOrigin(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
+  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved' && statusEntry.status !== 'holiday') return null
   const isMovedSourceMarker = statusEntry.status === 'moved'
-  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return []
+  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return null
   const stockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
   const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
   const slotNumber = isMovedSourceMarker ? cell.slotNumber : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
+  return { stockKind, dateKey, slotNumber }
+}
+
+function resolveStatusLinkKeys(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
+  const origin = resolveStatusOrigin(statusEntry, cell)
+  if (!origin) return []
   const keys: string[] = []
   for (const studentKey of resolveComparableStudentKeys(statusEntry)) {
-    for (const slot of [slotNumber, null]) {
-      keys.push(formatLinkKey(stockKind, studentKey, statusEntry.subject, dateKey, slot))
+    for (const slot of [origin.slotNumber, null]) {
+      keys.push(formatLinkKey(origin.stockKind, studentKey, statusEntry.subject, origin.dateKey, slot))
     }
   }
   return keys
@@ -783,14 +800,45 @@ function sortCells(cells: ParentBoardCell[]) {
   })
 }
 
+// 記録が指す元コマのキーを手掛かりの強さごとに分ける(lessonLinks.ts resolveStatusLinkKeyTiers の写し・Issue #95)。
+function resolveStatusLinkKeyTiers(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
+  const legacyKeys = resolveStatusLinkKeys(statusEntry, cell)
+  const slotKeys: string[] = []
+  const anyKeys: string[] = []
+  const sameDayKeys: string[] = []
+  const origin = resolveStatusOrigin(statusEntry, cell)
+  if (!origin) return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
+  const { stockKind, dateKey, slotNumber } = origin
+  const sameDaySlotNumber = (!statusEntry.sameDayMoveSourceDate || statusEntry.sameDayMoveSourceDate === dateKey)
+    ? parseOriginSlotNumber(statusEntry.sameDayMoveSourceLabel)
+    : null
+  for (const studentKey of resolveComparableStudentKeys(statusEntry)) {
+    slotKeys.push(formatLinkKey(stockKind, studentKey, statusEntry.subject, dateKey, slotNumber))
+    anyKeys.push(formatLinkKey(stockKind, studentKey, statusEntry.subject, dateKey, null))
+    if (sameDaySlotNumber !== null && sameDaySlotNumber !== slotNumber) {
+      sameDayKeys.push(formatLinkKey(stockKind, studentKey, statusEntry.subject, dateKey, sameDaySlotNumber))
+    }
+  }
+  return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
+}
+
 // 振替先の解決は **全週** を走査する(振替先が表示範囲外でも保護者には重要。spec §D-5)。
+// ★Issue #95(INV-04): 記録と振替コマをできるだけ 1 対 1 に結ぶ(lessonLinks.ts buildLinkedLessonDestinationMap と同じ規則)。
+//   確かな手掛かりの順(1 記録の移動先の位置 → 2 時限つき → 3 同日移動の元の時限 → 4 時限なし)に、空いた振替コマを取る。
+//   空いた振替コマが無い記録は従来の照合へ戻す(段 1 で別の記録に確定した振替コマは除く)。
 function buildLinkedLessonDestinationMap(cells: ParentBoardCell[]) {
   const sortedCells = sortCells(cells)
-  const destinationByLinkKey = new Map<string, { dateKey: string; slotNumber: number }>()
+  const destinations: Array<{ dateKey: string; slotNumber: number }> = []
+  const destinationIndexesByLinkKey = new Map<string, number[]>()
   const registerDestination = (entry: ParentBoardStudentEntry, cell: ParentBoardCell) => {
-    for (const linkKey of resolvePlacedLessonLinkKeys(entry, cell)) {
-      if (destinationByLinkKey.has(linkKey)) continue
-      destinationByLinkKey.set(linkKey, { dateKey: cell.dateKey, slotNumber: cell.slotNumber })
+    const linkKeys = resolvePlacedLessonLinkKeys(entry, cell)
+    if (linkKeys.length === 0) return
+    const index = destinations.length
+    destinations.push({ dateKey: cell.dateKey, slotNumber: cell.slotNumber })
+    for (const linkKey of linkKeys) {
+      const list = destinationIndexesByLinkKey.get(linkKey) ?? []
+      if (!list.includes(index)) list.push(index)
+      destinationIndexesByLinkKey.set(linkKey, list)
     }
   }
 
@@ -810,21 +858,93 @@ function buildLinkedLessonDestinationMap(cells: ParentBoardCell[]) {
     }
   }
 
-  const destinationByStatusId = new Map<string, { dateKey: string; slotNumber: number }>()
+  type OriginRecord = { statusEntry: ParentBoardStatusEntry; cell: ParentBoardCell; tiers: ReturnType<typeof resolveStatusLinkKeyTiers> }
+  const originRecords: OriginRecord[] = []
   for (const cell of sortedCells) {
     for (const desk of cell.desks) {
       for (const statusEntry of desk.statusSlots) {
         if (!statusEntry) continue
-        for (const linkKey of resolveStatusLinkKeys(statusEntry, cell)) {
-          const destination = destinationByLinkKey.get(linkKey)
-          if (!destination || destination.dateKey === cell.dateKey) continue
-          destinationByStatusId.set(statusEntry.id, destination)
-          break
-        }
+        const tiers = resolveStatusLinkKeyTiers(statusEntry, cell)
+        if (tiers.legacyKeys.length === 0) continue
+        originRecords.push({ statusEntry, cell, tiers })
       }
     }
   }
+
+  const collectCandidates = (linkKeys: string[]) => {
+    const indexes: number[] = []
+    for (const linkKey of linkKeys) {
+      for (const index of destinationIndexesByLinkKey.get(linkKey) ?? []) {
+        if (!indexes.includes(index)) indexes.push(index)
+      }
+    }
+    return indexes.sort((left, right) => left - right)
+  }
+  const resolveMoveDestinationCandidates = (record: OriginRecord) => {
+    const { moveDestinationDateKey, moveDestinationSlotNumber } = record.statusEntry
+    if (record.statusEntry.status !== 'moved' || !moveDestinationDateKey) return []
+    return collectCandidates(record.tiers.legacyKeys).filter((index) => (
+      destinations[index]!.dateKey === moveDestinationDateKey
+      && (moveDestinationSlotNumber === undefined || destinations[index]!.slotNumber === moveDestinationSlotNumber)
+    ))
+  }
+  const tierCandidates: Array<(record: OriginRecord) => number[]> = [
+    resolveMoveDestinationCandidates,
+    (record) => collectCandidates(record.tiers.slotKeys),
+    (record) => collectCandidates(record.tiers.sameDayKeys),
+    (record) => collectCandidates(record.tiers.anyKeys),
+  ]
+
+  const assignedIndexByRecord = new Map<OriginRecord, number>()
+  const claimedIndexes = new Set<number>()
+  const movedDestinationClaimOwner = new Map<number, OriginRecord>()
+  tierCandidates.forEach((resolveCandidates, tierIndex) => {
+    for (const record of originRecords) {
+      if (assignedIndexByRecord.has(record)) continue
+      for (const index of resolveCandidates(record)) {
+        if (claimedIndexes.has(index)) continue
+        if (destinations[index]!.dateKey === record.cell.dateKey) continue
+        assignedIndexByRecord.set(record, index)
+        // 段 4(時限なし)は手掛かりが弱いので取ったことにしない(同じ段の記録どうしは従来どおり同じ振替コマを共有してよい)。
+        // 例: 移動先に授業が残っている古い移動元の記録が時限なしで拾った振替コマを、休みの記録から奪わない。
+        if (tierIndex < 3) claimedIndexes.add(index)
+        if (tierIndex === 0) movedDestinationClaimOwner.set(index, record)
+        break
+      }
+    }
+  })
+
+  const resolveLegacyIndex = (record: OriginRecord) => {
+    for (const linkKey of record.tiers.legacyKeys) {
+      const index = destinationIndexesByLinkKey.get(linkKey)?.[0]
+      if (index === undefined || destinations[index]!.dateKey === record.cell.dateKey) continue
+      return index
+    }
+    return undefined
+  }
+
+  const destinationByStatusId = new Map<string, { dateKey: string; slotNumber: number }>()
+  for (const record of originRecords) {
+    let index = assignedIndexByRecord.get(record)
+    if (index === undefined) {
+      const legacyIndex = resolveLegacyIndex(record)
+      const owner = legacyIndex === undefined ? undefined : movedDestinationClaimOwner.get(legacyIndex)
+      if (legacyIndex !== undefined && (!owner || owner === record)) index = legacyIndex
+    }
+    if (index === undefined) continue
+    destinationByStatusId.set(record.statusEntry.id, destinations[index]!)
+  }
   return destinationByStatusId
+}
+
+// 盤面の生のセル(SlotCell の形・週の区別なし)から、保護者ページと同じ読み方で休み→振替先を解決する(Issue #95・パリティテスト用)。
+// 権威(lessonLinks.buildLinkedLessonDestinationMap)と同じ入力で同じ結果になることを直接確かめるための入口。日程の計算はこれを通さない。
+export function buildParentLinkedLessonDestinationMap(rawCells: readonly unknown[]) {
+  const cells = rawCells.flatMap((cell) => {
+    const parsed = readBoardCell(cell)
+    return parsed ? [parsed] : []
+  })
+  return buildLinkedLessonDestinationMap(cells)
 }
 
 // ---------------------------------------------------------------------------

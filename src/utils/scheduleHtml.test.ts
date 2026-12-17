@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCombinedRegularLessonsFromHistory, buildExpectedRegularOccurrences, buildStudentPayload, buildTeacherPayload, buildSerializedScheduleCountAdjustments, buildStudentLecturePeriodsPayload, computeDeskPickerFitScale, openAllScheduleHtml, openStudentScheduleHtml, openTeacherScheduleHtml , resolveDisplayedOverlappingSession } from './scheduleHtml'
-import { buildTeacherAssignments, collectTeacherAssignmentEntries, scheduleLessonTypeLabels } from './scheduleViewData'
+import { buildStudentAssignments, buildTeacherAssignments, collectStudentMakeupRows, collectTeacherAssignmentEntries, scheduleLessonTypeLabels } from './scheduleViewData'
+import type { SchedulePayload } from './scheduleHtml'
 import { computeTeacherMove } from '../components/schedule-board/ScheduleBoardScreen'
 import { resolveWholeDayPairCountDateKey } from '../components/schedule-board/wholeDayTransferPair'
 import type { StudentRow, TeacherRow } from '../components/basic-data/basicDataModel'
@@ -5429,6 +5430,57 @@ describe('transferSourceRestDisplay: 振替欄の行づくり(出荷スクリプ
       },
     ], student)
     expect(rows).toEqual(['英 1/19 5限 → 1/8 5限', '数 1/19 4限 → 1/8 5限'])
+  })
+
+  // Issue #95(INV-04)の端到端: linkedDestination を手で与えず、盤面のセル → serializeCells(リンク解決 buildLinkedLessonDestinationMap)
+  // → 生徒の授業一覧(buildStudentAssignments)→ 振替授業欄、を実際に通す。別タブの埋め込み版と scheduleViewData の写しの両方を見る。
+  // 同じ日に同じ科目を 2 コマ(4限=5限から同日移動して 1/8 へ振替・5限=休みにして 1/14 へ振替)。修正前は 2 行とも「→ 1/8 5限」。
+  it('★#95 リンク解決を通しても、2 行の振替先がそれぞれ違う日になる(埋め込み版・scheduleViewData の両方)', () => {
+    vi.stubEnv('VITE_FIREBASE_WORKSPACE_KEY', 'main')
+    const run = extractMakeupRowsApi()
+    const base = {
+      studentId: 'student-1', sourceManagedLesson: true, name: '山田 太郎', managedStudentId: 'student-1', grade: '中3' as const,
+      subject: '数' as const, lessonType: 'regular' as const, teacherType: 'normal' as const, teacherName: '田中講師', recordedAt: '2027-01-05T00:00:00.000Z', sourceLessonId: 'lesson-0119',
+    }
+    const movedAt4: StudentStatusEntry = {
+      ...base, id: 'status-0119-4', dateKey: '2027-01-19', slotNumber: 4, status: 'moved',
+      sameDayMoveSourceDate: '2027-01-19', sameDayMoveSourceLabel: '2027/1/19(火) 5限',
+      moveDestinationDateKey: '2027-01-08', moveDestinationSlotNumber: 5,
+    }
+    const absentAt5: StudentStatusEntry = { ...base, id: 'status-0119-5', dateKey: '2027-01-19', slotNumber: 5, status: 'absent' }
+    const makeup = (id: string): StudentEntry => ({
+      id, name: '山田 太郎', managedStudentId: 'student-1', grade: '中3', subject: '数', lessonType: 'makeup', teacherType: 'normal',
+      makeupSourceDate: '2027-01-19', makeupSourceLabel: '2027/1/19(火) 5限',
+    })
+    const cell = (dateKey: string, slotNumber: number, desk: Partial<SlotCell['desks'][number]>): SlotCell => ({
+      id: `${dateKey}_${slotNumber}`, dateKey, dayLabel: '火', dateLabel: dateKey.slice(5), slotLabel: `${slotNumber}限`, slotNumber,
+      timeLabel: '17:00-18:20', isOpenDay: true, desks: [{ id: `${dateKey}_${slotNumber}_desk-1`, teacher: '田中講師', ...desk }],
+    })
+    const cells: SlotCell[] = [
+      cell('2027-01-08', 5, { lesson: { id: 'mk-0108', studentSlots: [makeup('mk-a'), null] } }),
+      cell('2027-01-14', 5, { lesson: { id: 'mk-0114', studentSlots: [makeup('mk-b'), null] } }),
+      cell('2027-01-19', 4, { statusSlots: [movedAt4, null] }),
+      cell('2027-01-19', 5, { statusSlots: [absentAt5, null] }),
+    ]
+    const write = vi.fn()
+    const popup = { closed: false, document: { open() {}, write, close() {} }, focus() {}, postMessage() {} } as unknown as Window
+    vi.stubGlobal('window', { open: () => popup, setTimeout: (callback: () => void) => { callback(); return 0 } })
+    openStudentScheduleHtml({
+      cells, students: [createStudent()], regularLessons: [], defaultStartDate: '2027-01-01', defaultEndDate: '2027-01-31', titleLabel: 'テスト',
+      classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] }, targetWindow: popup,
+    })
+    const html = write.mock.calls[0]?.[0] as string
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    const match = html.match(/<script id="schedule-data" type="application\/json">([\s\S]*?)<\/script>/)
+    expect(match).toBeTruthy()
+    const payload = JSON.parse(match![1]) as SchedulePayload
+    expect(payload.transferSourceRestDisplayEnabled).toBe(true)
+    const entries = buildStudentAssignments(payload.cells).get('student-1') ?? []
+    const expected = ['数 1/19 4限 → 1/8 5限', '数 1/19 5限 → 1/14 5限']
+    expect(run(entries, student)).toEqual(expected)
+    const serializedStudent = payload.students.find((row) => row.id === 'student-1')!
+    expect(collectStudentMakeupRows(payload, entries, serializedStudent, '2027-01-19')).toEqual(expected)
   })
 
   it('元日付の昇順に並べる', () => {
