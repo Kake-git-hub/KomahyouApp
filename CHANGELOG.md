@@ -18,6 +18,7 @@
 - feat: 同席不可の判定の純関数 noCompanion.ts と生徒の項目 noCompanion / noCompanionReleased（休みの控えにも noCompanion）を追加。まだ呼ぶ所は無く挙動は不変（INV-02/03/09・src/components/schedule-board/noCompanion.ts / types.ts）
 - feat: 同席不可のテンプレ側。テンプレの生徒に印 noCompanion（1 人の机だけ・正規化/往復/Excel〔空いている側に「同席不可」〕/授業行 RegularLessonRow.noCompanion へ運ぶ）、テンプレ作成の空欄メニューに「同席不可」「同席不可を解除」（フラグ noCompanionSeat の教室だけ）、閉じた席への追加・移動を止める、盤面とテンプレ作成の画面の閉じた席にグレーの「同席不可」（PDF は外す）。印だけ変えた保存も「変えたコマ」に数える。印の無いデータは今と同じ（INV-02/03/13・regularLessonTemplate.ts / templateDefinitionDiff.ts / BoardGrid.tsx / ScheduleBoardScreen.tsx / BasicDataScreen.tsx / pdf.ts）
 - feat: 同席不可をテンプレから盤面へ展開。生徒 1 人の行の印を盤面の生徒に付け、再マージはテンプレのとおりに付け直す（外せば「この日だけ同席可」も一緒に消える・付いている間は盤面の「この日だけ同席可」を保つ）。隣の手入力は消さず動かさない。日程表の予定で手動追加を回すときは閉じた席を後回しに。「この日だけ同席可」の週は間引かない（INV-02/03/10・ScheduleBoardScreen.tsx / boardWeekTrim.ts）
+- feat: 同席不可をテンプレ保存の反映（差分反映）と振替の追従に通した。新テンプレで置き直す生徒に盤面の「この日だけ同席可」を引き継ぎ（印が消えたら一緒に消す・再マージと同じ applyTemplateNoCompanionMark）、手入力を閉じた席へ回さない（上段に居た手入力は元の席のまま・D4）、保留の下段を閉じた席へ戻さない、振替の追従の置き先にしない（INV-02/03/13・templateConflictRules.ts / templateDiffApply.ts / templateTransferFollow.ts・テスト noCompanionDiffApply.test.ts と INV-02 マトリクスに行を追加）
 - docs: 新機能「同席不可（生徒と講師の 1 対 1）」の仕様を正本へ追加（オーナー承認 2026-12-17・D1〜D13・§1-1 に行 18/19・§8-1 に触れる INV 02/03/09/10/12・保証台帳の本文は不変）（docs/spec-template-conflict-v2.md §11）
 - docs: 同席不可（生徒と講師の 1 対 1・テンプレで置く印）の実装計画を追加。オーナーの承認待ちで、コードは未変更（docs/plan-2026-12-17-no-companion-seat.md）
 

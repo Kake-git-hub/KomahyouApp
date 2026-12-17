@@ -18,6 +18,7 @@ import { resolveDayOfWeekFromDateKey, type TemplateDiffSlotFilter } from './temp
 import { buildMakeupStockKey, isClosedDate, originTokenDateKey, parseOriginSlotNumberFromLabel, type ManualMakeupOrigin } from './makeupStock'
 import { buildTemplatePendingDeskKey, isTemplatePendingLowerEmpty, placeIntoPendingLower, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { isWholeDayPairExpandedStudent } from './wholeDayTransferPair'
+import { isSeatClosedByNoCompanion } from './noCompanion'
 
 type StudentPair = [StudentEntry | null, StudentEntry | null]
 type StatusPair = [StudentStatusEntry | null, StudentStatusEntry | null]
@@ -416,8 +417,9 @@ export function resolveWholeDayTransferDestination(weeks: SlotCell[][], sourceDa
   return fallback
 }
 
+// 同席不可（spec-template-conflict-v2 §11）: 隣の生徒の印で閉じた席は空きと数えない（振替の追従の置き先にしない）。
 function isSeatFree(desk: DeskCell, seatIndex: number) {
-  return !desk.lesson?.studentSlots[seatIndex] && !desk.statusSlots?.[seatIndex]
+  return !desk.lesson?.studentSlots[seatIndex] && !desk.statusSlots?.[seatIndex] && !isSeatClosedByNoCompanion(desk, seatIndex)
 }
 
 /**

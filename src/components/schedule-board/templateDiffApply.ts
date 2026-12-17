@@ -23,6 +23,7 @@ import type { DeskCell, DeskLesson, LessonType, SlotCell, StudentEntry, StudentS
 import { formatDeskTeacherLabel, isShiftedTemplateTeacherDesk } from '../../utils/deskTeacherLabel'
 import { isManualOriginDeskTeacher } from './placementOrigin'
 import { resolveTemplateLessonSubjectVariants } from './templateLessonIdSubject'
+import { isSeatClosedByNoCompanion } from './noCompanion'
 import {
   buildTemplatePendingDeskKey,
   cloneTemplatePendingLower,
@@ -656,23 +657,26 @@ export function isTemplateTeacherDeclinedAtDesk(
 
 type SeatOccupancy = [boolean, boolean]
 
+// 同席不可（spec-template-conflict-v2 §11）: 隣の生徒の印で閉じた席は、生徒・記録・メモを入れる空きと数えない（D4 で既に居るものは呼び出し側が動かさない）。
 function occupancyOf(desk: Pick<DeskCell, 'lesson' | 'statusSlots' | 'memoSlots'>): SeatOccupancy {
   return [0, 1].map((index) => Boolean(
     desk.lesson?.studentSlots[index]
     || desk.statusSlots?.[index]
-    || hasMemoText(desk.memoSlots?.[index]),
+    || hasMemoText(desk.memoSlots?.[index])
+    || isSeatClosedByNoCompanion(desk, index),
   )) as SeatOccupancy
 }
 
 // 生徒を座らせるときの席の埋まり具合（Q37）: 休み・振無休の記録だけの席は空席と同じ（生徒がその上に座り、記録は残る）。
-// 出席・表示専用の記録・メモ・生徒のいる席は埋まっている。記録・メモを置くときは occupancyOf を使う（記録同士は重ねない）。
+// 出席・表示専用の記録・メモ・生徒のいる席・同席不可で閉じた席（§11）は埋まっている。記録・メモを置くときは occupancyOf を使う（記録同士は重ねない）。
 function occupancyForStudents(desk: Pick<DeskCell, 'lesson' | 'statusSlots' | 'memoSlots'>): SeatOccupancy {
   return [0, 1].map((index) => {
     const record = desk.statusSlots?.[index]
     return Boolean(
       desk.lesson?.studentSlots[index]
       || (record && !isAbsenceRecordStatus(record.status))
-      || hasMemoText(desk.memoSlots?.[index]),
+      || hasMemoText(desk.memoSlots?.[index])
+      || isSeatClosedByNoCompanion(desk, index),
     )
   }) as SeatOccupancy
 }
