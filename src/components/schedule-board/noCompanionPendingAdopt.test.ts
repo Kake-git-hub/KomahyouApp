@@ -9,7 +9,7 @@ import type { DeskCell, SlotCell, StudentEntry } from './types'
 import { buildManagedScheduleCellsForRange, computePendingDeskResolution, type TemplatePendingResolutionLedgers } from './ScheduleBoardScreen'
 import { buildTemplatePendingDeskKey, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { describeTemplatePendingCollapseFailure } from './templatePendingResolution'
-import { computeNoCompanionSeatToggle } from './noCompanion'
+import { computeNoCompanionSeatToggle, findNoCompanionViolationSeats } from './noCompanion'
 
 const WEEK_START = '2026-10-05'
 const WEEK_END = '2026-10-11'
@@ -58,9 +58,20 @@ function setup(rows: RegularLessonRow[]) {
 const adopt = (weeks: SlotCell[][], deskId: string, pending: TemplatePendingDeskMap) => computePendingDeskResolution({ mode: 'adopt-existing', weeks, cellId: CELL_ID, deskId, lowerIndex: 1, templatePendingDesks: pending, ledgers: emptyLedgers(), ...CONTEXT })
 
 describe('同席不可: 保留の「下段（手入力）を採用」で上がる先の席が閉じている', () => {
-  // 未決（2026-12-17・起動側へ確認中）: 今のコードは止まらない。planTemplatePendingAdoptExisting の旧来の予備（上段のテンプレ生徒を全部取り下げてやり直す）が
-  // 印のある A を取り下げ（抑止キー・希望回数 −1）、C を生徒 2 の席へ上げる（確認文は「テンプレ授業の 生徒A は取り下げます」）。止めるか今のままかの決定後に書く。
-  it.todo('上がる先の席が同席不可で閉じていれば止まり、同席不可の案内を出す（決定待ち）')
+  // 案 Y（2026-12-17 確定・§11-6）: 今までどおり（v1.5.572 の旧来の予備）。確認文で A の取り下げを見せたうえで、印のある A を取り下げ（抑止キー）、
+  // C が生徒 2 の席に 1 人で座る。A が外れるので同席不可の違反は生まれない。
+  it('上がる先が閉じた席でも採用は通る: A は取り下げ（抑止キー）・C が 1 人で座る・同席不可の違反は無い', () => {
+    const { weeks, deskId, key, pending } = setup([row('r0', 't001', 's001', { noCompanion: true }), row('r1', 't002', '')])
+    const result = adopt(weeks, deskId, pending)
+    expect(result.status).toBe('applied')
+    if (result.status !== 'applied') return
+    const desk = desk0Of(result.nextWeeks)
+    expect(ids(desk)).toEqual([null, 's003'])
+    expect(result.ledgers.suppressedRegularLessonOccurrences).toEqual([`s001__数__${DATE}__${SLOT}`])
+    expect(result.nextTemplatePendingDesks[key]).toBeUndefined()
+    expect(findNoCompanionViolationSeats(desk)).toEqual([])
+    expect(result.message).toContain('生徒A を取り下げ')
+  })
 
   it('対照: A を「この日だけ同席可」にした後の採用は通る（A は残り、C が生徒 2 の席へ上がる・保留は消える）', () => {
     const { weeks, deskId, key, pending } = setup([row('r0', 't001', 's001', { noCompanion: true }), row('r1', 't002', '')])
