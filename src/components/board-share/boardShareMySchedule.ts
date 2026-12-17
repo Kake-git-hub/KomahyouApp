@@ -1,7 +1,7 @@
 // 講師日程共有の「自分の予定」(docs/spec-schedule-pdf.md §P・2026-12-17 オーナー確定)。見るだけの画面の一覧を組み立てる純関数。
 //
 // 講師が自分の名前を選ぶと、今日(端末のローカル日付)から共有データの最後の日までで、その講師が机に置かれていて
-// **生徒が 1 人以上いる**コマを日付順に並べる(講師だけの机・出欠記録だけの机は出さない。生徒がいる机でも記録だけの席は並べない)。
+// **生徒か出欠の記録(出・休・振無休・移・休日)が 1 席以上ある**コマを日付順に並べる(講師名だけで生徒も記録も無い机は出さない)。
 // 集団授業は担当講師名が一致するものを出す。
 // ★1 コマの中身(名前・授業の印・学年・科目＋授業時間・講師の種別・振替元の日付・時間帯・何限)は共有のコマ表と同じ関数で決める
 //   (resolveBoardShareSeatView・resolveBoardShareSeatLines・getVisibleDateLabel・isExternalBoardShareStudent・
@@ -13,6 +13,7 @@ import { hasRealDeskTeacher } from '../../utils/deskTeacherLabel'
 import { groupClassBandTimeLabels, groupClassBands, groupClassEntryKey, type GroupClassBand, type GroupClassEntryMap } from '../schedule-board/groupClass'
 import {
   getVisibleDateLabel,
+  resolveBoardShareLinkedDestinationDateKey,
   resolveBoardShareSeatLines,
   resolveBoardShareSeatView,
   resolveBoardShareSlotLabel,
@@ -28,6 +29,8 @@ export type BoardShareMyScheduleStudent = {
   /** 振替元の日付(共有のコマ表の日付の札と同じ)。無ければ空。 */
   dateLabel: string
   isExternalStudent: boolean
+  /** 出欠の記録のある席(休・振無休・移・休日・出)。薄く見分けをつける。 */
+  isStatus: boolean
 }
 
 export type BoardShareMyScheduleDeskEntry = {
@@ -122,12 +125,16 @@ export function listBoardShareTeacherNames({ cells, groupClassEntries, today }: 
 }
 
 /** 選んだ講師のコマを日付ごとに並べる(同じ日は 集団授業(午前) → 何限 → 席番 の順)。未選択・埋め草は空。 */
-export function buildBoardShareMySchedule({ teacherName, cells, groupClassEntries, externalStudentIds, today }: {
+export function buildBoardShareMySchedule({ teacherName, cells, groupClassEntries, externalStudentIds, today, transferSourceRestDisplayEnabled = false, linkedLessonDestinationByStatusId = new Map() }: {
   teacherName: string
   cells: readonly BoardShareCell[]
   groupClassEntries: GroupClassEntryMap | undefined
   externalStudentIds: ReadonlySet<string>
   today: Date
+  /** コマ表と同じ値(振替元「休)」表示の設定を教室IDで判定した値)。 */
+  transferSourceRestDisplayEnabled?: boolean
+  /** コマ表と同じ buildLinkedLessonDestinationMap(sortedCells) の結果。 */
+  linkedLessonDestinationByStatusId?: ReadonlyMap<string, { dateKey: string }>
 }): BoardShareMyScheduleDay[] {
   const targetName = normalizeTeacherName(teacherName)
   if (!hasRealDeskTeacher(targetName)) return []
@@ -155,17 +162,18 @@ export function buildBoardShareMySchedule({ teacherName, cells, groupClassEntrie
       for (let studentIndex = 0; studentIndex < 2; studentIndex += 1) {
         const student = desk.lesson?.studentSlots[studentIndex] ?? null
         const statusEntry = desk.statusSlots?.[studentIndex] ?? null
-        // 席の見え方は共有のコマ表と同じ規則で決める。生徒がいる席と「出席」の記録の席を並べる(当日に出席を付けてもコマが消えない)。休・振無休・移・休日など他の記録だけの席は出さない(§P)。
+        // 席の見え方は共有のコマ表と同じ規則で決める。コマ表が出す席は全部並べる(生徒がいる席＋出・休・振無休・移・休日の記録の席・オーナー指示 2026-12-17)。
         const { visibleStudent, visibleStatus } = resolveBoardShareSeatView(student, statusEntry)
-        if (!visibleStudent || (visibleStatus && visibleStatus.status !== 'attended')) continue
+        if (!visibleStudent) continue
         const isExternalStudent = isExternalBoardShareStudent(externalStudentIds, visibleStudent)
-        const lines = resolveBoardShareSeatLines(visibleStudent, visibleStatus, { isExternalStudent })
+        const lines = resolveBoardShareSeatLines(visibleStudent, visibleStatus, { isExternalStudent, transferSourceRestDisplayEnabled })
         if (!lines) continue
         students.push({
           key: `${desk.id}-student-${studentIndex}`,
           lines,
-          dateLabel: getVisibleDateLabel(visibleStudent, visibleStatus, cell),
+          dateLabel: getVisibleDateLabel(visibleStudent, visibleStatus, cell, resolveBoardShareLinkedDestinationDateKey(visibleStatus, linkedLessonDestinationByStatusId)),
           isExternalStudent,
+          isStatus: Boolean(visibleStatus),
         })
       }
       if (students.length === 0) return
@@ -206,6 +214,28 @@ export function buildBoardShareMySchedule({ teacherName, cells, groupClassEntrie
     day.entries.push(...(groupEntriesByDateKey.get(dateKey) ?? []), ...deskEntries)
   }
   return dateKeys.map((dateKey) => dayByDateKey.get(dateKey)!)
+}
+
+/** 時間帯の文字(13:00-14:30)から始まりの時刻だけを出す(最初の「-」より前・無ければ全文)。1 行表示の左の欄の下段用。 */
+export function formatBoardShareMyScheduleStartTime(timeLabel: string) {
+  const text = timeLabel.trim()
+  const index = text.indexOf('-')
+  return (index < 0 ? text : text.slice(0, index)).trim()
+}
+
+export type BoardShareMyScheduleRow<TEntry extends { key: string } = BoardShareMyScheduleEntry> = {
+  entry: TEntry
+  dateKey: string
+  dateLabel: string
+  /** その日の最初の行(日の区切りの線を引く・2 行目以降は日付を薄くする)。 */
+  isDayStart: boolean
+}
+
+/** 日ごとの一覧を 1 コマ 1 行の並びにする(日付は全行に持たせ、日の最初の行に印をつける)。 */
+export function flagBoardShareMyScheduleRowStarts<TEntry extends { key: string } = BoardShareMyScheduleEntry>(
+  days: readonly { dateKey: string; dateLabel: string; entries: readonly TEntry[] }[],
+): BoardShareMyScheduleRow<TEntry>[] {
+  return days.flatMap((day) => day.entries.map((entry, index) => ({ entry, dateKey: day.dateKey, dateLabel: day.dateLabel, isDayStart: index === 0 })))
 }
 
 function toMonthKey(dateKey: string) {

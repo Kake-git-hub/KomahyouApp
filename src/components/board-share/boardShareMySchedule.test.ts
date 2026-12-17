@@ -3,9 +3,12 @@
 // 1 コマの中身は共有のコマ表と同じ関数(resolveBoardShareSeatLines・getVisibleDateLabel・isExternalBoardShareStudent ほか)で決める。
 import { describe, expect, it } from 'vitest'
 import type { BoardShareCell, BoardShareStatusEntry, BoardShareStudentEntry } from '../../integrations/firebase/boardShare'
+import { formatShortDateLabel } from '../schedule-board/lessonLinks'
 import type { GroupClassEntry, GroupClassEntryMap } from '../schedule-board/groupClass'
 import {
   buildBoardShareMySchedule,
+  flagBoardShareMyScheduleRowStarts,
+  formatBoardShareMyScheduleStartTime,
   filterBoardShareMyScheduleByMonth,
   formatBoardShareMonthLabel,
   getBoardShareMyScheduleStorageKey,
@@ -116,7 +119,7 @@ describe('listBoardShareTeacherNames: 講師を選ぶ欄の一覧', () => {
 })
 
 describe('buildBoardShareMySchedule: 選んだ講師のコマ', () => {
-  it('生徒が 1 人以上いる机だけ出す。講師だけの机・記録だけの机は出さない', () => {
+  it('生徒か記録がある机を出す。講師だけの机は出さない(記録だけの机も出す)', () => {
     const cells = [
       cell('2026-12-17', 1, [desk('d1', '講師A', null)]), // 講師だけ
       cell('2026-12-17', 2, [desk('d2', '講師A', [null, null], [status(), null])]), // 記録だけ
@@ -124,17 +127,10 @@ describe('buildBoardShareMySchedule: 選んだ講師のコマ', () => {
     ]
     const days = buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY })
     const entries = deskEntries(days)
-    expect(entries).toHaveLength(1)
-    expect(entries[0]).toMatchObject({ dateKey: '2026-12-17', slotNumber: 3, seatNumber: 2, slotLabel: '3限', timeLabel: '16:20-17:50' })
-    expect(entries[0].students.map((entry) => entry.lines.name)).toEqual(['生徒B'])
-  })
-
-  it('生徒がいる机でも、記録だけの席は並べない(いる生徒だけ)', () => {
-    const cells = [cell('2026-12-18', 1, [desk('d1', '講師A', [student(), null], [null, status({ name: '生徒C' })])])]
-    const entries = deskEntries(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY }))
-    expect(entries).toHaveLength(1)
-    expect(entries[0].students.map((entry) => entry.lines.name)).toEqual(['生徒A'])
-    expect(entries[0].students[0].lines.statusLabel).toBe('')
+    expect(entries).toHaveLength(2)
+    expect(entries[0]).toMatchObject({ slotNumber: 2, seatNumber: 1 })
+    expect(entries[1]).toMatchObject({ dateKey: '2026-12-17', slotNumber: 3, seatNumber: 2, slotLabel: '3限', timeLabel: '16:20-17:50' })
+    expect(entries[1].students.map((entry) => entry.lines.name)).toEqual(['生徒B'])
   })
 
   it('出席にした席(attended の記録だけの机)は生徒がいる席として出し、名前の後ろの印は「(出」', () => {
@@ -151,14 +147,46 @@ describe('buildBoardShareMySchedule: 選んだ講師のコマ', () => {
     expect(entries[0].students.map((entry) => `${entry.lines.name}${entry.lines.statusLabel}`)).toEqual(['生徒A', '生徒C(出'])
   })
 
-  it('出席以外の記録(休・振無休・移・休日)だけの机は出さない', () => {
+  it('休・振無休・移・休日の記録だけの机も出す。印はコマ表と同じ(移は表示設定 ON なら「(休」・OFF なら「(移」)', () => {
     const cells = [cell('2026-12-17', 1, [
       desk('d1', '講師A', [null, null], [status({ status: 'absent' }), null]),
       desk('d2', '講師A', [null, null], [status({ status: 'absent-no-makeup' }), null]),
       desk('d3', '講師A', [null, null], [status({ status: 'moved' }), null]),
       desk('d4', '講師A', [null, null], [status({ status: 'holiday' }), null]),
     ])]
+    const base = { teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set<string>(), today: TODAY }
+    const labels = (enabled: boolean) => deskEntries(buildBoardShareMySchedule({ ...base, transferSourceRestDisplayEnabled: enabled })).map((entry) => entry.students[0].lines.statusLabel)
+    expect(labels(false)).toEqual(['(休', '(振無休', '(移', '(休'])
+    expect(labels(true)).toEqual(['(休', '(振無休', '(休', '(休'])
+    const entries = deskEntries(buildBoardShareMySchedule(base))
+    expect(entries.every((entry) => entry.students[0].isStatus)).toBe(true)
+  })
+
+  it('生徒も記録も無い講師だけの机は出さない', () => {
+    const cells = [cell('2026-12-17', 1, [desk('d1', '講師A', null), desk('d2', '講師A', [null, null], [null, null])])]
     expect(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY })).toEqual([])
+  })
+
+  it('生徒 1 人＋休の記録 1 人の机は 2 席並び、記録の席だけ isStatus', () => {
+    const cells = [cell('2026-12-18', 1, [desk('d1', '講師A', [student(), null], [null, status({ name: '生徒C' })])])]
+    const entries = deskEntries(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY }))
+    expect(entries).toHaveLength(1)
+    expect(entries[0].students.map((entry) => `${entry.lines.name}${entry.lines.statusLabel}`)).toEqual(['生徒A', '生徒C(休'])
+    expect(entries[0].students.map((entry) => entry.isStatus)).toEqual([false, true])
+  })
+
+  it('移の記録の日付の札は、リンク先(linkedDestinationDateKey)から出る', () => {
+    const cells = [cell('2026-12-18', 1, [desk('d1', '講師A', [null, null], [status({ status: 'moved', id: 'st-moved', moveDestinationDateKey: '2026-12-21', linkedDestinationDateKey: '2026-12-22' }), null])])]
+    const entries = deskEntries(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY }))
+    expect(entries[0].students[0].dateLabel).toBe(formatShortDateLabel('2026-12-22'))
+    expect(entries[0].students[0].dateLabel).not.toBe('')
+    const map = new Map([['st-moved', { dateKey: '2026-12-23' }]])
+    const withMap = deskEntries(buildBoardShareMySchedule({
+      teacherName: '講師A',
+      cells: [cell('2026-12-18', 1, [desk('d1', '講師A', [null, null], [status({ status: 'moved', id: 'st-moved', moveDestinationDateKey: '2026-12-21' }), null])])],
+      groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY, linkedLessonDestinationByStatusId: map,
+    }))
+    expect(withMap[0].students[0].dateLabel).toBe(formatShortDateLabel('2026-12-23'))
   })
 
   it('今日より前は出さない・今日は出す', () => {
@@ -318,5 +346,26 @@ describe('覚えること(端末の localStorage・トークンごと)', () => {
     expect(resolveBoardShareStoredTeacherName(' 講師B ', ['講師A', '講師B'])).toBe('講師B')
     expect(resolveBoardShareStoredTeacherName('講師Z', ['講師A'])).toBe('')
     expect(resolveBoardShareStoredTeacherName('', ['講師A'])).toBe('')
+  })
+})
+
+describe('1 行表示の部品(オーナー指示 2026-12-17「スクロール量を減らして」)', () => {
+  it('時間帯の文字から始まりの時刻だけを取り出す(最初の区切りより前・無ければ全文・空は空)', () => {
+    expect(formatBoardShareMyScheduleStartTime('13:00-14:30')).toBe('13:00')
+    expect(formatBoardShareMyScheduleStartTime('10:00-11:00')).toBe('10:00')
+    expect(formatBoardShareMyScheduleStartTime(' 16:20 - 17:50 ')).toBe('16:20')
+    expect(formatBoardShareMyScheduleStartTime('1限')).toBe('1限')
+    expect(formatBoardShareMyScheduleStartTime('')).toBe('')
+  })
+
+  it('同じ日の最初の行だけ true(日が変わると true)', () => {
+    const days = [
+      { dateKey: '2026-12-18', dateLabel: '12/18(金)', entries: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] },
+      { dateKey: '2026-12-19', dateLabel: '12/19(土)', entries: [{ key: 'd' }] },
+    ]
+    const rows = flagBoardShareMyScheduleRowStarts(days as never)
+    expect(rows.map((row) => [row.entry.key, row.isDayStart, row.dateLabel])).toEqual([
+      ['a', true, '12/18(金)'], ['b', false, '12/18(金)'], ['c', false, '12/18(金)'], ['d', true, '12/19(土)'],
+    ])
   })
 })

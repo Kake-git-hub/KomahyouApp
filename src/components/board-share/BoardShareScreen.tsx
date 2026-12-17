@@ -360,7 +360,9 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
     groupClassEntries: payload?.groupClassEntries,
     externalStudentIds,
     today: new Date(),
-  }), [effectiveMyTeacherName, sortedCells, payload, externalStudentIds])
+    transferSourceRestDisplayEnabled,
+    linkedLessonDestinationByStatusId,
+  }), [effectiveMyTeacherName, sortedCells, payload, externalStudentIds, transferSourceRestDisplayEnabled, linkedLessonDestinationByStatusId])
   const myScheduleDaysInMonth = useMemo(() => filterBoardShareMyScheduleByMonth(myScheduleDays, effectiveMyMonthKey), [myScheduleDays, effectiveMyMonthKey])
 
   // 覚えるのは共有データを読めてから(読む前は講師の一覧が空なので、覚えた講師名を消してしまう)。一覧に無い名前は未選択で覚え直す。

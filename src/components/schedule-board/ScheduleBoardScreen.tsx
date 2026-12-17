@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { compareStudentsByCurrentGradeThenName, formatStudentSelectionLabel, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, isActiveOnDate, isExternalStudentRow, isStudentWithdrawnOnDate, resolveCurrentStudentGradeLabel, resolveScheduledStatus, resolveTeacherRosterStatus, type GradeCeiling, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from '../basic-data/basicDataModel'
+import { compareStudentsByCurrentGradeThenName, formatStudentSelectionLabel, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, isActiveOnDate, isDeskTeacherWithdrawnOnDate, isExternalStudentRow, isStudentWithdrawnOnDate, resolveCurrentStudentGradeLabel, resolveScheduledStatus, resolveTeacherRosterStatus, type GradeCeiling, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from '../basic-data/basicDataModel'
 import { getJstTodayDateKey } from '../../utils/jstDate'
 import type { AutoAssignRuleKey, AutoAssignRuleRow, AutoAssignTarget } from '../auto-assign-rules/autoAssignRuleModel'
 import { isHiddenAutoAssignRule, resolveForbiddenPeriods, resolvePeriodPriorityOrder, resolveRuleCategory } from '../auto-assign-rules/autoAssignRuleModel'
@@ -12581,14 +12581,10 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     }))
   }, [autoAssignRuleByKey, cells, isRuleApplicableCached, lectureConstraintGroups, managedStudentByAnyName, managedStudentById, managedStudentByRegisteredName, resolveBoardStudentDisplayName, resolveManagedTeacherForDesk, resolveCrossSessionRangesCached, resolvePairConstraintSeverity, resolveRegularTeacherIdsForStudentAnyDay, resolveStudentLecturePeriodCached, studentOccurrencesIndex, studentUnavailableSlotsById])
 
-  const isTeacherWithdrawnOnDate = useCallback((teacherId: string | undefined, teacherName: string, dateKey: string) => {
-    if (!teacherName) return false
-    const teacher = teacherId
-      ? teachers.find((t) => t.id === teacherId)
-      : teachers.find((t) => getTeacherDisplayName(t) === teacherName)
-    if (!teacher) return false
-    return resolveTeacherRosterStatus(teacher, dateKey) !== '在籍'
-  }, [teachers])
+  // 判定は講師日程共有(compactBoardSharePayload)と同じ純関数(spec-schedule-pdf §P-9)。ここだけ規則を書き換えない。
+  const isTeacherWithdrawnOnDate = useCallback((teacherId: string | undefined, teacherName: string, dateKey: string) => (
+    isDeskTeacherWithdrawnOnDate(teachers, teacherId, teacherName, dateKey)
+  ), [teachers])
 
   const displayCells = useMemo(() => {
     const sourceCells = isTemplateMode ? templateCells : cells

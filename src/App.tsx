@@ -41,7 +41,7 @@ import { getWeekStart, shiftDate } from './components/schedule-board/mockData'
 import { clearDeveloperCloudBackupHandle, clearPendingRemoteWorkspaceSnapshotMarker, loadAppSnapshot, loadDeveloperCloudBackupHandle, loadWorkspaceSnapshot, parseAppSnapshot, parseWorkspaceSnapshot, saveDailyWorkspaceAutoBackup, saveDeveloperCloudBackupHandle, saveWorkspaceSnapshot, serializeAppSnapshot, serializeWorkspaceSnapshot, writeWorkspaceToLocalStorageSync, type PendingRemoteWorkspaceSnapshotMarker } from './data/appSnapshotRepository'
 import type { AppScreen, AppSnapshot, AppSnapshotPayload, ClassroomScreen, ClassroomSettings as SharedClassroomSettings, PersistedBoardState, WorkspaceClassroom, WorkspaceSnapshot, WorkspaceUser } from './types/appState'
 import { formatWeeklyScheduleTitle, resolveSubmissionTokenTargetSessions, syncStudentScheduleHtml, syncTeacherScheduleHtml } from './utils/scheduleHtml'
-import { compactBoardSharePayload, publishBoardShare, selectBoardShareCells, selectBoardShareLinkResolutionCells } from './integrations/firebase/boardShare'
+import { buildBoardShareTeacherRosterKey, compactBoardSharePayload, publishBoardShare, selectBoardShareCells, selectBoardShareLinkResolutionCells } from './integrations/firebase/boardShare'
 import { getSelectableStudentSubjectsForGrade } from './utils/studentGradeSubject'
 import { useClassroomTabLock } from './utils/useClassroomTabLock'
 import { useAppVersionMonitor } from './utils/useAppVersionMonitor'
@@ -1419,6 +1419,7 @@ function AuthenticatedApp() {
   // 外部生チェックの変更は盤面を編集しないため、盤面変更ハンドラだけでは配布用盤面が古いまま残る。
   // 直前に公開した教室と外部生集合を覚えておき、同じ教室で集合が変わったときだけ追い公開する。
   const boardShareExternalStudentsRef = useRef<{ classroomId: string; signature: string } | null>(null)
+  const boardShareTeacherRosterRef = useRef<{ classroomId: string; signature: string } | null>(null)
   const publishBoardStateSnapshotRef = useRef<(state: PersistedBoardState) => void>(() => {})
   const [boardMountKey, setBoardMountKey] = useState(0)
   const [studentScheduleRange, setStudentScheduleRange] = useState<ScheduleRangePreference | null>(null)
@@ -2951,6 +2952,8 @@ function AuthenticatedApp() {
       cells: selectBoardShareCells(boardState.weeks),
       // 振替先日付は盤面の全週から解決する(共有セルは先月の同じ日の週以降だけ・緑が丘 室長指摘 2026-09-26)。
       linkResolutionCells: selectBoardShareLinkResolutionCells(boardState.weeks),
+      // 退塾日の翌日以降の机の講師名(盤面と同じ判定)と、名簿に居ない(削除済みの)講師名を空にする(spec-schedule-pdf §P-9)。名簿は共有しない。
+      teacherRoster: teachers,
       groupClassEntries: boardState.groupClassEntries ?? {},
       externalStudentIds: boardShareExternalStudentIds,
     })
@@ -2960,7 +2963,7 @@ function AuthenticatedApp() {
       // クリップボードコピー失敗は致命的でない（URL は QR とテキストで表示される）。
     }
     return url
-  }, [actingClassroom, actingClassroomId, boardShareExternalStudentIds, boardState, classroomSettings])
+  }, [actingClassroom, actingClassroomId, boardShareExternalStudentIds, boardState, classroomSettings, teachers])
 
   const publishBoardStateSnapshot = useCallback((nextBoardState: PersistedBoardState) => {
     if (!actingClassroomId || !actingClassroom) return
@@ -2982,6 +2985,8 @@ function AuthenticatedApp() {
       sharedAt: '',
       cells: sharedCells,
       linkResolutionCells: selectBoardShareLinkResolutionCells(nextBoardState.weeks),
+      // ★署名にも退塾・削除の判定を通す(通さないと退塾日を入れても署名が変わらず公開がスキップされる)。
+      teacherRoster: teachers,
     }).cells
     // 集団・外部生の変更だけでも再公開されるよう署名に含める。
     // ⚠️ externalStudentIds を署名から外すと、外部生チェックを付け外ししても署名が変わらず
@@ -3012,6 +3017,7 @@ function AuthenticatedApp() {
       sharedAt: new Date().toISOString(),
       cells: sharedCells,
       linkResolutionCells: selectBoardShareLinkResolutionCells(nextBoardState.weeks),
+      teacherRoster: teachers,
       groupClassEntries: sharedGroupClassEntries,
       externalStudentIds: boardShareExternalStudentIds,
     })
@@ -3029,7 +3035,7 @@ function AuthenticatedApp() {
           publishBoardStateSnapshotRef.current(pending)
         }
       })
-  }, [actingClassroom, actingClassroomId, boardShareExternalStudentIds, classroomSettings])
+  }, [actingClassroom, actingClassroomId, boardShareExternalStudentIds, classroomSettings, teachers])
   publishBoardStateSnapshotRef.current = publishBoardStateSnapshot
 
   // 外部生チェックを付け外ししただけでも配布用盤面を追い公開する(盤面編集を伴わないため)。
@@ -3049,6 +3055,28 @@ function AuthenticatedApp() {
     if (!currentBoardState) return
     publishBoardStateSnapshotRef.current(currentBoardState)
   }, [actingClassroomId, boardShareExternalStudentIds, boardStateRef])
+
+  // 講師名簿(退塾日・入塾日・氏名・表示名・講師の削除)を変えただけでも配布用盤面を追い公開する(退塾後・削除済みの講師名を隠すため・spec-schedule-pdf §P-9)。
+  // ★クロス教室汚染防止は外部生の追い公開(上)と同じ: 教室が切り替わった直後・初回は公開しない。同じ教室のまま鍵が変わったときだけ。
+  //   中身が同じなら publishBoardStateSnapshot の署名比較で setDoc はスキップされる。
+  //   名前の入力中に 1 文字ごと公開しないよう少し待ってから出す。待つ間に教室が変わったら出さない(effect の後片付けで止める＋発火時に教室を確かめる)。
+  const boardShareTeacherRosterKey = useMemo(() => buildBoardShareTeacherRosterKey(teachers), [teachers])
+  useEffect(() => {
+    const classroomId = actingClassroomId ?? ''
+    const signature = boardShareTeacherRosterKey
+    const previous = boardShareTeacherRosterRef.current
+    boardShareTeacherRosterRef.current = { classroomId, signature }
+    if (!classroomId) return
+    if (!previous || previous.classroomId !== classroomId) return
+    if (previous.signature === signature) return
+    const timer = window.setTimeout(() => {
+      if (actingClassroomIdRef.current !== classroomId) return
+      const currentBoardState = boardStateRef.current
+      if (!currentBoardState) return
+      publishBoardStateSnapshotRef.current(currentBoardState)
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [actingClassroomId, actingClassroomIdRef, boardShareTeacherRosterKey, boardStateRef])
 
   const handleBoardStateChange = useCallback((nextBoardState: PersistedBoardState, meta: { userInitiated: boolean } = { userInitiated: true }) => {
     // ★クロス教室汚染防止（厳守）: userInitiated:false（教室切替・ロード・受動同期）では
