@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development で作業ごとに進める（実装係 = dev-fix、レビュー = regression-reviewer）。テスト先行。手順はチェックボックス（`- [ ]`）。
 
-**状態:** オーナー承認済み（2026-12-17「その案でよい」・D1〜D13 と「決めてもらう点」3 つをこの文書の案のとおりで確定）。実装中。
+**状態:** 実装済み（開発用教室・テスト教室で先行）。実装で決めたことは spec §11-6（`docs/spec-template-conflict-v2.md`）。オーナー承認は 2026-12-17「その案でよい」（D1〜D13 と「決めてもらう点」3 つ）。
 
 **Goal:** テンプレで「同席不可」にした通常授業の机には、もう 1 人の生徒を手動でも自動割当でも置けないようにする。
 
