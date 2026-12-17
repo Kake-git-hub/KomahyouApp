@@ -4,6 +4,7 @@
 // 自動割振ルール・警告はここでは一切評価しない(2026-07-08 オーナー確定・物理的な空きのみ判定)。
 import type { SlotCell, StudentEntry } from '../schedule-board/types'
 import { formatDeskTeacherLabel } from '../../utils/deskTeacherLabel'
+import { isSeatClosedByNoCompanion, NO_COMPANION_LABEL } from '../schedule-board/noCompanion'
 
 // 移動元カード。entryId(盤面 studentSlots のエントリid)＋生徒id＋日付＋時限で特定する。
 // 名前や科目だけで特定しない(同一生徒が同コマに2科目持つケースの取り違え防止・spec §D-2-2)。
@@ -182,11 +183,14 @@ export function buildDeskPickerDesks(cell: SlotCell, resolveDisplayName?: (name:
       // 出席済みの席は studentSlots が空(名前は statusSlots に退避)でも配置不可(2026-07-09 修正)。
       // 欠席/振無休は物理的空席として選択可のまま(既存仕様)。
       const isAttended = status?.status === 'attended'
+      // 同席不可（spec-template-conflict-v2 §11）: 隣の生徒の印で閉じた席は選べない（室長の操作の画面なので理由を「同席不可」と出す）。
+      const closedByNoCompanion = isSeatClosedByNoCompanion(desk, studentIndex)
       // moved(移動元マーカー)と holiday(休日設定の表示専用記録)は「その席に人がいる」印ではないので
       // 机選択モーダルには出さない(出すと空席なのに埋まって見える)。
-      const statusLabel = !student && status && status.status !== 'moved' && status.status !== 'holiday'
+      const recordLabel = !student && status && status.status !== 'moved' && status.status !== 'holiday'
         ? `${status.status === 'attended' ? '出席' : status.status === 'absent-no-makeup' ? '振無休' : '休'} ${displayName(status.name)}`
         : ''
+      const statusLabel = recordLabel || (closedByNoCompanion ? NO_COMPANION_LABEL : '')
       return {
         studentIndex,
         occupied: Boolean(student),
@@ -194,7 +198,7 @@ export function buildDeskPickerDesks(cell: SlotCell, resolveDisplayName?: (name:
         label: student ? `${displayName(student.name)} ${student.subject}` : '',
         statusLabel,
         blockedByMemo,
-        selectable: !student && !blockedByMemo && !isAttended,
+        selectable: !student && !blockedByMemo && !isAttended && !closedByNoCompanion,
       }
     }),
   }))
@@ -231,7 +235,8 @@ export function resolveScheduleViewTargetSeat(cell: SlotCell, seat: ScheduleView
   if (!desk) return { ok: false, reason: '移動先の机が見つかりませんでした。表示が最新か「最新表示」で更新してください。' }
 
   const slotStudent = (index: number) => desk.lesson?.studentSlots[index] ?? null
-  const seatEmpty = (index: number) => !slotStudent(index) && !desk.memoSlots?.[index]
+  // 同席不可（§11）: 閉じた席は空き席にしない（指定の席が閉じていればもう一方の空き席へ・無ければ理由を返す）。
+  const seatEmpty = (index: number) => !slotStudent(index) && !desk.memoSlots?.[index] && !isSeatClosedByNoCompanion(desk, index)
 
   // --- 席を解決 ---
   // 1) 入れ替え(在席生徒を選択): その生徒がいる席を実データから探す(席の並びのズレに強い)。
@@ -249,7 +254,8 @@ export function resolveScheduleViewTargetSeat(cell: SlotCell, seat: ScheduleView
   const describe = (index: number) => {
     const student = slotStudent(index)
     if (student) return `${student.name}${student.subject ? ' ' + student.subject : ''}`
-    return desk.memoSlots?.[index] ? 'メモ' : '空き'
+    if (desk.memoSlots?.[index]) return 'メモ'
+    return isSeatClosedByNoCompanion(desk, index) ? NO_COMPANION_LABEL : '空き'
   }
   // 講師の居ない机の埋め草(講師未割当/講師未設定)は文面に出さない(オーナー指示 2026-11-07・utils/deskTeacherLabel.ts)。
   const teacherLabel = formatDeskTeacherLabel(desk.teacher)

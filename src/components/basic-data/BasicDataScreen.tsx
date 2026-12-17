@@ -27,7 +27,7 @@ import {
 import {
   normalizeRegularLessonNote,
 } from './regularLessonModel'
-import { normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook } from '../regular-template/regularLessonTemplate'
+import { formatTemplateWorkbookStudentCell, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook } from '../regular-template/regularLessonTemplate'
 import { buildDeleteConfirmation, type DeleteScope, type StudentDeletionStock, type StudentDeletionStockSummary } from './deleteGuard'
 import { applyStudentWithdrawCancel, applyStudentWithdrawToday, buildStudentWithdrawCancelConfirmation, buildStudentWithdrawConfirmation, canCancelStudentWithdrawal, canDeleteStudentFromApp, canWithdrawStudentToday, filterStudentsVisibleInBasicData, isStudentInWithdrawnRosterList, applyLockedStudentBirthDateCorrection, isStudentRowLockedByWithdrawal, markStudentDeletedFromApp } from './withdrawGuard'
 import { recordOperationTrace } from '../../utils/operationTrace'
@@ -521,10 +521,11 @@ export function buildWorkbook(xlsx: XlsxModule, bundle: BasicDataBundle) {
       時限: `${cell.slotNumber}限`,
       机: desk.deskIndex,
       講師: teacherNameById[desk.teacherId] ?? '',
-      生徒1: studentNameById[desk.students[0]?.studentId ?? ''] ?? '',
+      // 同席不可（§11 D13）: 空いている側のセルは「同席不可」（テンプレ作成の画面の Excel と同じ関数）。
+      生徒1: formatTemplateWorkbookStudentCell(desk, 0, (studentId) => studentNameById[studentId]),
       科目1: desk.students[0]?.subject ?? '',
       注記1: normalizeRegularLessonNote(desk.students[0]?.note),
-      生徒2: studentNameById[desk.students[1]?.studentId ?? ''] ?? '',
+      生徒2: formatTemplateWorkbookStudentCell(desk, 1, (studentId) => studentNameById[studentId]),
       科目2: desk.students[1]?.subject ?? '',
       注記2: normalizeRegularLessonNote(desk.students[1]?.note),
     })))

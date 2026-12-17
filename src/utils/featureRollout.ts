@@ -286,6 +286,14 @@ export const featureRolloutRegistry = {
     scope: 'development-only',
     description: 'Special-session data: optional per-grade lecture periods in the create/edit form (readers follow the session data, not this flag).',
   },
+  // 同席不可(生徒と講師の 1 対 1・docs/spec-template-conflict-v2.md §11・オーナー確定 2026-12-17)。
+  // ON: テンプレ作成の空き席に「同席不可」を置くボタンと、盤面の閉じた席の「この日だけ同席可にする」ボタンを出す。
+  // OFF: ボタンを出さない。★席を閉じる判定はデータ(生徒の項目 noCompanion)だけで決まりフラグを読まない
+  //   (フラグ OFF の教室でも、印のあるデータの席は閉じたまま)。印を持つデータは開発用教室・テスト教室にしか生まれない。
+  noCompanionSeat: {
+    scope: 'development-only',
+    description: 'Template editor "no companion" mark button and the board per-day release button. Seat blocking itself is data-driven.',
+  },
 } as const satisfies Record<string, FeatureRolloutDefinition>
 
 export type FeatureRolloutKey = keyof typeof featureRolloutRegistry

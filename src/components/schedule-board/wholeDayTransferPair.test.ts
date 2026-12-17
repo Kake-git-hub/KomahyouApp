@@ -19,6 +19,7 @@ import {
   stripWholeDayPairDerivedRecords,
 } from './wholeDayTransferPair'
 import { inferStudentOrigin, resolveStudentOrigin } from './placementOrigin'
+import { findNoCompanionViolationSeats } from './noCompanion'
 import { buildStudentStatusEntry, buildWholeDayTransferPairConfirmMessage, buildWholeDayTransferPairReleaseConfirmMessage, canReleaseWholeDayTransferPair, formatStockOriginLabel, resolveHolidayReleaseSuppressedOccurrences, computeStudentMove, computeStudentAbsentMark, clearStudentStatusFromDesk, computeClearStudentsOnDate, computeStoredLessonMakeupLedgers, prepareStudentForMove, removeStudentFromDeskLesson, resolveRemovedLessonOccurrenceKeysFor, resolveSuppressedRegularLessonOccurrenceKeys, resolveWholeDayTransferPairSourceBlockReason } from './ScheduleBoardScreen'
 import { auditTemplateLessonAccounting, describeLessonAccountingViolations } from './templateLessonAccountingOracle'
 import { collectOrphanedMakeups } from './templateTransferFollow'
@@ -1317,5 +1318,38 @@ describe('再監査 要修正-3: 解除の確認文は §9-20（移した手入�
     const message = buildWholeDayTransferPairReleaseConfirmMessage({ sourceDateKey: D, targetDateKey: D2 })
     expect(message).toContain('10/7(水) から移した手入力は 10/7(水) の元の席へ戻します（10/14(水) で後から置いたものは残ります）')
     expect(message).not.toContain('手入力はそのまま残します')
+  })
+})
+
+// 同席不可（docs/spec-template-conflict-v2.md §11・wave E-1・決定「閉じた席を見ないまま手入力を残す（止めない）」）: 作成・解除はコードを変えず、挙動をテストで固定する。
+describe('丸ごと振替の付け替え × 同席不可（wave E-1）', () => {
+  const ROWS_NC = [row('r0', 't1', 'sA', '', { noCompanion: true }), ROWS[1], ROWS[2]]
+  const trial: StudentEntry = { id: 'trial-nc', name: '体験生', grade: '中1', subject: '数', lessonType: 'trial', teacherType: 'normal', manualAdded: true, origin: 'manual' }
+  /** D の机 0: 印のある A を「この日だけ同席可」にして、隣（生徒 2）に手入力の体験生を置いた盤面。 */
+  const boardWithReleasedNeighbor = () => {
+    const board = structuredClone(remerge(buildBoard(ROWS_NC), ROWS_NC, []))
+    const desk0 = cellAt(board, D).desks[0]
+    expect(desk0.lesson?.studentSlots[0]).toMatchObject({ managedStudentId: 'sA', noCompanion: true })
+    desk0.lesson!.studentSlots[0] = { ...desk0.lesson!.studentSlots[0]!, noCompanionReleased: true }
+    desk0.lesson!.studentSlots[1] = trial
+    expect(findNoCompanionViolationSeats(desk0)).toEqual([])
+    return board
+  }
+
+  it('作成: D の手入力は D\' の同じ席へ移り消えない（閉じた席でも止めない）。D\' の A には同席不可の違反が出る（警告で見える）', () => {
+    const paired = pairedOrThrow(pairOf(boardWithReleasedNeighbor(), { rows: ROWS_NC }))
+    expect(studentAt(paired.nextWeeks, D2, 0, 1)).toMatchObject({ id: 'trial-nc', origin: 'manual' })
+    const targetDesk0 = cellAt(paired.nextWeeks, D2).desks[0]
+    expect(targetDesk0.lesson?.studentSlots[0]).toMatchObject({ managedStudentId: 'sA', noCompanion: true })
+    expect(findNoCompanionViolationSeats(targetDesk0)).toEqual([0])
+    expect(paired.summary.movedManualCount).toBe(1)
+  })
+
+  it('解除: D へ戻しても手入力は消えない（D の元の席へ戻る）', () => {
+    const paired = pairedOrThrow(pairOf(boardWithReleasedNeighbor(), { rows: ROWS_NC }))
+    const released = pairedOrThrow(releaseOf(paired.nextWeeks, paired.nextSuppressedRegularLessonOccurrences, { rows: ROWS_NC, pendingDesks: paired.nextTemplatePendingDesks }))
+    expect(studentAt(released.nextWeeks, D, 0, 1)).toMatchObject({ id: 'trial-nc' })
+    expect(released.nextWeeks.flat().flatMap((cell) => cell.desks).flatMap((desk) => desk.lesson?.studentSlots ?? []).filter((student) => student?.id === 'trial-nc')).toHaveLength(1)
+    expect(studentAt(released.nextWeeks, D, 0, 0)).toMatchObject({ managedStudentId: 'sA', noCompanion: true })
   })
 })

@@ -15,6 +15,7 @@ import type { DeskCell, DeskLesson, SlotCell, StudentEntry, StudentStatusEntry, 
 import { isManualOriginDeskTeacher, isManualOriginStudent, resolveStudentOrigin } from './placementOrigin'
 import { hasRealDeskTeacher, isDeskTeacherPlaceholder } from '../../utils/deskTeacherLabel'
 import { parseOriginSlotNumberFromLabel } from './makeupStock'
+import { applyTemplateNoCompanionMark, isSeatClosedByNoCompanion } from './noCompanion'
 import {
   buildTemplatePendingDeskKey,
   type TemplatePendingDesk,
@@ -289,7 +290,8 @@ export function collectManualFirstBlockedLessons(params: {
 export type TemplateManualFirstSkip = { student: StudentEntry; dateKey: string; slotNumber: number; deskIndex: number }
 
 /** 席に入る手入力の 1 件（生徒かメモ）。 */
-type ManualSeatItem = { kind: 'student'; student: StudentEntry; seat: number } | { kind: 'memo'; memo: string; seat: number }
+// upper: 上段（盤面の机）に居た手入力か（下段＝保留から来たものは false）。同席不可の閉じた席に「そのまま残す」のは上段に居たものだけ（§11 D4）。
+type ManualSeatItem = { kind: 'student'; student: StudentEntry; seat: number; upper: boolean } | { kind: 'memo'; memo: string; seat: number; upper: boolean }
 
 // checklistPrepTeacher（確認リストの準備で置いた講師の印・§E-2-4-2）も講師の項目として一緒に動かす（テンプレの講師に替わると外れる・下の行の講師へ移る）。
 const TEACHER_FIELD_KEYS = ['teacher', 'manualTeacher', 'teacherAssignmentSource', 'teacherAssignmentSessionId', 'teacherAssignmentTeacherId', 'checklistPrepTeacher'] as const
@@ -348,16 +350,16 @@ function cloneStatus(entry: StudentStatusEntry): StudentStatusEntry {
 function collectManualSeatItems(desk: DeskCell, pending: TemplatePendingDesk | undefined, dateKey: string): { items: ManualSeatItem[]; discardedTemplateStudents: StudentEntry[] } {
   const items: ManualSeatItem[] = []
   const discardedTemplateStudents: StudentEntry[] = []
-  const take = (lesson: DeskLesson | undefined, memos: MemoPair | undefined) => {
+  const take = (lesson: DeskLesson | undefined, memos: MemoPair | undefined, upper: boolean) => {
     ;(lesson?.studentSlots ?? []).forEach((student, seat) => {
       if (!student) return
-      if (resolveStudentOriginOnDate(student, dateKey) === 'manual') items.push({ kind: 'student', student: { ...student }, seat })
+      if (resolveStudentOriginOnDate(student, dateKey) === 'manual') items.push({ kind: 'student', student: { ...student }, seat, upper })
       else discardedTemplateStudents.push(student)
     })
-    ;(memos ?? []).forEach((memo, seat) => { if (hasMemoText(memo)) items.push({ kind: 'memo', memo, seat }) })
+    ;(memos ?? []).forEach((memo, seat) => { if (hasMemoText(memo)) items.push({ kind: 'memo', memo, seat, upper }) })
   }
-  take(desk.lesson, desk.memoSlots)
-  take(pending?.lower.lesson, pending?.lower.memoSlots)
+  take(desk.lesson, desk.memoSlots, true)
+  take(pending?.lower.lesson, pending?.lower.memoSlots, false)
   return { items, discardedTemplateStudents }
 }
 
@@ -410,14 +412,21 @@ function applyRulesToDesk(params: {
   const upperMemos: MemoPair = [null, null]
   const lowerSlots: StudentPair = [null, null]
   const lowerMemos: MemoPair = [null, null]
-  if (templateLesson) templateLesson.studentSlots.forEach((student, seat) => { if (student) upperSlots[seat] = { ...student } })
+  // 同席不可（§11・§1-1 #18/#19）: 印はテンプレのとおり、盤面の「この日だけ同席可」（同じコマのテンプレ由来の同じ生徒×科目）は印が残る間だけ引き継ぐ
+  // （再マージの mergeManagedStudentIdentity と同じ applyTemplateNoCompanionMark を通す＝不動点・INV-03）。席の閉じ具合はこの後の手入力の置き場に効く。
+  if (templateLesson) templateLesson.studentSlots.forEach((student, seat) => { if (student) upperSlots[seat] = carryNoCompanionRelease(student, cell) })
   const upperFree = (seat: number) => !upperSlots[seat] && upperMemos[seat] == null
   let overflow = false
   const ordered = [...items.filter((item) => item.kind === 'student'), ...items.filter((item) => item.kind === 'memo')]
   for (const item of ordered) {
     let placed = false
     for (const seat of [item.seat, item.seat === 0 ? 1 : 0]) {
-      if (upperFree(seat)) {
+      // 同席不可（§11 D4）: 上段に居た手入力は、元の席が閉じた席でもそのまま（消さない・動かさない）。それ以外（もう一方の席へ回す・下段から上げる）は
+      // 閉じた席の上段を空きと数えない（下段＝保留に置く）。
+      const keepsOwnUpperSeat = item.upper && seat === item.seat
+      // 盤面の机の出欠記録も渡す（同席不可の生徒が出席済みで席が空いた机も、隣は閉じた席・wave D-6。判定は noCompanion.ts の seatOccupant）。
+      const closedSeat = !keepsOwnUpperSeat && isSeatClosedByNoCompanion({ lesson: { id: '', studentSlots: upperSlots }, statusSlots: desk.statusSlots }, seat)
+      if (upperFree(seat) && !closedSeat) {
         if (item.kind === 'memo') upperMemos[seat] = item.memo
         else upperSlots[seat] = item.student
         placed = true
@@ -541,6 +550,19 @@ function applyRulesToDesk(params: {
     ? { ...pending, lower: nextLower }
     : { lower: nextLower, effectiveStartDate: params.effectiveStartDate, createdAt: params.createdAt }
   return { desk: nextDesk, pending: nextPending, seatPending, teacherPending: Boolean(lowerTeacher), overflow: false }
+}
+
+/**
+ * 同席不可（§11）: 新テンプレで置き直すテンプレの生徒へ、盤面（同じコマの上段）のテンプレ由来の同じ生徒×科目の「この日だけ同席可」を引き継ぐ。
+ * 印の有無はテンプレのとおり（テンプレに印が無ければ両方消える）。印の無い生徒は今と同じ写し（項目を足さない）。
+ */
+function carryNoCompanionRelease(templateStudent: StudentEntry, cell: Pick<SlotCell, 'desks' | 'dateKey'>): StudentEntry {
+  // 印の有無は見ない（テンプレに印が無ければ applyTemplateNoCompanionMark が両方消す・wave D-2: 印の直読みを減らす）。
+  const released = cell.desks.some((desk) => liveStudents(desk.lesson).some((student) => (
+    student.noCompanionReleased === true && student.subject === templateStudent.subject && isSameTemplateStudent(student, templateStudent)
+    && resolveStudentOriginOnDate(student, cell.dateKey) === 'template'
+  )))
+  return applyTemplateNoCompanionMark({ ...templateStudent, ...(released ? { noCompanionReleased: true as const } : {}) }, templateStudent)
 }
 
 function seatOfStudentIn(lesson: DeskLesson | undefined, student: StudentEntry) {

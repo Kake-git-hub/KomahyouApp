@@ -1,6 +1,7 @@
 import { getStudentDisplayName, getTeacherDisplayName, resolveScheduledStatus, resolveTeacherRosterStatus, type StudentRow, type TeacherRow } from '../basic-data/basicDataModel'
 import { normalizeRegularLessonNote, normalizeRegularLessonStudentColumns, resolveOperationalSchoolYear, resolveSchoolYearDateRange, type RegularLessonRow } from '../basic-data/regularLessonModel'
 import type { DeskCell, GradeLabel, SlotCell, StudentEntry, SubjectLabel } from '../schedule-board/types'
+import { findNoCompanionViolationSeats, isSeatClosedByNoCompanion, NO_COMPANION_LABEL, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE } from '../schedule-board/noCompanion'
 import { resolveDisplayedSubjectForBirthDate, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 
 type XlsxModule = typeof import('xlsx')
@@ -9,6 +10,11 @@ export type RegularLessonTemplateStudent = {
   studentId: string
   subject: SubjectLabel
   note?: string
+  /**
+   * 同席不可（docs/spec-template-conflict-v2.md §11・D1/D2）: この通常授業の机にほかの生徒を置かない。生徒が 1 人だけの机でだけ意味を持つ
+   * （2 人の机では正規化・テンプレ作成の画面との往復で落とす）。true 以外の値は落とす。
+   */
+  noCompanion?: true
 }
 
 export type RegularLessonTemplateDesk = {
@@ -173,7 +179,20 @@ function normalizeTemplateStudent(student: RegularLessonTemplateStudent | null |
     studentId: student.studentId,
     subject: subjectOptions.includes(student.subject) ? student.subject : '英',
     note: normalizeRegularLessonNote(student.note),
+    // 同席不可の印（§11）。true だけを残す（印の無い生徒は項目を足さない＝今と同じデータ）。
+    ...(student.noCompanion === true ? { noCompanion: true as const } : {}),
   }
+}
+
+/** 同席不可の印は生徒が 1 人だけの机でだけ残す（2 人の机は印を落とす・§11 D2）。入力は変えない。 */
+function dropNoCompanionOnSharedDesk(students: RegularLessonTemplateDesk['students']): RegularLessonTemplateDesk['students'] {
+  if (!students[0] || !students[1]) return students
+  if (!students[0].noCompanion && !students[1].noCompanion) return students
+  const strip = (student: RegularLessonTemplateStudent): RegularLessonTemplateStudent => {
+    const { noCompanion: _mark, ...rest } = student
+    return rest
+  }
+  return [strip(students[0]), strip(students[1])]
 }
 
 function normalizeDayOfWeek(value: number) {
@@ -218,10 +237,10 @@ export function normalizeRegularLessonTemplate(template: RegularLessonTemplate |
           return {
             deskIndex,
             teacherId: existingDesk?.teacherId ?? '',
-            students: [
+            students: dropNoCompanionOnSharedDesk([
               normalizeTemplateStudent(existingDesk?.students?.[0]),
               normalizeTemplateStudent(existingDesk?.students?.[1]),
-            ],
+            ]),
             // 確認リストの準備の印（§E-2-4-3）。保存の基準・次の準備の土台（resolveTemplateDiffBaseline）を通っても残す。
             ...resolveChecklistPrepTemplateTeacherMark(existingDesk),
           }
@@ -267,10 +286,10 @@ export function filterTemplateParticipantsForReferenceDate(params: {
         return {
           ...rest,
           teacherId,
-          students: desk.students.map((student) => {
+          students: dropNoCompanionOnSharedDesk(desk.students.map((student) => {
             if (!student?.studentId) return null
             return visibleStudentIds.has(student.studentId) ? normalizeTemplateStudent(student) : null
-          }) as RegularLessonTemplateDesk['students'],
+          }) as RegularLessonTemplateDesk['students']),
           // 退塾で講師を外した机の印は落とす（印は今の講師と同じときだけ・§E-2-4-3）。
           ...resolveChecklistPrepTemplateTeacherMark({ teacherId, checklistPrepTeacherId: _mark }),
         }
@@ -324,6 +343,8 @@ export function buildRegularLessonsFromTemplate(params: {
       const student1Row = student1 ? studentById.get(student1.studentId) : null
       const student2Row = student2 ? studentById.get(student2.studentId) : null
       const referenceDate = sharedStartDate
+      // 同席不可（§11）: 生徒が 1 人だけの机の印を行へ運ぶ（生徒 2 の席に居ても normalizeRegularLessonStudentColumns が生徒 1 へ寄せ、印は行に残る）。
+      const soleStudent = student1 && !student2 ? student1 : (!student1 && student2 ? student2 : null)
 
       rows.push({
         id: `template_${schoolYear}_${cell.dayOfWeek}_${cell.slotNumber}_${desk.deskIndex}`,
@@ -345,6 +366,7 @@ export function buildRegularLessonsFromTemplate(params: {
         nextSubject2: '',
         dayOfWeek: cell.dayOfWeek,
         slotNumber: cell.slotNumber,
+        ...(soleStudent?.noCompanion === true ? { noCompanion: true } : {}),
       })
     }
   }
@@ -361,6 +383,16 @@ export function buildRegularLessonsFromTemplate(params: {
       return a.index - b.index
     })
     .map((entry) => entry.row)
+}
+
+/**
+ * テンプレの Excel の「生徒1」「生徒2」のセルの値（§11 D13）。生徒が居れば名前、居なくて隣の生徒に同席不可の印があれば「同席不可」、どちらでもなければ空欄。
+ * テンプレ作成の画面の Excel 出力と基本データの Excel 出力が同じこの 1 つを通す（取り込みは parseRegularLessonTemplateWorkbook が同じ文字列を印として読む）。
+ */
+export function formatTemplateWorkbookStudentCell(desk: Pick<RegularLessonTemplateDesk, 'students'>, seat: 0 | 1, resolveStudentName: (studentId: string) => string | undefined) {
+  const student = desk.students[seat]
+  if (student?.studentId) return resolveStudentName(student.studentId) ?? ''
+  return desk.students[seat === 0 ? 1 : 0]?.noCompanion === true ? NO_COMPANION_LABEL : ''
 }
 
 export function buildRegularLessonTemplateWorkbook(xlsx: XlsxModule, params: {
@@ -394,10 +426,10 @@ export function buildRegularLessonTemplateWorkbook(xlsx: XlsxModule, params: {
       時限: `${cell.slotNumber}限`,
       机: desk.deskIndex,
       講師: teacherNameById.get(desk.teacherId) ?? '',
-      生徒1: studentNameById.get(desk.students[0]?.studentId ?? '') ?? '',
+      生徒1: formatTemplateWorkbookStudentCell(desk, 0, (studentId) => studentNameById.get(studentId)),
       科目1: desk.students[0]?.subject ?? '',
       注記1: normalizeRegularLessonNote(desk.students[0]?.note),
-      生徒2: studentNameById.get(desk.students[1]?.studentId ?? '') ?? '',
+      生徒2: formatTemplateWorkbookStudentCell(desk, 1, (studentId) => studentNameById.get(studentId)),
       科目2: desk.students[1]?.subject ?? '',
       注記2: normalizeRegularLessonNote(desk.students[1]?.note),
     }))),
@@ -467,15 +499,20 @@ export function parseRegularLessonTemplateWorkbook(xlsx: XlsxModule, workbook: i
     const desk = cell?.desks[deskIndex - 1]
     if (!cell || !desk) continue
 
-    const student1Id = studentIdByName.get(String(row['生徒1'] ?? '').trim()) ?? ''
-    const student2Id = studentIdByName.get(String(row['生徒2'] ?? '').trim()) ?? ''
+    const student1Text = String(row['生徒1'] ?? '').trim()
+    const student2Text = String(row['生徒2'] ?? '').trim()
+    const student1Id = studentIdByName.get(student1Text) ?? ''
+    const student2Id = studentIdByName.get(student2Text) ?? ''
     const subject1 = String(row['科目1'] ?? '').trim() as SubjectLabel
     const subject2 = String(row['科目2'] ?? '').trim() as SubjectLabel
+    // 同席不可（§11 D13）: 空いている側の生徒のセルが「同席不可」なら、隣の生徒の授業に印を付ける（生徒の名前として引けた文字列は生徒を優先）。
+    const student1Mark = !student2Id && student2Text === NO_COMPANION_LABEL ? { noCompanion: true as const } : {}
+    const student2Mark = !student1Id && student1Text === NO_COMPANION_LABEL ? { noCompanion: true as const } : {}
 
     desk.teacherId = teacherIdByName.get(String(row['講師'] ?? '').trim()) ?? ''
     desk.students = [
-      student1Id ? { studentId: student1Id, subject: subjectOptions.includes(subject1) ? subject1 : '英', note: normalizeRegularLessonNote(String(row['注記1'] ?? '')) } : null,
-      student2Id ? { studentId: student2Id, subject: subjectOptions.includes(subject2) ? subject2 : '英', note: normalizeRegularLessonNote(String(row['注記2'] ?? '')) } : null,
+      student1Id ? { studentId: student1Id, subject: subjectOptions.includes(subject1) ? subject1 : '英', note: normalizeRegularLessonNote(String(row['注記1'] ?? '')), ...student1Mark } : null,
+      student2Id ? { studentId: student2Id, subject: subjectOptions.includes(subject2) ? subject2 : '英', note: normalizeRegularLessonNote(String(row['注記2'] ?? '')), ...student2Mark } : null,
     ]
   }
 
@@ -532,6 +569,7 @@ export function buildTemplateBoardCells(params: {
                 subject: student1.subject,
                 lessonType: 'regular' as const,
                 teacherType: 'normal' as const,
+                ...(student1.noCompanion === true ? { noCompanion: true } : {}),
               } : null,
               student2?.studentId && student2Row ? {
                 id: `${cellId}_s2_${desk.deskIndex}`,
@@ -543,6 +581,7 @@ export function buildTemplateBoardCells(params: {
                 subject: student2.subject,
                 lessonType: 'regular' as const,
                 teacherType: 'normal' as const,
+                ...(student2.noCompanion === true ? { noCompanion: true } : {}),
               } : null,
             ] as [import('../schedule-board/types').StudentEntry | null, import('../schedule-board/types').StudentEntry | null],
           } : undefined,
@@ -550,6 +589,13 @@ export function buildTemplateBoardCells(params: {
       }),
     }
   })
+}
+
+/** 盤面の「この日だけ同席可」（noCompanionReleased）はその日だけの印なので、テンプレへは写さない（印 noCompanion は写す・§11 D3）。 */
+function withoutNoCompanionRelease(student: StudentEntry): StudentEntry {
+  if (!('noCompanionReleased' in student)) return student
+  const { noCompanionReleased: _released, ...rest } = student
+  return rest
 }
 
 export function copyBoardCellsForTemplate(cells: SlotCell[]): SlotCell[] {
@@ -573,10 +619,10 @@ export function copyBoardCellsForTemplate(cells: SlotCell[]): SlotCell[] {
         const s0 = desk.lesson?.studentSlots[0]
         const s1 = desk.lesson?.studentSlots[1]
         const regular0: StudentEntry | null = s0 && s0.lessonType === 'regular'
-          ? { ...s0, id: `${templateCellId}_s0_${deskIdx}` }
+          ? withoutNoCompanionRelease({ ...s0, id: `${templateCellId}_s0_${deskIdx}` })
           : null
         const regular1: StudentEntry | null = s1 && s1.lessonType === 'regular'
-          ? { ...s1, id: `${templateCellId}_s1_${deskIdx}` }
+          ? withoutNoCompanionRelease({ ...s1, id: `${templateCellId}_s1_${deskIdx}` })
           : null
         const hasContent = Boolean(desk.teacher) || Boolean(regular0) || Boolean(regular1)
         const result: DeskCell = {
@@ -625,10 +671,11 @@ export function convertTemplateCellsToTemplate(params: {
         return {
           deskIndex: idx + 1,
           teacherId,
-          students: [
-            s0 ? { studentId: s0.managedStudentId ?? studentIdByName.get(s0.name) ?? '', subject: s0.subject, note: normalizeRegularLessonNote(s0.noteSuffix) } : null,
-            s1 ? { studentId: s1.managedStudentId ?? studentIdByName.get(s1.name) ?? '', subject: s1.subject, note: normalizeRegularLessonNote(s1.noteSuffix) } : null,
-          ],
+          // 同席不可の印（§11）: 1 人だけの机の印は残す。2 人の机は落とす（dropNoCompanionOnSharedDesk）。
+          students: dropNoCompanionOnSharedDesk([
+            s0 ? { studentId: s0.managedStudentId ?? studentIdByName.get(s0.name) ?? '', subject: s0.subject, note: normalizeRegularLessonNote(s0.noteSuffix), ...(s0.noCompanion === true ? { noCompanion: true as const } : {}) } : null,
+            s1 ? { studentId: s1.managedStudentId ?? studentIdByName.get(s1.name) ?? '', subject: s1.subject, note: normalizeRegularLessonNote(s1.noteSuffix), ...(s1.noCompanion === true ? { noCompanion: true as const } : {}) } : null,
+          ]),
           // 確認リストの準備の印（§E-2-4-3）: 何も変えずに保存し直しても残す。講師を替えた机（今の講師が印の講師と違う）は落とす。
           ...resolveChecklistPrepTemplateTeacherMark({ teacherId, checklistPrepTeacherId: desk.checklistPrepTemplateTeacherId }),
         }
@@ -649,4 +696,80 @@ export function convertTemplateCellsToTemplate(params: {
     savedAt: new Date().toISOString(),
     cells: resultCells,
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// テンプレ作成の画面の同席不可（docs/spec-template-conflict-v2.md §11・D1/D2/D6）
+// 席が閉じているかの判定は noCompanion.ts の関数だけで行う（ここで student.noCompanion を読んで判定しない）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+const otherTemplateSeat = (seat: number): 0 | 1 => (seat === 0 ? 1 : 0)
+
+/** この席に「同席不可」を置けるか（D2: 生徒がちょうど 1 人の机の空いている席で、まだ閉じていない）。 */
+export function canSetTemplateEditorNoCompanion(desk: DeskCell | null | undefined, emptySeat: number) {
+  const slots = desk?.lesson?.studentSlots
+  if (!slots || (emptySeat !== 0 && emptySeat !== 1)) return false
+  if (slots[emptySeat] || !slots[otherTemplateSeat(emptySeat)]) return false
+  return !isSeatClosedByNoCompanion(desk, emptySeat)
+}
+
+/** テンプレ作成の画面で、机の空いている席に「同席不可」を置く。生徒がちょうど 1 人の机の空席でなければ null。入力は変えない。 */
+export function setTemplateEditorNoCompanion(desk: DeskCell, emptySeat: number): DeskCell | null {
+  if (!canSetTemplateEditorNoCompanion(desk, emptySeat) || !desk.lesson) return null
+  const neighborSeat = otherTemplateSeat(emptySeat)
+  const slots: [StudentEntry | null, StudentEntry | null] = [desk.lesson.studentSlots[0], desk.lesson.studentSlots[1]]
+  slots[neighborSeat] = { ...slots[neighborSeat]!, noCompanion: true }
+  return { ...desk, lesson: { ...desk.lesson, studentSlots: slots } }
+}
+
+/** 「同席不可を解除」。閉じた席でなければ null。入力は変えない。 */
+export function clearTemplateEditorNoCompanion(desk: DeskCell, closedSeat: number): DeskCell | null {
+  if (!isSeatClosedByNoCompanion(desk, closedSeat) || !desk.lesson) return null
+  const neighborSeat = otherTemplateSeat(closedSeat)
+  const slots: [StudentEntry | null, StudentEntry | null] = [desk.lesson.studentSlots[0], desk.lesson.studentSlots[1]]
+  const { noCompanion: _mark, noCompanionReleased: _released, ...rest } = slots[neighborSeat]!
+  slots[neighborSeat] = rest
+  return { ...desk, lesson: { ...desk.lesson, studentSlots: slots } }
+}
+
+/**
+ * テンプレ作成の画面の「編集」で生徒を別の生徒へ替えたら、印（同席不可・この日だけ同席可）を落とす（wave B-1）。
+ * 印は授業 1 件（生徒 × 科目 …）に付くので、別の生徒は別の授業。科目だけ・メモだけの変更（同じ生徒）では残す。
+ * 同じ生徒かは、両方に生徒 ID があれば ID、無ければ名前で比べる。印の無い生徒は after をそのまま返す。
+ */
+export function dropTemplateEditorNoCompanionOnStudentChange(before: StudentEntry, after: StudentEntry): StudentEntry {
+  if (!('noCompanion' in after) && !('noCompanionReleased' in after)) return after
+  const sameStudent = before.managedStudentId && after.managedStudentId
+    ? before.managedStudentId === after.managedStudentId
+    : before.name === after.name
+  if (sameStudent) return after
+  const { noCompanion: _mark, noCompanionReleased: _released, ...rest } = after
+  return rest
+}
+
+/** テンプレ作成の画面の空いている席を押したとき、メニューを開かずに出す文言（wave B-2）。フラグ OFF の教室の閉じた席だけ（ON はメニューに「同席不可を解除」が出る）。 */
+export function resolveTemplateEmptySeatClickBlock(desk: DeskCell | null | undefined, seat: number, noCompanionSeatEnabled: boolean): string | null {
+  if (noCompanionSeatEnabled) return null
+  return isSeatClosedByNoCompanion(desk, seat) ? NO_COMPANION_SEAT_BLOCKED_MESSAGE : null
+}
+
+/**
+ * テンプレ作成の画面の生徒の移動（入れ替えを含む）が同席不可に反するか。反するなら画面に出す文言、反しなければ null（D6）。
+ * 移動の結果の 2 つの机（同じ机なら 1 つ）に「印が効いているのに隣に生徒が居る」席ができれば止める。
+ * 閉じた席へ置こうとした（移動先の席が閉じている）ときは「同席不可の席には置けません」、それ以外（印のある生徒をほかの生徒の居る机へ）は移動の文言。
+ */
+export function resolveTemplateEditorMoveNoCompanionBlock(params: { sourceDesk: DeskCell; sourceSeat: number; targetDesk: DeskCell; targetSeat: number; sameDesk: boolean }): string | null {
+  const { sourceDesk, sourceSeat, targetDesk, targetSeat, sameDesk } = params
+  const sourceSlots: [StudentEntry | null, StudentEntry | null] = [sourceDesk.lesson?.studentSlots[0] ?? null, sourceDesk.lesson?.studentSlots[1] ?? null]
+  const targetSlots: [StudentEntry | null, StudentEntry | null] = sameDesk ? sourceSlots : [targetDesk.lesson?.studentSlots[0] ?? null, targetDesk.lesson?.studentSlots[1] ?? null]
+  const moving = sourceSlots[sourceSeat]
+  if (!moving) return null
+  const displaced = targetSlots[targetSeat]
+  sourceSlots[sourceSeat] = null
+  targetSlots[targetSeat] = moving
+  if (displaced) sourceSlots[sourceSeat] = displaced
+  const breaks = findNoCompanionViolationSeats({ lesson: { id: '', studentSlots: targetSlots } }).length > 0
+    || (!sameDesk && findNoCompanionViolationSeats({ lesson: { id: '', studentSlots: sourceSlots } }).length > 0)
+  if (!breaks) return null
+  return isSeatClosedByNoCompanion(targetDesk, targetSeat) ? NO_COMPANION_SEAT_BLOCKED_MESSAGE : NO_COMPANION_MOVE_BLOCKED_MESSAGE
 }

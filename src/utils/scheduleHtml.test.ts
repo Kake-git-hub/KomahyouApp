@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildCombinedRegularLessonsFromHistory, buildExpectedRegularOccurrences, buildSerializedScheduleCountAdjustments, buildStudentLecturePeriodsPayload, computeDeskPickerFitScale, openAllScheduleHtml, openStudentScheduleHtml, openTeacherScheduleHtml , resolveDisplayedOverlappingSession } from './scheduleHtml'
+import { buildCombinedRegularLessonsFromHistory, buildExpectedRegularOccurrences, buildStudentPayload, buildTeacherPayload, buildSerializedScheduleCountAdjustments, buildStudentLecturePeriodsPayload, computeDeskPickerFitScale, openAllScheduleHtml, openStudentScheduleHtml, openTeacherScheduleHtml , resolveDisplayedOverlappingSession } from './scheduleHtml'
 import { buildStudentAssignments, buildTeacherAssignments, collectStudentMakeupRows, collectTeacherAssignmentEntries, scheduleLessonTypeLabels } from './scheduleViewData'
 import type { SchedulePayload } from './scheduleHtml'
 import { computeTeacherMove } from '../components/schedule-board/ScheduleBoardScreen'
@@ -5832,5 +5832,52 @@ describe('学年ごとの講習期間', () => {
     const run = await runStudentSchedule([makeSpringSession()], 's_m2')
     const optionTexts = Array.from(run.document.querySelectorAll('option')).map((option) => option.textContent ?? '')
     expect(optionTexts.some((text) => text.includes('春期講習 (3月20日 - 4月14日)'))).toBe(true)
+  })
+})
+
+/** 同席不可（§11・D10）の固定用: 生徒らしいオブジェクト（managedStudentId / studentId / student1Id を持つ）すべてに印と「この日だけ同席可」を付けた写し。 */
+function withNoCompanionEverywhere<T>(value: T): T {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk)
+    if (!node || typeof node !== 'object') return node
+    const next: Record<string, unknown> = Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]))
+    if ('managedStudentId' in next || 'studentId' in next || 'student1Id' in next) next.noCompanion = true
+    if ('managedStudentId' in next) next.noCompanionReleased = true
+    return next
+  }
+  return walk(value) as T
+}
+
+describe('同席不可は生徒日程表・講師日程表に出さない（spec-template-conflict-v2 §11・D10・Task 8）', async () => {
+  const fixture = await import('./parentSchedule.fixture')
+  const { buildStudentSheetViewModel, buildTeacherSheetViewModel } = await import('./scheduleViewData')
+  const cells = [...fixture.parentScheduleFixtureWeek0907, ...fixture.parentScheduleFixtureWeek0914, ...fixture.parentScheduleFixtureWeek0928]
+  const base = {
+    defaultStartDate: '2026-09-07', defaultEndDate: '2026-10-04', titleLabel: 'nc',
+    classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
+    students: fixture.parentScheduleFixtureStudents, teachers: fixture.parentScheduleFixtureTeachers, regularLessons: fixture.parentScheduleFixtureRegularLessons,
+  }
+  const range = { startDate: '2026-09-07', endDate: '2026-10-04', todayKey: '2026-09-14' }
+
+  it('生徒日程表: 印つきの盤面・授業行でも、HTML の元データ（payload）と回数を含む表示の形は印の無い入力と同じ', () => {
+    const plain = buildStudentPayload({ ...base, cells })
+    const marked = buildStudentPayload({ ...base, cells: withNoCompanionEverywhere(cells), regularLessons: withNoCompanionEverywhere(base.regularLessons) })
+    expect(JSON.stringify(marked)).not.toContain('noCompanion')
+    expect(marked).toEqual(plain)
+    expect(buildStudentSheetViewModel(plain, { ...range, studentId: 's001' })?.regularCountRows.length).toBeGreaterThan(0)
+    for (const studentId of ['s001', 's002', 's003']) {
+      expect(buildStudentSheetViewModel(marked, { ...range, studentId })).toEqual(buildStudentSheetViewModel(plain, { ...range, studentId }))
+    }
+  })
+
+  it('講師日程表: 印つきの盤面・授業行でも、payload と表示の形（回数を含む）は印の無い入力と同じ', () => {
+    const plain = buildTeacherPayload({ ...base, cells })
+    const marked = buildTeacherPayload({ ...base, cells: withNoCompanionEverywhere(cells), regularLessons: withNoCompanionEverywhere(base.regularLessons) })
+    expect(JSON.stringify(marked)).not.toContain('noCompanion')
+    expect(marked).toEqual(plain)
+    expect(buildTeacherSheetViewModel(plain, { ...range, teacherId: 't001' })?.rows.some((row) => row.cells.some((cell) => cell.people.length > 0))).toBe(true)
+    for (const teacherId of ['t001', 't002']) {
+      expect(buildTeacherSheetViewModel(marked, { ...range, teacherId })).toEqual(buildTeacherSheetViewModel(plain, { ...range, teacherId }))
+    }
   })
 })

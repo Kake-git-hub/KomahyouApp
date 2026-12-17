@@ -1717,6 +1717,28 @@ describe('INV-02 × テンプレ差分反映: 印のある机の中身は保存�
     })
   })
 
+  // 同席不可（spec-template-conflict-v2 §11・D4/D3）: テンプレで印を付けた生徒の隣に居る手入力は、保存でも再マージでも消えない・動かない。
+  // 盤面の「この日だけ同席可」（手入力）は保存の反映で残る（saveAndRemerge が再マージ 2 回の不動点も見る）。
+  describe('同席不可（§11）: 印のある生徒の机の手入力と「この日だけ同席可」', () => {
+    const markedRows = (rows: RegularLessonRow[]) => rows.map((item, index) => (index === 0 ? { ...item, noCompanion: true as const } : item))
+    it.each(studentMarks)('印のある生徒の隣の席に %s → 1 行のまま残る（閉じた席でも消さない・動かさない）', (_label, overrides) => {
+      const neighbor = (desk: DeskCell): DeskCell => ({ ...desk, lesson: { ...desk.lesson!, studentSlots: [desk.lesson!.studentSlots[0], entry('sM', overrides)] } })
+      const { desk0, lower } = saveAndRemerge(board(neighbor), markedRows(ROWS_WITH_C))
+      expect(desk0.lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual(['sC', 'sM'])
+      expect(desk0.lesson?.studentSlots[0]?.noCompanion).toBe(true)
+      expect(lower).toBeUndefined()
+    })
+
+    it('「この日だけ同席可」にした生徒は、印を残したテンプレの保存で同席可のまま（印を外す保存で一緒に消える）', () => {
+      const released = (desk: DeskCell): DeskCell => ({ ...desk, lesson: { ...desk.lesson!, studentSlots: [{ ...desk.lesson!.studentSlots[0]!, noCompanion: true, noCompanionReleased: true }, null] } })
+      const kept = saveAndRemerge(board(released), markedRows(ROWS_SAME_A_NEW_TEACHER)).desk0.lesson?.studentSlots[0]
+      expect(kept).toMatchObject({ managedStudentId: 'sA', noCompanion: true, noCompanionReleased: true })
+      const cleared = saveAndRemerge(board(released), ROWS_SAME_A_NEW_TEACHER).desk0.lesson?.studentSlots[0]
+      expect(cleared?.managedStudentId).toBe('sA')
+      expect(cleared).not.toHaveProperty('noCompanionReleased')
+    })
+  })
+
   // INV-02 × 同日移動の写し（Q36・オーナー指示 2026-10-03「テンプレですでに入っていた生徒を一つ早い時限に移動して、反映したら移動元のコマにも
   // 移動先のコマにも両方表示された」「まだ通常同士なのに保留扱いになっています」）:
   // 旧テンプレの通常授業を同じ日の中で動かした写し（手動追加でない regular で sameDayMoveSourceDate／makeupSourceDate がその日）は手入力データではなく

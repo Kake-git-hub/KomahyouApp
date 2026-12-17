@@ -3041,6 +3041,16 @@ tr.sa-group-row td {
   font-weight: 600;
 }
 
+/* 同席不可（docs/spec-template-conflict-v2.md §11・D10）: 隣の生徒の授業に同席不可の印がある空き席。盤面とテンプレ作成の画面だけグレーで「同席不可」。
+   盤面 PDF は stripTemplatePendingLowerForPdf がクラスと文字を外す。 */
+.sa-student.sa-no-companion-seat {
+  background: #eceff1;
+}
+.sa-no-companion-label {
+  color: #78909c;
+  font-weight: 600;
+}
+
 /* A-12（オーナー決定 2026-11-01・spec-template-behavior §H Q36）: 同日移動の写し（日の中で手で動かした通常授業）で、テンプレが同じ日の別のコマにも
    同じ授業を置く／テンプレに無くなったもの。手入力データとして残し、保留と同じ緑＋左の縦線で知らせる（保留ではないので操作の制限は無い）。
    名前の行の短い帯（.sa-student-copy-note）とツールチップに注意文。盤面 PDF は stripTemplatePendingLowerForPdf が両方外す。 */

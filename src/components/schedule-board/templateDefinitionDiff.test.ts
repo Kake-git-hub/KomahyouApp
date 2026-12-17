@@ -230,3 +230,32 @@ describe('年度・盤面の行との差・写しのある日（regression-revie
     expect(isCellInTemplateDiffScope({ dateKey: '2026-10-14', slotNumber: 3 }, filter)).toBe(false)
   })
 })
+
+// 同席不可（docs/spec-template-conflict-v2.md §11・Review Focus 4）: 生徒・講師・科目が同じで印だけ違うテンプレは「変更あり」。
+describe('同席不可の印だけの変更', () => {
+  it('diffTemplateDefinitions: 印を付けた・外したコマを変えたコマに数える', () => {
+    const prev = setDesk(template(), 1, 5, 1, { teacherId: 't1', student1: { studentId: 'sA', subject: '数' } })
+    const next = setDesk(template(), 1, 5, 1, { teacherId: 't1', student1: { studentId: 'sA', subject: '数', noCompanion: true } as never })
+    const added = diffTemplateDefinitions(prev, next)
+    expect(added.changedSlotKeys).toEqual([buildTemplateSlotKey(1, 5)])
+    expect(added.changedDesks[0].seats[0].changed).toBe(true)
+    const removed = diffTemplateDefinitions(next, prev)
+    expect(removed.changedSlotKeys).toEqual([buildTemplateSlotKey(1, 5)])
+    // 同じ印どうしは変わっていない
+    expect(diffTemplateDefinitions(next, next).changedSlotKeys).toEqual([])
+  })
+  it('変更点一覧の文に「同席不可」が出る', () => {
+    const prev = setDesk(template(), 1, 5, 1, { teacherId: 't1', student1: { studentId: 'sA', subject: '数' } })
+    const next = setDesk(template(), 1, 5, 1, { teacherId: 't1', student1: { studentId: 'sA', subject: '数', noCompanion: true } as never })
+    const [line] = buildTemplateDefinitionDiffLines(diffTemplateDefinitions(prev, next), resolvers)
+    expect(line).toContain('同席不可')
+  })
+  it('diffRegularLessonRowsBySlot: 行の印だけ違うコマを返す', () => {
+    const base: RegularLessonRow = {
+      id: 'r1', schoolYear: 2026, teacherId: 't1', student1Id: 'sA', subject1: '数', student1Note: '', startDate: '', endDate: '', student2Id: '', subject2: '', student2Note: '',
+      student2StartDate: '', student2EndDate: '', nextStudent1Id: '', nextSubject1: '', nextStudent2Id: '', nextSubject2: '', dayOfWeek: 1, slotNumber: 5,
+    }
+    expect(diffRegularLessonRowsBySlot([base], [{ ...base, noCompanion: true }], 2026)).toEqual([buildTemplateSlotKey(1, 5)])
+    expect(diffRegularLessonRowsBySlot([{ ...base, noCompanion: true }], [{ ...base, noCompanion: true }], 2026)).toEqual([])
+  })
+})

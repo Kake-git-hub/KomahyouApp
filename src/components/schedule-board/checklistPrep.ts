@@ -29,6 +29,7 @@ import {
 } from './checklistPrepTemplate'
 import { resolveDeskTeacherOrigin, resolveStudentOrigin } from './placementOrigin'
 import { hasDeskTeacherRest } from './teacherRest'
+import { isSeatClosedByNoCompanion } from './noCompanion'
 import { buildTemplatePendingDeskKey, collectTemplatePendingLowerTeacherNames, type TemplatePendingDeskMap } from './templatePendingDesks'
 import type { TeacherAliasResolver } from './templateDiffApply'
 import type { DeskCell, GradeLabel, SlotCell, StudentEntry, SubjectLabel } from './types'
@@ -250,8 +251,9 @@ function hasMemo(desk: DeskCell, seat: number) {
   return Boolean(desk.memoSlots?.[seat]?.trim())
 }
 
+// 同席不可（spec-template-conflict-v2 §11）: 隣の生徒の印で閉じた席は空きと数えない（準備の置き先・第 4 段の isTargetSeatFree も同じ）。
 export function isSeatEmpty(desk: DeskCell, seat: number) {
-  return !desk.lesson?.studentSlots[seat] && !hasMemo(desk, seat) && !desk.statusSlots?.[seat]
+  return !desk.lesson?.studentSlots[seat] && !hasMemo(desk, seat) && !desk.statusSlots?.[seat] && !isSeatClosedByNoCompanion(desk, seat)
 }
 
 function isDeletedTombstone(desk: DeskCell) {

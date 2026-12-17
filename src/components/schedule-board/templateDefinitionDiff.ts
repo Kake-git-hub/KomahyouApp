@@ -92,13 +92,14 @@ export type TemplateDefinitionDiff = {
 
 function normalizeStudent(student: RegularLessonTemplateStudent | null | undefined): RegularLessonTemplateStudent | null {
   if (!student || !student.studentId) return null
-  return { studentId: student.studentId, subject: student.subject, ...(student.note ? { note: student.note } : {}) }
+  return { studentId: student.studentId, subject: student.subject, ...(student.note ? { note: student.note } : {}), ...(student.noCompanion === true ? { noCompanion: true as const } : {}) }
 }
 
+// 同席不可の印（§11）だけを付けた・外した机も「変えた」に数える（Review Focus 4: 印だけの保存を変更なしにしない）。
 function isSameTemplateStudent(a: RegularLessonTemplateStudent | null, b: RegularLessonTemplateStudent | null) {
   if (!a && !b) return true
   if (!a || !b) return false
-  return a.studentId === b.studentId && a.subject === b.subject && (a.note ?? '') === (b.note ?? '')
+  return a.studentId === b.studentId && a.subject === b.subject && (a.note ?? '') === (b.note ?? '') && (a.noCompanion === true) === (b.noCompanion === true)
 }
 
 function resolveTemplateDeskCount(template: RegularLessonTemplate) {
@@ -187,7 +188,8 @@ export function collectTemplateDiffStudentIdsByWeekday(diff: TemplateDefinitionD
 // ─────────────────────────────────────────────────────────────────────────────
 
 function rowContentKey(row: RegularLessonRow) {
-  return [row.teacherId ?? '', row.student1Id ?? '', row.subject1 ?? '', row.student1Note ?? '', row.student2Id ?? '', row.subject2 ?? '', row.student2Note ?? ''].join('|')
+  // 同席不可の行（§11）は印も中身に含める（印の無い行の鍵は今と同じ）。
+  return [row.teacherId ?? '', row.student1Id ?? '', row.subject1 ?? '', row.student1Note ?? '', row.student2Id ?? '', row.subject2 ?? '', row.student2Note ?? ''].join('|') + (row.noCompanion === true ? '|noCompanion' : '')
 }
 
 /**
@@ -227,7 +229,7 @@ export type TemplateDefinitionNameResolvers = {
 
 function formatSeat(student: RegularLessonTemplateStudent | null, resolvers: TemplateDefinitionNameResolvers) {
   if (!student) return 'なし'
-  return `${resolvers.studentName(student.studentId) || student.studentId}（${student.subject}）`
+  return `${resolvers.studentName(student.studentId) || student.studentId}（${student.subject}）${student.noCompanion === true ? '・同席不可' : ''}`
 }
 
 /** 変更点 1 机ぶんの文（例「月 5限 机 3: 生徒1 ○○（数） → なし」「水 2限 机 1: 講師 田中 → 鈴木／生徒2 なし → ○○（英）」）。 */

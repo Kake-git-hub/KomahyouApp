@@ -1258,3 +1258,38 @@ describe('INV-12 × 科目だけ編集したテンプレの授業（フラグ OF
     expect(keysOf({ ...base, lessonType: 'makeup' })).toEqual([])
   })
 })
+
+// 同席不可（spec-template-conflict-v2 §11・D6・2026-12-17 Task 6）: 置き方の経路が同席不可で止まるときも、盤面は 1 文字も変えない
+// （止めた操作が二重配置や生徒の取りこぼしを作らない）。経路ごとの一覧は noCompanionRoutes.test.ts。
+describe('INV-12 × 同席不可: 止めた移動・入れ替えは盤面を変えない', () => {
+  const marked = () => mkStudent('nA', '生徒A', { noCompanion: true })
+  const board = (): SlotCell[][] => [[
+    mkCell('N1', '2026-12-21', 1, [
+      { id: 'n0', teacher: '講師A', manualTeacher: false, lesson: mkLesson('ln0', [marked(), null]) },
+      { id: 'n1', teacher: '講師B', manualTeacher: false, lesson: mkLesson('ln1', [mkStudent('nB', '生徒B'), mkStudent('nC', '生徒C')]) },
+      { id: 'n2', teacher: '講師C', manualTeacher: false, lesson: mkLesson('ln2', [mkStudent('nD', '生徒D'), null]) },
+    ]),
+  ]]
+
+  it.each([
+    ['閉じた席への移動（生徒D → 生徒A の隣）', 'nD', 0, 1],
+    ['同席不可の生徒と 2 人机の生徒の入れ替え（生徒A ⇄ 生徒B）', 'nA', 1, 0],
+    ['同席不可の生徒を生徒の居る机の空席へ（生徒A → 生徒D の隣）', 'nA', 2, 1],
+  ] as const)('%s → 止まり、盤面は変わらず、どの生徒もコマに 1 か所', (_label, movingStudentId, deskIndex, studentIndex) => {
+    const weeks = board()
+    const before = JSON.parse(JSON.stringify(weeks))
+    const r = computeStudentMove({ ...baseParams(weeks), movingStudentId, cellId: 'N1', deskIndex, studentIndex })
+    expect(r.status).toBe('blocked')
+    expect(weeks).toEqual(before)
+    const ids = weeks[0][0].desks.flatMap((d) => d.lesson?.studentSlots ?? []).filter(Boolean).map((s) => s!.managedStudentId)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('対照: 同席不可の生徒と 1 人机の生徒の入れ替えは成り立ち、どの生徒もコマに 1 か所', () => {
+    const r = computeStudentMove({ ...baseParams(board()), movingStudentId: 'nA', cellId: 'N1', deskIndex: 2, studentIndex: 0 })
+    expect(r.status).toBe('moved')
+    if (r.status !== 'moved') return
+    const ids = r.nextWeeks[0][0].desks.flatMap((d) => d.lesson?.studentSlots ?? []).filter(Boolean).map((s) => s!.managedStudentId)
+    expect(ids.sort()).toEqual(['nA', 'nB', 'nC', 'nD'])
+  })
+})

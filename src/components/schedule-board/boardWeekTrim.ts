@@ -20,6 +20,9 @@ function studentEntryIsManual(student: StudentEntry | null): boolean {
   if (student.makeupSourceDate || student.makeupSourceLabel) return true
   if (student.sameDayMoveSourceDate || student.sameDayMoveSourceLabel) return true
   if (student.specialSessionId || student.specialStockSource) return true
+  // 同席不可の「この日だけ同席可」(spec-template-conflict-v2 §11 D3)は手入力。間引きで週ごと消すと再生成で閉じた席に戻る。
+  // 印 noCompanion だけはテンプレ由来(再生成で同じものが付く)なので手動に数えない。
+  if (student.noCompanionReleased) return true
   return false
 }
 

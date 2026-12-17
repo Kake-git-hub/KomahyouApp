@@ -176,3 +176,34 @@ describe('buildBoardShareDocBase(配布用盤面ドキュメントの土台)', (
     expect(base.groupClassEntries).toEqual({})
   })
 })
+
+/** 同席不可（§11・D10）の固定用: 生徒らしいオブジェクト（managedStudentId / studentId / student1Id を持つ）すべてに印と「この日だけ同席可」を付けた写し。 */
+function withNoCompanionEverywhere<T>(value: T): T {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk)
+    if (!node || typeof node !== 'object') return node
+    const next: Record<string, unknown> = Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]))
+    if ('managedStudentId' in next || 'studentId' in next || 'student1Id' in next) next.noCompanion = true
+    if ('managedStudentId' in next) next.noCompanionReleased = true
+    return next
+  }
+  return walk(value) as T
+}
+
+describe('同席不可は配布用盤面に出さない（spec-template-conflict-v2 §11・D10・Task 8）', () => {
+  it('印・「この日だけ同席可」のある盤面の写しは、印の無い盤面の写しと同じ（項目を写さない）', () => {
+    const student = { id: 'x1', name: '生徒A', managedStudentId: 's001', grade: '中1', subject: '数', lessonType: 'regular', teacherType: 'normal' }
+    const cells = [{
+      id: '2026-10-07_5', dateKey: '2026-10-07', dayLabel: '水', dateLabel: '10/7', slotLabel: '5限', slotNumber: 5, timeLabel: '',
+      desks: [
+        { id: 'd1', teacher: '講師A', lesson: { id: 'l1', studentSlots: [student, null] } },
+        { id: 'd2', teacher: '講師B', statusSlots: [{ ...student, id: 'st1', studentId: 'x1', status: 'attended', dateKey: '2026-10-07', slotNumber: 5, recordedAt: 'x', sourceLessonId: 'l1', teacherName: '講師B' }, null] },
+      ],
+    }] as unknown as SlotCell[]
+    const input = { token: 't', classroomId: 'c', classroomName: '教室', sharedAt: '2026-10-01T00:00:00.000Z', cells }
+    const plain = compactBoardSharePayload(input as never)
+    const marked = compactBoardSharePayload({ ...input, cells: withNoCompanionEverywhere(cells) } as never)
+    expect(marked).toEqual(plain)
+    expect(JSON.stringify(marked)).not.toContain('noCompanion')
+  })
+})

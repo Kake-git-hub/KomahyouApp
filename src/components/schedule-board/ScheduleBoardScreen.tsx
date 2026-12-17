@@ -4,7 +4,7 @@ import { getJstTodayDateKey } from '../../utils/jstDate'
 import type { AutoAssignRuleKey, AutoAssignRuleRow, AutoAssignTarget } from '../auto-assign-rules/autoAssignRuleModel'
 import { isHiddenAutoAssignRule, resolveForbiddenPeriods, resolvePeriodPriorityOrder, resolveRuleCategory } from '../auto-assign-rules/autoAssignRuleModel'
 import { isRegularLessonParticipantActiveOnDate, normalizeRegularLessonNote, resolveOperationalSchoolYear, type RegularLessonRow } from '../basic-data/regularLessonModel'
-import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
+import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, canSetTemplateEditorNoCompanion, clearTemplateEditorNoCompanion, dropTemplateEditorNoCompanionOnStudentChange, resolveTemplateEditorMoveNoCompanionBlock, resolveTemplateEmptySeatClickBlock, setTemplateEditorNoCompanion, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
 import { deriveStudentDeletionStockSummary, type StudentDeletionStockSummary } from '../basic-data/deleteGuard'
 import type { ReopenSlotTarget, SpecialSessionRow } from '../special-data/specialSessionModel'
 import { resolveEffectiveUnavailableSlots, resolveGroupClassParticipation, resolveLectureSubjectDuration, selectStudentFacingSpecialSessions } from '../special-data/specialSessionModel'
@@ -98,6 +98,7 @@ import { buildCombinedRegularLessonsFromHistory, formatWeeklyScheduleTitle, open
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
+import { applyTemplateNoCompanionMark, clearNoCompanionRelease, computeNoCompanionSeatToggle, doesOperationAddNoCompanionViolation, isNoCompanionActive, isSeatClosedByNoCompanion, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_PENDING_GUIDANCE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, resolveNoCompanionViolationWarning, wouldPlacementBreakNoCompanion } from './noCompanion'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
@@ -2135,8 +2136,9 @@ export function convertHolidayDeskEntriesToRecords(params: {
 // 休日解除で復元できなかった理由(メッセージと確認ダイアログに出す)。
 //   'legacy-record'    … 控え(holidayStockReturn)が無い旧データ。巻き戻し量が決められないので触らない。
 //   'seat-taken'       … 休日中/解除後にその席へ別の生徒が入っている。上書きしない。
+//   'no-companion'     … 戻す席が同席不可で閉じている（隣の生徒に印・§11）。閉じた席へは戻さない（保留マップがあれば同じ机の下段へ）。
 //   'makeup-in-record' … 休日で出た振替を別日に組み、そこに出欠記録が付いている(実施済み)。授業を消さない。
-export type HolidayReleaseSkipReason = 'legacy-record' | 'seat-taken' | 'makeup-in-record'
+export type HolidayReleaseSkipReason = 'legacy-record' | 'seat-taken' | 'makeup-in-record' | 'no-companion'
 
 export type HolidayReleaseRemovedMakeup = {
   studentName: string
@@ -2320,6 +2322,11 @@ export function computeHolidayReleaseRestoration(params: {
     const seatTaken = Boolean(desk.lesson?.studentSlots[studentIndex])
     const restoredStudent = buildStudentEntryFromStatus(record)
     const location = cellByDesk.get(desk)
+    // 同席不可（§11・Task 6）: 戻す席が閉じていれば戻さない（席が埋まっているときと同じく、保留マップがあれば同じ机の下段へ）。
+    // ★閉じているかは**解除の前の机**で決める: 同じ机の 2 人（印のある生徒と隣）が両方とも休日の記録なら、休日設定の逆操作として 2 人とも戻す
+    //   （先に戻した印のある生徒で隣の席が閉じたとみなさない）。
+    const originalDesk = location ? params.weeks.flat().find((entry) => entry.id === location.cell.id)?.desks[location.deskIndex] : undefined
+    const seatClosed = !seatTaken && isSeatClosedByNoCompanion(originalDesk, studentIndex)
     // 決定記録 59（オーナー決定 2026-11-01「広げる」・(b)-2）: 席に**手入力の印の生徒**が居るなら、緑 2 行の「上段＝テンプレ／下段＝手入力」を保つ＝
     // 戻す通常授業（テンプレの出現）を席（上段）へ置き、席に居た手入力の生徒を同じ机・同じ席の下段へ残す。押し出せるかの判定は Q40-2 の満席と同じ
     // 権威関数 planFullDeskDisplacement（手入力の印 studentHasManualMark・机がまだ保留でない・その席に出欠記録が無い）。戻す記録自身がその席の
@@ -2344,16 +2351,19 @@ export function computeHolidayReleaseRestoration(params: {
     //   候補から外れ、1 行に戻った後も Q21-8 の「印を持たない通常生徒を外す」で落ちる＝黙って消える。抑止キーを残したまま手で足し直した通常授業と同じ形
     //   （2026-10-07 の「手動追加の通常授業はテンプレの出現ではない」）にそろえる。会計: 削除時の −1 は手動追加と同じく積まない（INV-05・Q42-3・オーナー了承 2026-10-25＝決定記録 49。専用の印に分ける案は不採用）。
     const lowerStudent: StudentEntry = { ...restoredStudent, manualAdded: true }
-    const lowerPlacement = seatTaken && !restoreDisplacing && nextTemplatePendingDesks && location
+    const seatUnavailable = seatTaken || seatClosed
+    const lowerPlacement = seatUnavailable && !restoreDisplacing && nextTemplatePendingDesks && location
       ? placeIntoPendingLower({
         cell: location.cell, pendingDesks: nextTemplatePendingDesks, preferredDeskIndex: location.deskIndex, preferredSeat: studentIndex, student: lowerStudent,
         effectiveStartDate: dateKey, createdAt: params.createdAt ?? new Date().toISOString(), kind: 'holiday-release-seat-taken',
-        note: `休日設定の解除（${dateKey}）で戻す席に別の生徒が居たため、保留（下段）に戻しました（席の生徒はテンプレの通常授業か、机が既に保留のため、戻す授業を下段にしました）。室長が動かすか採用で片づけてください。`,
+        note: seatClosed
+          ? `休日設定の解除（${dateKey}）で戻す席が同席不可の席だったため、保留（下段）に戻しました。${NO_COMPANION_PENDING_GUIDANCE}`
+          : `休日設定の解除（${dateKey}）で戻す席に別の生徒が居たため、保留（下段）に戻しました（席の生徒はテンプレの通常授業か、机が既に保留のため、戻す授業を下段にしました）。室長が動かすか採用で片づけてください。`,
       })
       : null
-    const restoreToLower = Boolean(seatTaken && !restoreDisplacing && lowerPlacement && location && lowerPlacement.deskIndex === location.deskIndex)
-    if (seatTaken && !restoreDisplacing && !restoreToLower) {
-      skipped.push({ studentName, reason: 'seat-taken' })
+    const restoreToLower = Boolean(seatUnavailable && !restoreDisplacing && lowerPlacement && location && lowerPlacement.deskIndex === location.deskIndex)
+    if (seatUnavailable && !restoreDisplacing && !restoreToLower) {
+      skipped.push({ studentName, reason: seatTaken ? 'seat-taken' : 'no-companion' })
       continue
     }
 
@@ -2483,6 +2493,7 @@ const HOLIDAY_RELEASE_SKIP_LABELS: Record<HolidayReleaseSkipReason, string> = {
   'legacy-record': 'この機能より前に作られた記録のため',
   'seat-taken': '席に別の生徒がいるため',
   'makeup-in-record': '別日に組んだコマに出欠記録があるため',
+  'no-companion': '同席不可の席のため',
 }
 
 // 休日解除で戻せなかった理由を室長向けの1行にまとめる(確認ダイアログと完了メッセージで共有)。
@@ -4109,6 +4120,12 @@ export function buildStudentStatusEntry(student: StudentEntry, cell: SlotCell, d
     editedToMakeup: student.editedToMakeup,
     editedFromRegular: student.editedFromRegular,
     ...(student.wholeDayPairSourceDate ? { wholeDayPairSourceDate: student.wholeDayPairSourceDate } : {}),
+    // 同席不可（§11・D5）: 記録の間は印を記録に控える（席へ戻すと印も戻る）。
+    // 「この日だけ同席可」も、印があるときだけ**すべての種類の記録**へ控える（休み/振無休/休日の解除で同じ日の同じ机へ戻るのに、
+    // 解除が消えて室長の許した机が閉じ直る＝逆の操作で元に戻らない、を防ぐ・INV-02・2026-12-17 レビュー指摘）。
+    // 隣が開くかは記録の種類で決まる（出席の記録だけが席を閉じる・noCompanion.ts の seatOccupant）。印の無い生徒の記録には項目を増やさない。
+    ...(student.noCompanion === true ? { noCompanion: true as const } : {}),
+    ...(student.noCompanion === true && student.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
     subject: student.subject,
     lessonType: student.lessonType,
     teacherType: student.teacherType,
@@ -4162,6 +4179,10 @@ export function buildStudentEntryFromStatus(statusEntry: StudentStatusEntry): St
     editedToMakeup: statusEntry.editedToMakeup,
     editedFromRegular: statusEntry.editedFromRegular,
     ...(statusEntry.wholeDayPairSourceDate ? { wholeDayPairSourceDate: statusEntry.wholeDayPairSourceDate } : {}),
+    // 同席不可（§11・D5）: 記録に控えた印を席へ戻す生徒へ戻す。
+    ...(statusEntry.noCompanion === true ? { noCompanion: true as const } : {}),
+    // 記録に控えた「この日だけ同席可」も戻す（印があるときだけ・別の机へ動かす経路は移動の側で外す＝clearNoCompanionRelease）。
+    ...(statusEntry.noCompanion === true && statusEntry.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
     subject: statusEntry.subject,
     lessonType: statusEntry.lessonType,
     teacherType: statusEntry.teacherType,
@@ -4249,8 +4270,9 @@ function hasMemoInStudentSlot(desk: DeskCell, studentIndex: number) {
   return Boolean(desk.memoSlots?.[studentIndex]?.trim())
 }
 
-function isStudentSlotBlocked(desk: DeskCell, studentIndex: number) {
-  return Boolean(desk.lesson?.studentSlots[studentIndex]) || hasMemoInStudentSlot(desk, studentIndex)
+// 席が塞がっているか（生徒・メモ・同席不可で閉じた席〔§11・noCompanion.ts〕）。自動割当の候補の席もこれで決める（D9）。
+export function isStudentSlotBlocked(desk: DeskCell, studentIndex: number) {
+  return Boolean(desk.lesson?.studentSlots[studentIndex]) || hasMemoInStudentSlot(desk, studentIndex) || isSeatClosedByNoCompanion(desk, studentIndex)
 }
 
 function hasRegularPlacementConflict(cell: SlotCell, teacherId: string, studentIds: string[], teacherById: Map<string, TeacherRow>) {
@@ -4389,6 +4411,18 @@ export function shouldWarnRegularTeachersOnly(params: {
   return !params.regularTeacherIds.has(params.teacherId)
 }
 
+// 「講師1人に生徒2人配置」(preferTwoStudentsPerTeacher)の警告: 隣が空いている生徒に出す。
+// 同席不可(spec-template-conflict-v2 §11・D9)の印が効いている生徒には出さない(隣は閉じた席で、自動割当も候補にしない＝INV-09)。
+// 「この日だけ同席可」にした生徒は隣が開いているので今までどおり出す。
+export function shouldWarnTwoStudentsPerTeacher(params: {
+  ruleApplied: boolean
+  student: Pick<StudentEntry, 'noCompanion' | 'noCompanionReleased'>
+  pairedStudent: StudentEntry | null
+}): boolean {
+  if (!params.ruleApplied || params.pairedStudent) return false
+  return !isNoCompanionActive(params.student)
+}
+
 // spec-auto-assign-rules ⑧/「指定時限禁止」: このルールは在庫(振替・講習)の“割振り”を指定時限から外すためのもので、
 // 固定の通常授業スロット(lessonType==='regular')そのものには適用しない(=赤文字にしない)。
 // 「通常講師のみ」(shouldWarnRegularTeachersOnly)が通常授業を除外するのと同じ扱い。通常授業はコマ表テンプレで
@@ -4485,6 +4519,10 @@ function buildManagedRegularLessonsRange(params: {
     const student1 = studentById.get(row.student1Id)
     const student2 = studentById.get(row.student2Id)
     const hasAssignedStudents = Boolean(student1 || student2)
+    // 同席不可（spec-template-conflict-v2 §11）: 生徒が 1 人だけの行の印だけを、その生徒の項目へ運ぶ（印の無い行には項目を足さない）。
+    const withNoCompanionMark = row.noCompanion === true && Boolean(student1) !== Boolean(student2 && row.subject2)
+      ? (entry: StudentEntry): StudentEntry => ({ ...entry, noCompanion: true })
+      : (entry: StudentEntry) => entry
     const hasTeacherOnlyDesk = Boolean(row.teacherId) && !hasAssignedStudents
     if (!hasAssignedStudents && !hasTeacherOnlyDesk) continue
 
@@ -4517,10 +4555,10 @@ function buildManagedRegularLessonsRange(params: {
       if (!cell) continue
 
       const firstStudent = student1 && student1DateKeys.has(dateKey)
-        ? createManagedStudentEntry(student1, row.subject1 as SubjectLabel, dateKey, row.student1Note)
+        ? withNoCompanionMark(createManagedStudentEntry(student1, row.subject1 as SubjectLabel, dateKey, row.student1Note))
         : null
       const secondStudent = student2 && row.subject2 && student2DateKeys.has(dateKey)
-        ? createManagedStudentEntry(student2, row.subject2 as SubjectLabel, dateKey, row.student2Note)
+        ? withNoCompanionMark(createManagedStudentEntry(student2, row.subject2 as SubjectLabel, dateKey, row.student2Note))
         : null
 
       const participantIds = [
@@ -4609,18 +4647,22 @@ function isSameManagedStudentEntry(student: StudentEntry | null | undefined, man
 // 盤面の通常生徒スロットが managedStudentId 等を欠く場合、テンプレ(managed)側の同一性を補完する。
 // これを欠くと spread で managedStudentId が undefined 上書きされ、生徒日程表で本人に紐づかず
 // 通常授業がカウントされない(同一生徒が複数の通常授業を持つと顕在化)。回帰防止: 6793374。
+// 同席不可(spec-template-conflict-v2 §11・§1-1 #18/#19): 印 noCompanion はテンプレ(managed)のとおりに付け直し、
+// 盤面の「この日だけ同席可」(noCompanionReleased)は印が残る間だけ保つ(applyTemplateNoCompanionMark)。上の補完の行は変えない。
 function mergeManagedStudentIdentity(student: StudentEntry, managedStudent: StudentEntry): StudentEntry {
-  return {
+  return applyTemplateNoCompanionMark({
     ...managedStudent,
     ...student,
     id: student.id || managedStudent.id,
     managedStudentId: student.managedStudentId ?? managedStudent.managedStudentId,
     birthDate: student.birthDate ?? managedStudent.birthDate,
-  }
+  }, managedStudent)
 }
 
 function mergeManagedDeskLesson(currentLesson: DeskLesson, managedLesson: DeskLesson, dateKey: string, isTemplateDriven: (student: StudentEntry, dateKey: string) => boolean = (student, key) => student.lessonType === 'regular' && !student.manualAdded && !isReturnedToOriginalDate(student, key)) {
   const nextLesson = cloneDeskLesson(managedLesson)
+  // テンプレの初期値のまま使う席(下のループが盤面の生徒で置き換えなかった席)を後で見分けるための参照。
+  const templateInitialSlots = [...nextLesson.studentSlots]
 
   currentLesson.studentSlots.forEach((student, slotIndex) => {
     if (!student) return
@@ -4671,7 +4713,19 @@ function mergeManagedDeskLesson(currentLesson: DeskLesson, managedLesson: DeskLe
     // 管理データの通常生徒で全スロットが埋まっている場合、
     // 盤面の非通常生徒（振替・手動追加等）が元のスロット位置の管理生徒を上書きする。
     // 盤面操作が管理データより優先される。
+    // ★同席不可(§11 D4): 上の emptySlotIndex の空いている席が同席不可で閉じた席でも、そこへ入れる(ここの上書きへ進めない)。
+    //   上書きすると手入力かテンプレの生徒のどちらかが消える。2 人同席で残し、警告「同席不可の机に同席の生徒がいます」の対象にする。
     nextLesson.studentSlots[slotIndex] = { ...student }
+  })
+
+  // 同席不可(§11 D3・§1-1 #19): テンプレの初期値のまま使った席(盤面ではその生徒が別の席に居て、上の同一性補完を通らなかった)にも、
+  // 盤面の「この日だけ同席可」を引き継ぐ。印がテンプレに無ければ applyTemplateNoCompanionMark が両方消す(テンプレの初期値に印は無い)。
+  templateInitialSlots.forEach((templateEntry, slotIndex) => {
+    if (!templateEntry || nextLesson.studentSlots[slotIndex] !== templateEntry) return
+    // 引き継ぐ相手は同じ生徒で同じ科目の盤面の生徒だけ(印は授業 1 件に付く・wave C-2)。上の同一性補完の判定(isSameManagedStudentEntry)は変えない。
+    const boardStudent = currentLesson.studentSlots.find((student) => student?.noCompanionReleased === true && student.subject === templateEntry.subject && isSameManagedStudentEntry(student, templateEntry))
+    if (!boardStudent) return
+    nextLesson.studentSlots[slotIndex] = applyTemplateNoCompanionMark({ ...templateEntry, noCompanionReleased: true }, templateEntry)
   })
 
   return nextLesson
@@ -4851,6 +4905,7 @@ function overlayManualRegularAdditionsOnPlannedCells(scheduleCells: SlotCell[], 
           return
         }
 
+        // 同席不可(§11・wave C-1): 回す先は閉じた席でも後回しにしない(盤面の再マージ mergeManagedDeskLesson・D4 と同じ机へ回し、講師の帰属をそろえる)。
         const fallbackDesk = nextCell.desks.find((desk) => !desk.lesson || desk.lesson.studentSlots.some((student) => !student))
         if (!fallbackDesk) return
         if (!fallbackDesk.lesson) {
@@ -6875,6 +6930,9 @@ export function computeStudentMove(params: {
 
   const movedStatusStudent = { ...movedStudent }
   movedStudent = prepareStudentForMove(movedStudent, sourceDateKey, sourceSlotNumber, targetCell.dateKey)
+  // 同席不可（§11・D3）: 「この日だけ同席可」はその日のその机だけ。別の机へ動かす生徒は持ち出さない（印 noCompanion は一緒に動く・D6）。
+  const isSameDeskMove = sourceCellId === targetCell.id && sourceDeskId === targetDesk.id
+  if (!isSameDeskMove) movedStudent = clearNoCompanionRelease(movedStudent)
 
   // Check for duplicates (exclude both source and target students from check)
   const comparableStudentKey = resolveStockComparableStudentKey(movedStudent, managedStudentByAnyName, resolveBoardStudentDisplayName)
@@ -6947,7 +7005,8 @@ export function computeStudentMove(params: {
 
   // If swap: convert the swap student to makeup and place at source position
   if (swapStudent) {
-    const convertedSwapStudent = prepareStudentForMove(swapStudent, targetCell.dateKey, targetCell.slotNumber, sourceDateKey)
+    const preparedSwapStudent = prepareStudentForMove(swapStudent, targetCell.dateKey, targetCell.slotNumber, sourceDateKey)
+    const convertedSwapStudent = isSameDeskMove ? preparedSwapStudent : clearNoCompanionRelease(preparedSwapStudent)
 
     const sourceCell = nextWeeks.flat().find((c) => c.id === sourceCellId)
     const sourceDesk = sourceCell?.desks.find((d) => d.id === sourceDeskId)
@@ -6984,6 +7043,21 @@ export function computeStudentMove(params: {
         destinationDateKey: targetCell.dateKey,
         destinationSlotNumber: targetCell.slotNumber,
       }))
+    }
+  }
+
+  // 同席不可（§11・D6・Task 6）: 結果の机（移動先と移動元）の形で判定する。入れ替えは置く先に生徒が居るので、置く前の席の判定では足りない。
+  // 違反（印の効いた生徒の隣に生徒）が**増える**ときだけ止める。もとから違反している机（D4 で残した同席）の中の操作は止めない。
+  // nextWeeks は複製なので、止めても入力の盤面は変わらない。印のある生徒を動かした（入れ替えた）ときは移動の文言、ほかは席の文言。
+  {
+    const originalCells = weeks.flat()
+    const findDesk = (cellsToSearch: SlotCell[], deskCellId: string, deskId: string) => cellsToSearch.find((c) => c.id === deskCellId)?.desks.find((d) => d.id === deskId)
+    const touched = isSameDeskMove ? [[cellId, targetDesk.id]] : [[cellId, targetDesk.id], [sourceCellId, sourceDeskId]]
+    const nextCellsFlat = nextWeeks.flat()
+    const beforeDesks = touched.map(([deskCellId, deskId]) => findDesk(originalCells, deskCellId, deskId))
+    const afterDesks = touched.map(([deskCellId, deskId]) => findDesk(nextCellsFlat, deskCellId, deskId))
+    if (doesOperationAddNoCompanionViolation(beforeDesks, afterDesks)) {
+      return { status: 'blocked', message: isNoCompanionActive(movedStudent) || isNoCompanionActive(swapStudent) ? NO_COMPANION_MOVE_BLOCKED_MESSAGE : NO_COMPANION_SEAT_BLOCKED_MESSAGE }
     }
   }
 
@@ -7230,6 +7304,9 @@ export function computeMakeupStockPlacement(params: {
   if (hasMemoInStudentSlot(targetDesk, studentIndex)) {
     return { status: 'blocked', message: 'クリックした移動先にはメモがあります。メモを削除してから配置してください。' }
   }
+  // 同席不可（§11・D7: 未消化から置く振替は印を持たない）: 閉じた席には置かない。
+  const noCompanionBlock = resolveNoCompanionPlacementBlock(targetDesk, studentIndex, null)
+  if (noCompanionBlock) return { status: 'blocked', message: noCompanionBlock }
 
   const comparableStudentKey = params.stockStudentKey ?? `name:${params.stockDisplayName}`
   // コマ表の findDuplicateStudentInCell（移動と同じ権威関数）と同じ鍵の比べ方。
@@ -8499,6 +8576,9 @@ export function computePendingLowerStudentMove(params: {
   const landingBlock = resolveTemplatePendingLandingBlock(params.templatePendingDesks, targetViewCell, params.deskIndex, null, params.studentIndex)
   if (landingBlock) return { status: 'blocked', message: landingBlock }
   if (targetViewDesk.lesson?.studentSlots[params.studentIndex]) return { status: 'blocked', message: TEMPLATE_PENDING_MESSAGES.lowerMoveNeedsEmptySeat }
+  // 同席不可（§11）: 閉じた席へは移さない。印のある下段の生徒を生徒の居る机へも移さない（下の同じ机の経路も含む。別の机は computeStudentMove も見る）。
+  const noCompanionBlock = resolveNoCompanionPlacementBlock(targetViewDesk, params.studentIndex, lowerStudent)
+  if (noCompanionBlock) return { status: 'blocked', message: noCompanionBlock }
 
   // INV-12: 実際の盤面（上段を含む）で同じコマに同じ生徒が生きていないか。
   const targetRealCell = params.weeks.flat().find((cell) => cell.id === params.cellId)
@@ -8515,6 +8595,8 @@ export function computePendingLowerStudentMove(params: {
   if (params.cellId === params.source.cellId && targetViewDesk.id === params.source.deskId) {
     const upperDesk = sourceLocation.desk
     if (upperDesk.lesson?.studentSlots[params.studentIndex]) return { status: 'blocked', message: TEMPLATE_PENDING_MESSAGES.lowerMoveNeedsEmptySeat }
+    const upperNoCompanionBlock = resolveNoCompanionPlacementBlock(upperDesk, params.studentIndex, lowerStudent)
+    if (upperNoCompanionBlock) return { status: 'blocked', message: upperNoCompanionBlock }
     // テンプレの管理授業に同居させると再マージで落ちる生徒（別日移動の通常授業）は置かない（Q34-3 と同じ条件）。
     if (upperDesk.lesson && isTemplateManagedLesson(upperDesk.lesson) && !shouldSeatSurviveRemerge(lowerStudent, sourceLocation.cell.dateKey)) {
       return { status: 'blocked', message: '別日から移した通常授業はテンプレの机に置けません。「下段(手入力)を採用する」を選んでください。' }
@@ -9519,6 +9601,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   // 講習履歴(H-4・docs/plan-2026-09-11-five-requests.md §6)。生徒日程表タブの「講習集計結果」の左に
   // 「講習履歴」ボタンを出すかどうか。OFF の教室ではボタン自体を描かない(開発用教室のみ先行)。
   const lessonHistoryEnabled = isFeatureEnabledForClassroom('lessonHistory', { id: classroomStorageKey })
+  // 同席不可(docs/spec-template-conflict-v2.md §11・D12)。ON の教室だけ「同席不可」を置く・外すボタンを出す。
+  // ★席を閉じる判定はデータ(noCompanion.ts)で決まりフラグを読まない(OFF の教室でも印のある席は閉じたまま)。
+  const noCompanionSeatEnabled = isFeatureEnabledForClassroom('noCompanionSeat', { id: classroomStorageKey })
   // 振替元「休)」表示・丸ごと振替/休日設定の記録保持・生徒日程表の振替欄の元起点統一(オーナー確定 2026-09-16)。
   // OFF の教室は従来どおり(移動元は「移」表示・丸ごと振替は振替元に何も残さない・休日設定は記録を全消去)。
   // ★表示と記録の保持だけを切り替えるフラグ。在庫会計(INV-06)は ON/OFF で同一。
@@ -12268,6 +12353,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       : null,
   }), [isTemplateMode, templatePendingDeskMenu, pendingUpperCellId, pendingUpperDeskId, pendingUpperSeatIndex])
   const emptyMenuVariant = resolveEmptySeatMenuVariant(emptyMenuContext?.statusEntry?.status, emptyMenuContext?.cell.isOpenDay ?? true)
+  // 同席不可（§11・D3・D11）: 閉じた席は置く項目（生徒追加・体験・メモ）を出さず「この日だけ同席可にする」だけ（記録の解除の項目は残す）。
+  const noCompanionSeatMenu = resolveNoCompanionSeatMenu(emptyMenuContext?.desk, studentMenu?.studentIndex ?? -1, noCompanionSeatEnabled)
   const displayRecordClearButton = resolveDisplayRecordClearButton(emptyMenuContext?.statusEntry?.status, transferSourceRestDisplayEnabled)
 
   const addableStudents = useMemo(() => {
@@ -12370,6 +12457,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
           const currentLocationKey = buildStudentWarningLocationKey(cell.id, deskIndex, studentIndex)
           if (student.warning) addWarning([currentLocationKey], student.warning, false)
           if (student.manualAdded) addWarning([currentLocationKey], '手動追加', false, true)
+          // 同席不可（§11・D4）: 印の効いている生徒の隣に人が居る机は、同席不可の生徒にだけ出す（ルールではないので「手動追加」と同じ黄色・制約違反にはしない）。
+          const noCompanionViolation = resolveNoCompanionViolationWarning(desk, studentIndex)
+          if (noCompanionViolation) addWarning([currentLocationKey], noCompanionViolation, false, true)
 
           const managedStudent = student.managedStudentId
             ? managedStudentById.get(student.managedStudentId) ?? managedStudentByRegisteredName.get(student.name) ?? null
@@ -12413,7 +12503,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
             }
 
             const twoStudentsRuleApplied = isRuleApplicableCached(autoAssignRuleByKey.get('preferTwoStudentsPerTeacher'), managedStudent.id, studentGradeOnDate)
-            if (twoStudentsRuleApplied && !pairedStudent) {
+            if (shouldWarnTwoStudentsPerTeacher({ ruleApplied: twoStudentsRuleApplied, student, pairedStudent })) {
               addRuleWarning([currentLocationKey], 'preferTwoStudentsPerTeacher', '講師1人に生徒2人配置')
             }
 
@@ -12755,6 +12845,13 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     return (classroomSettings.closedWeekdays ?? []).includes(dayOfWeek)
   }
 
+  // 同席不可(§11): テンプレの空欄メニューを開いた席が閉じているか・同席不可を置けるか(判定は noCompanion.ts と canSetTemplateEditorNoCompanion)。
+  const templateEmptySeatNoCompanion = useMemo(() => {
+    if (!isTemplateMode || !studentMenu || studentMenu.mode !== 'empty') return { closed: false, canSet: false }
+    const targetDesk = templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex]
+    return { closed: isSeatClosedByNoCompanion(targetDesk, studentMenu.studentIndex), canSet: canSetTemplateEditorNoCompanion(targetDesk, studentMenu.studentIndex) }
+  }, [isTemplateMode, studentMenu, templateCells])
+
   const templateMenuStudent = useMemo(() => {
     if (!isTemplateMode || !studentMenu) return null
     const targetCell = templateCells.find((c) => c.id === studentMenu.cellId)
@@ -12793,6 +12890,14 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
 
     if (selectedStudentId) {
       handleTemplateMoveStudent(cellId, deskIndex, studentIndex)
+      return
+    }
+
+    // 同席不可(§11・D11/D12): 閉じた席のメニューは「同席不可を解除」だけ。フラグ OFF の教室はボタンを出さないので、メニューを開かず理由を出す。
+    const closedSeatClickBlock = resolveTemplateEmptySeatClickBlock(templateCells.find((c) => c.id === cellId)?.desks[deskIndex], studentIndex, noCompanionSeatEnabled)
+    if (closedSeatClickBlock) {
+      setStudentMenu(null)
+      setStatusMessage(closedSeatClickBlock)
       return
     }
 
@@ -12882,6 +12987,20 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
         setStatusMessage(`入れ替え先の同コマにすでに${resolveBoardStudentDisplayName(swapDuplicate.name)}が組まれているため入れ替えできません。`)
         return
       }
+    }
+
+    // 同席不可(§11・D6): 移動・入れ替えの結果、印のある生徒の机にほかの生徒が入るなら止める(閉じた席へ置く・印のある生徒を生徒の居る机へ移す)。
+    // undo を積む前に検査する(止めたときに中身の変わらない undo を残さない)。
+    const noCompanionBlock = resolveTemplateEditorMoveNoCompanionBlock({
+      sourceDesk: next[sourceCellIdx].desks[sourceDeskIdx],
+      sourceSeat: sourceSlotIdx,
+      targetDesk,
+      targetSeat: targetStudentIndex,
+      sameDesk: next[sourceCellIdx].id === targetCellId && sourceDeskIdx === targetDeskIndex,
+    })
+    if (noCompanionBlock) {
+      setStatusMessage(noCompanionBlock)
+      return
     }
 
     // Save undo
@@ -12976,7 +13095,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     if (!targetStudent) return
 
     const today = new Date()
-    targetDesk!.lesson!.studentSlots[studentMenu.studentIndex] = {
+    // 同席不可(§11・wave B-1): 別の生徒へ替えたら印を落とす(印は授業 1 件に付く)。科目・メモだけの変更では残す。
+    targetDesk!.lesson!.studentSlots[studentMenu.studentIndex] = dropTemplateEditorNoCompanionOnStudentChange(targetStudent, {
       ...targetStudent,
       name: newStudentRow ? getStudentDisplayName(newStudentRow) : targetStudent.name,
       managedStudentId: templateEditDraft.studentId || targetStudent.managedStudentId,
@@ -12984,7 +13104,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       birthDate: newStudentRow?.birthDate ?? targetStudent.birthDate,
       subject: templateEditDraft.subject,
       noteSuffix: templateEditDraft.note || undefined,
-    }
+    })
     setTemplateCells(next)
     setStudentMenu(null)
     setTemplateEditDraft(null)
@@ -13016,6 +13136,11 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     const managedStudent = students.find((s) => s.id === templateAddDraft.studentId)
     if (!managedStudent) {
       setStatusMessage('追加対象の生徒が見つかりませんでした。')
+      return
+    }
+    // 同席不可(§11・D2): 閉じた席には追加しない(判定は noCompanion.ts)。
+    if (wouldPlacementBreakNoCompanion(templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex], studentMenu.studentIndex, null)) {
+      setStatusMessage(NO_COMPANION_SEAT_BLOCKED_MESSAGE)
       return
     }
     // INV-12(2026-10-14): 同じコマに同じ生徒が既にいれば止める(移動と同じ権威関数 findDuplicateStudentInCell)。
@@ -13061,6 +13186,32 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     setStudentMenu(null)
     setTemplateAddDraft(null)
     setStatusMessage(`${getStudentDisplayName(managedStudent)} を追加しました。`)
+  }
+
+  // 同席不可(§11・D1/D2): 空いている席に「同席不可」を置く(印は隣の生徒の授業に付く)。生徒がちょうど 1 人の机の空席だけ。
+  const handleTemplateSetNoCompanion = () => {
+    if (!studentMenu || !noCompanionSeatEnabled) return
+    const sourceDesk = templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex]
+    const updated = sourceDesk ? setTemplateEditorNoCompanion(sourceDesk, studentMenu.studentIndex) : null
+    if (!updated) return
+    pushTemplateUndo(templateCells)
+    const next = cloneTemplateCells(templateCells).map((c) => (c.id !== studentMenu.cellId ? c : { ...c, desks: c.desks.map((d, index) => (index === studentMenu.deskIndex ? updated : d)) }))
+    setTemplateCells(next)
+    setStudentMenu(null)
+    setStatusMessage('同席不可にしました。')
+  }
+
+  // 同席不可を解除(閉じた席のメニュー)。
+  const handleTemplateClearNoCompanion = () => {
+    if (!studentMenu || !noCompanionSeatEnabled) return
+    const sourceDesk = templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex]
+    const updated = sourceDesk ? clearTemplateEditorNoCompanion(sourceDesk, studentMenu.studentIndex) : null
+    if (!updated) return
+    pushTemplateUndo(templateCells)
+    const next = cloneTemplateCells(templateCells).map((c) => (c.id !== studentMenu.cellId ? c : { ...c, desks: c.desks.map((d, index) => (index === studentMenu.deskIndex ? updated : d)) }))
+    setTemplateCells(next)
+    setStudentMenu(null)
+    setStatusMessage('同席不可を解除しました。')
   }
 
   const handleTemplateSelectDesk = (cellId: string, deskIndex: number, x: number, y: number) => {
@@ -14277,6 +14428,12 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       setStatusMessage('クリックした移動先にはメモがあります。メモを削除してから配置してください。')
       return
     }
+    // 同席不可（§11）: 閉じた席には講習を置かない（未消化から置く授業は印を持たない・D7）。
+    const noCompanionBlock = resolveNoCompanionPlacementBlock(targetDesk, studentIndex, null)
+    if (noCompanionBlock) {
+      setStatusMessage(noCompanionBlock)
+      return
+    }
 
     const comparableStudentKey = selectedLectureStockEntry.studentId ?? `name:${selectedLectureStockEntry.displayName}`
     const duplicateStudent = findDuplicateStudentInCell(targetCell, comparableStudentKey)
@@ -15040,6 +15197,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     if (!found || !cell || deskIndex < 0) return null
     return { ...found, cell, deskIndex, desk: cell.desks[deskIndex] }
   }, [activeTemplatePendingDesks, cells, templatePendingDeskMenu])
+  // 同席不可（§11・D3・最終レビュー 2026-12-17）: 保留に関わる席は空欄メニューの代わりに保留のメニューが開くので、押した席（上段）が同席不可で
+  // 閉じていれば、保留のメニューにも「この日だけ同席可にする」を出す（判定は空欄メニューと同じ resolveNoCompanionSeatMenu・ボタンはフラグ ON の教室だけ）。
+  const templatePendingNoCompanionSeatMenu = templatePendingDeskMenuContext && templatePendingDeskMenu && templatePendingDeskMenu.target !== 'teacher' ? resolveNoCompanionSeatMenu(templatePendingDeskMenuContext.desk, templatePendingDeskMenu.lowerIndex, noCompanionSeatEnabled) : null
 
   // lowerIndex＝対象の席（押した下段の席。上段メニューの「保留を片づける」からは下段のある最初の席）。
   // メニューは 4 択（テンプレ授業を採用／手入力データを採用／手入力データを削除／手入力データを移動・確認リスト v1.5.576 その他欄）。
@@ -15896,6 +16056,12 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       setStatusMessage('この生徒マスにはメモがあります。メモを削除してから追加してください。')
       return
     }
+    // 同席不可（§11・D3）: 閉じた席には追加しない（先に「この日だけ同席可にする」）。
+    const noCompanionBlock = resolveNoCompanionPlacementBlock(targetDesk, studentMenu.studentIndex, null)
+    if (noCompanionBlock) {
+      setStatusMessage(noCompanionBlock)
+      return
+    }
 
     const duplicateStudent = findDuplicateStudentInCell(targetCell, managedStudent.id)
     if (duplicateStudent) {
@@ -16028,6 +16194,12 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       setStatusMessage('この生徒マスにはメモがあります。メモを削除してから追加してください。')
       return
     }
+    // 同席不可（§11・D3）: 閉じた席には追加しない（先に「この日だけ同席可にする」）。
+    const noCompanionBlock = resolveNoCompanionPlacementBlock(targetDesk, studentMenu.studentIndex, null)
+    if (noCompanionBlock) {
+      setStatusMessage(noCompanionBlock)
+      return
+    }
 
     const nextStudent: StudentEntry = {
       id: createStudentId(targetCell.id, studentMenu.deskIndex, studentMenu.studentIndex),
@@ -16110,6 +16282,28 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     setStatusMessage(`${resolveBoardStudentDisplayName(menuStudent.student.name)} の情報を更新しました。`)
   }
 
+  // 同席不可（§11・D3）: 盤面の閉じた席を「この日だけ同席可にする」／解除した席を「同席不可に戻す」。本体は computeNoCompanionSeatToggle。
+  // commitWeeks を通す＝元に戻す 1 回で戻る。操作痕跡にも残す（端末内）。ボタンはフラグ ON の教室だけ出る。
+  const handleReleaseNoCompanionSeat = (cellId: string, deskIndex: number, seat: number) => {
+    const nextWeeks = computeNoCompanionSeatToggle(weeks, weekIndex, cellId, deskIndex, seat, 'release')
+    if (!nextWeeks) return
+    const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === cellId)
+    commitWeeks(nextWeeks, weekIndex, cellId, deskIndex)
+    recordOperationTrace('board-commit', `この日だけ同席可にした: ${targetCell?.dateKey ?? cellId} ${targetCell?.slotNumber ?? ''}限 机${deskIndex + 1} 生徒${seat + 1}`)
+    setStudentMenu(null)
+    setStatusMessage('この日だけ同席可にしました。')
+  }
+
+  const handleRestoreNoCompanionSeat = (cellId: string, deskIndex: number, seat: number) => {
+    const nextWeeks = computeNoCompanionSeatToggle(weeks, weekIndex, cellId, deskIndex, seat, 'restore')
+    if (!nextWeeks) return
+    const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === cellId)
+    commitWeeks(nextWeeks, weekIndex, cellId, deskIndex)
+    recordOperationTrace('board-commit', `同席不可に戻した: ${targetCell?.dateKey ?? cellId} ${targetCell?.slotNumber ?? ''}限 机${deskIndex + 1} 生徒${seat + 1}`)
+    setStudentMenu(null)
+    setStatusMessage('同席不可に戻しました。')
+  }
+
   const handleSaveMemo = () => {
     if (!studentMenu || studentMenu.mode !== 'memo') return
 
@@ -16124,6 +16318,12 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     }
 
     const normalizedMemo = memoDraft.replace(/\r\n/g, '\n').trim()
+    // 同席不可（§11・D11）: 閉じた席には新しいメモを置かない（前からあるメモの書き換え・削除は止めない）。
+    const noCompanionMemoBlock = resolveNoCompanionMemoBlock(targetDesk, studentMenu.studentIndex, normalizedMemo)
+    if (noCompanionMemoBlock) {
+      setStatusMessage(noCompanionMemoBlock)
+      return
+    }
     const nextMemoSlots: [string | null, string | null] = targetDesk.memoSlots ? [...targetDesk.memoSlots] as [string | null, string | null] : [null, null]
     nextMemoSlots[studentMenu.studentIndex] = normalizedMemo || null
     targetDesk.memoSlots = nextMemoSlots.some((value) => value) ? nextMemoSlots : undefined
@@ -18085,6 +18285,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                     ) : lowerMemo && lowerMemo.trim() ? (
                       <button type="button" className="menu-link-button" onClick={() => handleResolveTemplatePendingDesk('delete-lower-memo', index)} data-testid={`template-pending-lower-memo-delete-${index}`}>下段(手入力)を削除する</button>
                     ) : null}
+                    {templatePendingNoCompanionSeatMenu?.showRelease ? (
+                      <button type="button" className="menu-link-button" onClick={() => { setTemplatePendingDeskMenu(null); handleReleaseNoCompanionSeat(templatePendingDeskMenuContext.cell.id, templatePendingDeskMenuContext.deskIndex, index) }} data-testid="template-pending-release-no-companion-button">この日だけ同席可にする</button>
+                    ) : null}
                   </div>
                 )
               })()}
@@ -18584,9 +18787,21 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                   <button type="button" className="menu-link-button" onClick={handleTemplateDeleteStudent} data-testid="menu-delete-button">削除</button>
                 </div>
               ) : studentMenu.mode === 'empty' ? (
-                <div className="student-menu-section">
-                  <button type="button" className="menu-link-button" onClick={handleTemplateOpenAdd} data-testid="menu-open-add-existing-student-button">既存生徒追加</button>
-                </div>
+                // 同席不可(§11・D11): 閉じた席は「同席不可を解除」だけ(生徒追加は出さない)。ボタンはフラグ ON の教室だけ(D12)。
+                templateEmptySeatNoCompanion.closed ? (
+                  <div className="student-menu-section">
+                    {noCompanionSeatEnabled ? (
+                      <button type="button" className="menu-link-button" onClick={handleTemplateClearNoCompanion} data-testid="menu-clear-no-companion-button">同席不可を解除</button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="student-menu-section">
+                    <button type="button" className="menu-link-button" onClick={handleTemplateOpenAdd} data-testid="menu-open-add-existing-student-button">既存生徒追加</button>
+                    {noCompanionSeatEnabled && templateEmptySeatNoCompanion.canSet ? (
+                      <button type="button" className="menu-link-button" onClick={handleTemplateSetNoCompanion} data-testid="menu-set-no-companion-button">同席不可</button>
+                    ) : null}
+                  </div>
+                )
               ) : studentMenu.mode === 'edit' && templateEditDraft ? (
                 <>
                   <div className="student-menu-section student-menu-inline-head">
@@ -18776,18 +18991,26 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                   ) : emptyMenuVariant === 'absent' ? (
                     <>
                       <div className="student-menu-button-row student-menu-button-row-three-up">
-                        <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
-                        <button type="button" className="menu-link-button" onClick={handleOpenTrialStudent} data-testid="menu-open-trial-button">体験授業</button>
-                        <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
+                        {!noCompanionSeatMenu.closed ? (
+                          <>
+                            <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
+                            <button type="button" className="menu-link-button" onClick={handleOpenTrialStudent} data-testid="menu-open-trial-button">体験授業</button>
+                            <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
+                          </>
+                        ) : null}
                         <button type="button" className="menu-link-button" onClick={handleClearStudentStatus} data-testid="menu-clear-absence-button">休み解除</button>
                       </div>
                     </>
                   ) : emptyMenuVariant === 'absent-no-makeup' ? (
                     <>
                       <div className="student-menu-button-row student-menu-button-row-three-up">
-                        <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
-                        <button type="button" className="menu-link-button" onClick={handleOpenTrialStudent} data-testid="menu-open-trial-button">体験授業</button>
-                        <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
+                        {!noCompanionSeatMenu.closed ? (
+                          <>
+                            <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
+                            <button type="button" className="menu-link-button" onClick={handleOpenTrialStudent} data-testid="menu-open-trial-button">体験授業</button>
+                            <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
+                          </>
+                        ) : null}
                         <button type="button" className="menu-link-button" onClick={handleClearStudentStatus} data-testid="menu-clear-absence-no-makeup-button">振無休解除</button>
                       </div>
                     </>
@@ -18801,12 +19024,19 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                   ) : emptyMenuVariant === 'display-record' ? (
                     <>
                       <div className="student-menu-button-row student-menu-button-row-three-up">
-                        <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
-                        <button type="button" className="menu-link-button" onClick={handleOpenTrialStudent} data-testid="menu-open-trial-button">体験授業</button>
-                        <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
+                        {!noCompanionSeatMenu.closed ? (
+                          <>
+                            <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
+                            <button type="button" className="menu-link-button" onClick={handleOpenTrialStudent} data-testid="menu-open-trial-button">体験授業</button>
+                            <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
+                          </>
+                        ) : null}
                         <button type="button" className="menu-link-button" onClick={handleClearStudentStatus} data-testid={displayRecordClearButton.testId}>{displayRecordClearButton.label}</button>
                       </div>
                     </>
+                  ) : noCompanionSeatMenu.closed ? (
+                    // 同席不可（§11・D3・D11）: 閉じた席は置く項目を出さない。フラグ ON の教室は下の「この日だけ同席可にする」だけ、OFF は理由だけ。
+                    noCompanionSeatMenu.showRelease ? null : <div className="student-menu-help-text" data-testid="menu-no-companion-closed-note">{NO_COMPANION_SEAT_BLOCKED_MESSAGE}</div>
                   ) : (
                     <div className="student-menu-button-row">
                       <button type="button" className="menu-link-button" onClick={handleOpenAddExistingStudent} data-testid="menu-open-add-existing-student-button">生徒追加</button>
@@ -18814,6 +19044,12 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                       <button type="button" className="menu-link-button" onClick={() => setStudentMenu((current) => (current ? { ...current, mode: 'memo' } : current))} data-testid="menu-open-memo-button">メモ</button>
                     </div>
                   )}
+                  {noCompanionSeatMenu.showRelease ? (
+                    <button type="button" className="menu-link-button" onClick={() => handleReleaseNoCompanionSeat(studentMenu.cellId, studentMenu.deskIndex, studentMenu.studentIndex)} data-testid="menu-release-no-companion-button">この日だけ同席可にする</button>
+                  ) : null}
+                  {noCompanionSeatMenu.showRestore ? (
+                    <button type="button" className="menu-link-button" onClick={() => handleRestoreNoCompanionSeat(studentMenu.cellId, studentMenu.deskIndex, studentMenu.studentIndex)} data-testid="menu-restore-no-companion-button">同席不可に戻す</button>
+                  ) : null}
                 </div>
               ) : studentMenu?.mode === 'add' ? (
                 <>

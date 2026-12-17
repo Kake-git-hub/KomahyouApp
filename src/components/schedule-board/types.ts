@@ -95,6 +95,13 @@ export type StudentEntry = {
     lessonId?: string
     restore: Partial<Pick<StudentEntry, 'origin' | 'lessonType' | 'makeupSourceDate' | 'makeupSourceLabel' | 'sameDayMoveSourceDate' | 'sameDayMoveSourceLabel'>>
   }
+  /**
+   * 同席不可の印（docs/spec-template-conflict-v2.md §11・機能フラグ noCompanionSeat）。テンプレの通常授業 1 件に付き、
+   * 印のある生徒の隣の席は閉じる。判定は noCompanion.ts の関数だけで行う（ここを直接読んで判定しない）。
+   */
+  noCompanion?: true
+  /** 盤面の「この日だけ同席可」（§11・D3）。noCompanion のある生徒にだけ付き、その日のその机の席を開ける。テンプレは書き換えない。 */
+  noCompanionReleased?: true
   warning?: string
   warningHighlight?: boolean
   // 出席不可コマに配置された生徒か。生徒名の赤文字ハイライトはこのフラグのみで判定する
@@ -144,6 +151,10 @@ export type StudentStatusEntry = {
   manualAdded?: boolean
   editedToMakeup?: boolean
   editedFromRegular?: EditedFromRegular
+  /** 休みの間の同席不可の印の控え（§11・D5）。席へ戻すと印も戻る。 */
+  noCompanion?: true
+  /** 記録の間の「この日だけ同席可」の控え（§11・D3/D5・noCompanion があるときだけ・すべての種類の記録）。記録を外して席へ戻すと戻る。隣を閉じるのは出席の記録だけ。 */
+  noCompanionReleased?: true
   subject: SubjectLabel
   lessonType: LessonType
   teacherType: TeacherType
