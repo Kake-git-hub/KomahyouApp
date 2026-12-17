@@ -32,6 +32,8 @@ function resolveComparableStudentKeys(entry: Pick<StudentEntry | StudentStatusEn
 
 type LessonLinkStudentEntry = Pick<StudentEntry, 'managedStudentId' | 'name' | 'makeupSourceDate' | 'makeupSourceLabel' | 'lessonType' | 'subject'>
 type LessonLinkStatusEntry = Pick<StudentStatusEntry, 'id' | 'managedStudentId' | 'name' | 'makeupSourceDate' | 'makeupSourceLabel' | 'lessonType' | 'subject' | 'status'>
+  // 記録と振替コマを 1 対 1 に結ぶ手掛かり(Issue #95)。無い記録(古い記録・共有画面の旧ドキュメント)は従来の照合だけで結ぶ。
+  & Partial<Pick<StudentStatusEntry, 'moveDestinationDateKey' | 'moveDestinationSlotNumber' | 'sameDayMoveSourceDate' | 'sameDayMoveSourceLabel'>>
 type LessonLinkSlotCell = Pick<SlotCell, 'dateKey' | 'slotNumber'> & {
   desks: Array<{
     lesson?: { studentSlots: Array<LessonLinkStudentEntry | null> }
@@ -95,16 +97,72 @@ function resolvePlacedLessonLinkKeys(student: LessonLinkStudentEntry, cell: Less
   return keys
 }
 
+// 記録が指す元コマのキー(resolveStatusLinkKeys)を、手掛かりの強さごとに分ける(Issue #95)。
+// - slotKeys     … 時限つき(記録の元コマの時限 = 振替コマの makeupSourceLabel の時限)
+// - sameDayKeys  … 同じ日の中で動かした授業の元の時限(sameDayMoveSourceLabel)。振替コマの makeupSourceLabel は動かす前の時限を持つ
+//                  (ScheduleBoardScreen の振替元の時限の決め方)ので、動かした先の時限に載る記録はこちらで当たる。
+// - anyKeys      … 時限なし(従来の拾い直し)
+// - legacyKeys   … 従来の照合順(時限つき → 時限なし)。行き先が決まらない記録を従来どおりに戻すときに使う。
+function resolveStatusLinkKeyTiers(statusEntry: LessonLinkStatusEntry, cell: LessonLinkSlotCell) {
+  const legacyKeys = resolveStatusLinkKeys(statusEntry, cell)
+  const slotKeys: string[] = []
+  const anyKeys: string[] = []
+  const sameDayKeys: string[] = []
+  if (legacyKeys.length === 0) return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
+  const isMovedSourceMarker = statusEntry.status === 'moved'
+  const stockKind: LinkedStockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
+  const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
+  const slotNumber = isMovedSourceMarker
+    ? cell.slotNumber
+    : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
+  const sameDaySlotNumber = (!statusEntry.sameDayMoveSourceDate || statusEntry.sameDayMoveSourceDate === dateKey)
+    ? parseOriginSlotNumber(statusEntry.sameDayMoveSourceLabel)
+    : null
+  for (const studentKey of resolveComparableStudentKeys(statusEntry)) {
+    slotKeys.push(formatLinkKey({ stockKind, studentKey, subject: statusEntry.subject, dateKey, slotNumber }))
+    anyKeys.push(formatLinkKey({ stockKind, studentKey, subject: statusEntry.subject, dateKey, slotNumber: null }))
+    if (sameDaySlotNumber !== null && sameDaySlotNumber !== slotNumber) {
+      sameDayKeys.push(formatLinkKey({ stockKind, studentKey, subject: statusEntry.subject, dateKey, slotNumber: sameDaySlotNumber }))
+    }
+  }
+  return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
+}
+
+// 休み・移動元・休日の記録(元コマ)から、その授業が今置かれている振替コマ(振替先)を引く。
+// ★Issue #95(INV-04・緑が丘 2026-12-17)の回帰防止: 同じ生徒が同じ日に同じ科目を 2 コマ持ち、両方を別々の日へ振り替え、
+//   片方が「同じ日の別の時限へ動かしてから振り替えた」コマだと、従来の照合(時限つき → 時限なし・振替コマは日付の早い順に先着)では
+//   2 つの記録が同じ振替コマ(早い方)へ結び付き、生徒日程表の振替授業欄が「4限 → 1/8」「5限 → 1/8」になっていた。
+//   記録と振替コマを**できるだけ 1 対 1** に結ぶ。確かな手掛かりの順に、まだ誰にも取られていない振替コマを取る:
+//     1. 移動元の記録(moved)が自分で持つ移動先(moveDestinationDateKey / SlotNumber)が、その振替コマの位置と一致
+//     2. 時限つきの照合(記録の元コマの時限 = 振替コマの makeupSourceLabel の時限)
+//     3. 同日移動の元の時限(sameDayMoveSourceLabel)= 振替コマの makeupSourceLabel の時限
+//     4. 時限なしの照合
+//   段ごとに全部の記録を(盤面の並び順で)回してから次の段へ進む(弱い手掛かりの記録が強い手掛かりの振替コマを先に取らない)。
+//   段 1〜3 で取った振替コマは、後の段の記録に渡さない。段 4 は段 1〜3 で取られていない振替コマを選ぶだけで、段 4 どうしは
+//   従来どおり共有してよい(時限なしの照合は誰の物か決められない＝迷う形)。
+// ★迷う形は従来どおり: どの段でも空いた振替コマが無い記録は、従来の照合の結果(同じ振替コマを共有してよい)に戻す。
+//   ただし段 1(記録の移動先の位置)で別の記録に確定した振替コマは使わない(確かに別の記録の物＝修正前に誤って出ていた日付)。
+// ★振替をさらに別の日へ動かした形(A→B→C・記録の移動先は古い B のまま)は段 1 に当たらず、段 2〜4 が今の位置 C を引く
+//   (resolveMovedSourceDestinationLabel の注記・確認リスト v1.5.555 の件は不変)。
+// ★振替先(destination)になるもの・起点になる記録の種類・同じ日を振替先にしない規則は従来どおり(下の回帰防止コメント)。
+// ★保護者QRの日程(src/utils/parentSchedule.ts → functions へ複製)に同じ規則の写しがある。変えるときは両方を直す。
 export function buildLinkedLessonDestinationMap(cells: LessonLinkSlotCell[]) {
   const sortedCells = [...cells].sort((left, right) => {
     if (left.dateKey !== right.dateKey) return left.dateKey.localeCompare(right.dateKey)
     return left.slotNumber - right.slotNumber
   })
-  const destinationByLinkKey = new Map<string, LinkedLessonDestination>()
+  // 振替先の候補(振替コマ 1 つ = 1 件)。キーごとに候補の番号を盤面の並び順(日付 → 時限)で持つ。
+  const destinations: LinkedLessonDestination[] = []
+  const destinationIndexesByLinkKey = new Map<string, number[]>()
   const registerDestination = (entry: LessonLinkStudentEntry, cell: LessonLinkSlotCell) => {
-    for (const linkKey of resolvePlacedLessonLinkKeys(entry, cell)) {
-      if (destinationByLinkKey.has(linkKey)) continue
-      destinationByLinkKey.set(linkKey, { dateKey: cell.dateKey, slotNumber: cell.slotNumber })
+    const linkKeys = resolvePlacedLessonLinkKeys(entry, cell)
+    if (linkKeys.length === 0) return
+    const index = destinations.length
+    destinations.push({ dateKey: cell.dateKey, slotNumber: cell.slotNumber })
+    for (const linkKey of linkKeys) {
+      const list = destinationIndexesByLinkKey.get(linkKey) ?? []
+      if (!list.includes(index)) list.push(index)
+      destinationIndexesByLinkKey.set(linkKey, list)
     }
   }
 
@@ -129,21 +187,82 @@ export function buildLinkedLessonDestinationMap(cells: LessonLinkSlotCell[]) {
     }
   }
 
-  const destinationByStatusId = new Map<string, LinkedLessonDestination>()
-
+  type OriginRecord = { statusEntry: LessonLinkStatusEntry; cell: LessonLinkSlotCell; tiers: ReturnType<typeof resolveStatusLinkKeyTiers> }
+  const originRecords: OriginRecord[] = []
   for (const cell of sortedCells) {
     for (const desk of cell.desks) {
       for (const statusEntry of desk.statusSlots ?? []) {
         if (!statusEntry) continue
-        const linkKeys = resolveStatusLinkKeys(statusEntry, cell)
-        for (const linkKey of linkKeys) {
-          const destination = destinationByLinkKey.get(linkKey)
-          if (!destination || destination.dateKey === cell.dateKey) continue
-          destinationByStatusId.set(statusEntry.id, destination)
-          break
-        }
+        const tiers = resolveStatusLinkKeyTiers(statusEntry, cell)
+        if (tiers.legacyKeys.length === 0) continue
+        originRecords.push({ statusEntry, cell, tiers })
       }
     }
+  }
+
+  const collectCandidates = (linkKeys: string[]) => {
+    const indexes: number[] = []
+    for (const linkKey of linkKeys) {
+      for (const index of destinationIndexesByLinkKey.get(linkKey) ?? []) {
+        if (!indexes.includes(index)) indexes.push(index)
+      }
+    }
+    return indexes.sort((left, right) => left - right)
+  }
+  const resolveMoveDestinationCandidates = (record: OriginRecord) => {
+    const { moveDestinationDateKey, moveDestinationSlotNumber } = record.statusEntry
+    if (record.statusEntry.status !== 'moved' || !moveDestinationDateKey) return []
+    return collectCandidates(record.tiers.legacyKeys).filter((index) => (
+      destinations[index]!.dateKey === moveDestinationDateKey
+      && (moveDestinationSlotNumber === undefined || destinations[index]!.slotNumber === moveDestinationSlotNumber)
+    ))
+  }
+  const tierCandidates: Array<(record: OriginRecord) => number[]> = [
+    resolveMoveDestinationCandidates,
+    (record) => collectCandidates(record.tiers.slotKeys),
+    (record) => collectCandidates(record.tiers.sameDayKeys),
+    (record) => collectCandidates(record.tiers.anyKeys),
+  ]
+
+  const assignedIndexByRecord = new Map<OriginRecord, number>()
+  const claimedIndexes = new Set<number>()
+  const movedDestinationClaimOwner = new Map<number, OriginRecord>()
+  tierCandidates.forEach((resolveCandidates, tierIndex) => {
+    for (const record of originRecords) {
+      if (assignedIndexByRecord.has(record)) continue
+      for (const index of resolveCandidates(record)) {
+        if (claimedIndexes.has(index)) continue
+        if (destinations[index]!.dateKey === record.cell.dateKey) continue
+        assignedIndexByRecord.set(record, index)
+        // 段 4(時限なし)は手掛かりが弱いので取ったことにしない(同じ段の記録どうしは従来どおり同じ振替コマを共有してよい)。
+        // 例: 移動先に授業が残っている古い移動元の記録が時限なしで拾った振替コマを、休みの記録から奪わない。
+        if (tierIndex < 3) claimedIndexes.add(index)
+        if (tierIndex === 0) movedDestinationClaimOwner.set(index, record)
+        break
+      }
+    }
+  })
+
+  // 従来の照合(キーの順に、そのキーで最初に登録された振替コマ)。空いた振替コマが無い記録はこれに戻す。
+  const resolveLegacyIndex = (record: OriginRecord) => {
+    for (const linkKey of record.tiers.legacyKeys) {
+      const index = destinationIndexesByLinkKey.get(linkKey)?.[0]
+      if (index === undefined || destinations[index]!.dateKey === record.cell.dateKey) continue
+      return index
+    }
+    return undefined
+  }
+
+  const destinationByStatusId = new Map<string, LinkedLessonDestination>()
+  for (const record of originRecords) {
+    let index = assignedIndexByRecord.get(record)
+    if (index === undefined) {
+      const legacyIndex = resolveLegacyIndex(record)
+      const owner = legacyIndex === undefined ? undefined : movedDestinationClaimOwner.get(legacyIndex)
+      if (legacyIndex !== undefined && (!owner || owner === record)) index = legacyIndex
+    }
+    if (index === undefined) continue
+    destinationByStatusId.set(record.statusEntry.id, destinations[index]!)
   }
 
   return destinationByStatusId

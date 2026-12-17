@@ -324,3 +324,152 @@ describe('resolveMovedSourceDestinationLabel 振替をさらに別日へ動か�
     })).toBe('4/20')
   })
 })
+
+// ============================================================================
+// Issue #95(INV-04・緑が丘 2026-12-17): 同じ生徒が同じ日に同じ科目を 2 コマ持ち、両方を別々の日へ振り替え、片方が
+// 「同じ日の別の時限へ動かしてから振り替えた」コマのとき、2 つの記録が同じ振替コマ(日付の早い方)へ結び付いていた。
+// 振替コマ側は makeupSourceLabel の時限(動かす前の 5限)を持つので、4限の記録は時限つきの照合に当たらず、時限なしの照合で
+// 先に登録された 1/8 を拾う。5限の記録も時限つきで 1/8 を拾う → 生徒日程表の振替授業欄が「4限 → 1/8」「5限 → 1/8」になる。
+// 修正 = 記録と振替コマをできるだけ 1 対 1 に結ぶ(確かな手掛かりの順: 記録の移動先の位置 → 時限つき → 同日移動の元の時限 → 時限なし)。
+// 行き先が見つからない記録は従来どおりの結び付きに戻す。ただし「記録の移動先の位置」で別の記録に確定した振替コマは使わない。
+// ============================================================================
+describe('buildLinkedLessonDestinationMap 記録と振替コマを 1 対 1 に結ぶ(Issue #95)', () => {
+  const student = { managedStudentId: 'student-1', name: '青木 太郎', subject: '数' as const }
+  const movedAt4 = (overrides: Record<string, unknown> = {}) => ({
+    id: 'status-0119-4',
+    ...student,
+    lessonType: 'regular' as LessonType,
+    status: 'moved' as StudentStatusKind,
+    sameDayMoveSourceDate: '2027-01-19',
+    sameDayMoveSourceLabel: '2027/1/19(火) 5限',
+    moveDestinationDateKey: '2027-01-08',
+    moveDestinationSlotNumber: 5,
+    ...overrides,
+  })
+  const absentAt5 = (overrides: Record<string, unknown> = {}) => ({
+    id: 'status-0119-5',
+    ...student,
+    lessonType: 'regular' as LessonType,
+    status: 'absent' as StudentStatusKind,
+    ...overrides,
+  })
+  const makeupFrom0119 = (overrides: Record<string, unknown> = {}) => ({
+    ...student,
+    lessonType: 'makeup' as LessonType,
+    makeupSourceDate: '2027-01-19',
+    makeupSourceLabel: '2027/1/19(火) 5限',
+    ...overrides,
+  })
+  const placed = (dateKey: string, slotNumber: number, entry = makeupFrom0119()) => ({ dateKey, slotNumber, desks: [{ lesson: { studentSlots: [entry, null] } }] })
+  const records = (dateKey: string, slotNumber: number, entry: ReturnType<typeof movedAt4> | ReturnType<typeof absentAt5>) => ({ dateKey, slotNumber, desks: [{ statusSlots: [entry, null] }] })
+
+  it('#95 4限(同日移動のあと 1/8 へ)は 1/8、5限(休み)は 1/14 へ結ぶ(修正前は 2 つとも 1/8)', () => {
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-08', 5),
+      placed('2027-01-14', 5),
+      records('2027-01-19', 4, movedAt4()),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+    expect(map.get('status-0119-5')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+  })
+
+  it('#95 動かした方の移動先が後の日(1/14)なら、4限は 1/14・5限は 1/8(記録の移動先の位置が決め手)', () => {
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-08', 5),
+      placed('2027-01-14', 5),
+      records('2027-01-19', 4, movedAt4({ moveDestinationDateKey: '2027-01-14' })),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+    expect(map.get('status-0119-5')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+  })
+
+  it('#95 移動先の日付を持たない記録でも、同日移動の元の時限で残りの振替コマへ結ぶ(2 つとも同じにしない)', () => {
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-08', 5),
+      placed('2027-01-14', 5),
+      records('2027-01-19', 4, movedAt4({ moveDestinationDateKey: undefined, moveDestinationSlotNumber: undefined })),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    expect(map.get('status-0119-5')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+  })
+
+  it('#95 振替コマを出席・振無休にしても 1 対 1 のまま(緑が丘 2026-09-04 の回帰防止と両立)', () => {
+    const attendedAt = (dateKey: string, status: StudentStatusKind) => ({
+      dateKey, slotNumber: 5, desks: [{ statusSlots: [{ id: `status-${dateKey}`, ...makeupFrom0119(), status }, null] }],
+    })
+    const map = buildLinkedLessonDestinationMap([
+      attendedAt('2027-01-08', 'attended'),
+      attendedAt('2027-01-14', 'absent-no-makeup'),
+      records('2027-01-19', 4, movedAt4()),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+    expect(map.get('status-0119-5')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+  })
+
+  it('#95 休みの方の振替がまだ置かれていなければ、休みの記録は動かした方の振替コマを指さない(未定のまま)', () => {
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-08', 5),
+      records('2027-01-19', 4, movedAt4()),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+    expect(map.has('status-0119-5')).toBe(false)
+  })
+
+  it('従来どおり: 確かな手掛かりが無く振替コマが足りないときは、従来の結び付き(同じ振替コマ)のまま', () => {
+    // 4限・5限とも休み(同日移動の印も移動先も無い)。振替コマは 1 つ(元表記 5限)。どちらの物か決められない。
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-08', 5),
+      records('2027-01-19', 4, absentAt5({ id: 'status-0119-4' })),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    expect(map.get('status-0119-5')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+  })
+
+  it('従来どおり: 移動先に授業が残る移動元の記録は、時限なしで拾った振替コマを休みの記録から奪わない', () => {
+    // 2限の記録は 1/26 2限へ動かした跡(1/26 には振替コマが無い＝その授業は振替元を持たない形)。3限は休み。
+    // 振替コマは 2 つ(どちらも元表記 1限)。2限・3限とも時限なしの照合だけで当たる＝誰の物か決められないので従来どおり先の 1/8。
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-08', 5, makeupFrom0119({ makeupSourceLabel: '2027/1/19(火) 1限' })),
+      placed('2027-01-14', 5, makeupFrom0119({ makeupSourceLabel: '2027/1/19(火) 1限' })),
+      records('2027-01-19', 2, movedAt4({ id: 'status-0119-2', sameDayMoveSourceDate: undefined, sameDayMoveSourceLabel: undefined, moveDestinationDateKey: '2027-01-26', moveDestinationSlotNumber: 2 })),
+      records('2027-01-19', 3, absentAt5({ id: 'status-0119-3' })),
+    ])
+    expect(map.get('status-0119-2')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+    expect(map.get('status-0119-3')).toEqual({ dateKey: '2027-01-08', slotNumber: 5 })
+  })
+
+  it('従来どおり: 振替をさらに別の日へ動かした形(記録の移動先は古いまま)は今の位置へ結ぶ・もう 1 件も取り違えない', () => {
+    // 4限の分を 1/8 へ動かしたあと、その振替を 1/21 へ動かした(記録の移動先は 1/8 のまま・1/8 には何も無い)。
+    const map = buildLinkedLessonDestinationMap([
+      placed('2027-01-14', 5),
+      placed('2027-01-21', 5),
+      records('2027-01-19', 4, movedAt4()),
+      records('2027-01-19', 5, absentAt5()),
+    ])
+    // 4限は時限の手掛かりが弱い(時限つきの照合に当たらない)ので、5限が時限つきで先の 1/14 を取り、4限は残りの 1/21。
+    expect(map.get('status-0119-5')).toEqual({ dateKey: '2027-01-14', slotNumber: 5 })
+    expect(map.get('status-0119-4')).toEqual({ dateKey: '2027-01-21', slotNumber: 5 })
+  })
+
+  it('従来どおり: 丸ごと振替(同じ日に同じ科目 2 コマ)はそれぞれの移動先へ結ぶ', () => {
+    const pairMakeup = (slot: number) => makeupFrom0119({ makeupSourceLabel: `2027/1/19(火) ${slot}限`, wholeDayPairSourceDate: '2027-01-19' })
+    const pairRecord = (slot: number) => ({
+      id: `wholedaypair_${slot}`, ...student, lessonType: 'regular' as LessonType, status: 'moved' as StudentStatusKind,
+      moveDestinationDateKey: '2027-01-20', moveDestinationSlotNumber: slot, wholeDayPairDerived: true,
+    })
+    const map = buildLinkedLessonDestinationMap([
+      { dateKey: '2027-01-19', slotNumber: 4, desks: [{ statusSlots: [pairRecord(4), null] }] },
+      { dateKey: '2027-01-19', slotNumber: 5, desks: [{ statusSlots: [pairRecord(5), null] }] },
+      placed('2027-01-20', 4, pairMakeup(4)),
+      placed('2027-01-20', 5, pairMakeup(5)),
+    ])
+    expect(map.get('wholedaypair_4')).toEqual({ dateKey: '2027-01-20', slotNumber: 4 })
+    expect(map.get('wholedaypair_5')).toEqual({ dateKey: '2027-01-20', slotNumber: 5 })
+  })
+})
