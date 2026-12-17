@@ -231,7 +231,7 @@ describe('確認リストの項目定義', () => {
     // 第156版(2026-12-17・v1.5.756 で入る): 提出用QRの「通常授業のみ」と希望コマ数の排他の確認 ro-1 も開発用教室だけ(版は据え置き)。
     // 第157版(2026-12-17・v1.5.757 で入る): 講師日程共有の「自分の予定」の確認 my-1 も開発用教室だけ(版は据え置き)。
     // 第158版(v1.5.761)の my-2・第159版(v1.5.762)の mk-1・第160版(v1.5.763)の mk-2・第161版(v1.5.764)の同席不可の確認 nc-1〜nc-5 も開発用教室だけ(版は据え置き)。
-    // 第162版(2026-12-17・v1.5.766 で入る): 同じ日・同じ科目 2 コマの振替先を取り違えない確認 mk-3 も開発用教室だけ(版は据え置き)。
+    // 第162版(2026-12-17・v1.5.767 で入る): 同じ日・同じ科目 2 コマの振替先を取り違えない確認 mk-3 も開発用教室だけ(版は据え置き)。
     const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5', 'mk-3']
     for (const id of ids.filter((id) => !developmentOnly.includes(id) && !id.startsWith('lp-') && !id.startsWith('qs-'))) expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).toContain(id)
     // 外しただけなので版は据え置き(上げるとテスト教室の書きかけの下書きが消える・第14版の決まり)。
@@ -1956,13 +1956,13 @@ describe('第161版(2026-12-17・v1.5.764 で入る): 同席不可（spec-templa
   })
 })
 
-describe('第162版(2026-12-17・v1.5.766 で入る): 同じ日・同じ科目 2 コマの振替先を取り違えない(Issue #95・INV-04)', () => {
+describe('第162版(2026-12-17・v1.5.767 で入る): 同じ日・同じ科目 2 コマの振替先を取り違えない(Issue #95・INV-04)', () => {
   const item = VERIFICATION_CHECKLIST.items.find((entry) => entry.id === 'mk-3')
 
   it('mk-3 は末尾(nc-5 の後ろ)・開発用教室だけ・版は v1.5.711 据え置き・操作 3 つ以内・確認 3 つ以内', () => {
     expect(item).toBeDefined()
     expect(VERIFICATION_CHECKLIST.items[VERIFICATION_CHECKLIST.items.length - 1].id).toBe('mk-3')
-    expect(item?.introducedIn).toBe('v1.5.766')
+    expect(item?.introducedIn).toBe('v1.5.767')
     expect(VERIFICATION_CHECKLIST.items[VERIFICATION_CHECKLIST.items.findIndex((entry) => entry.id === 'mk-3') - 1].id).toBe('nc-5')
     expect(item?.area).toBe('日程表')
     expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).not.toContain('mk-3')
