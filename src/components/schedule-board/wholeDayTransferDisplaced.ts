@@ -19,6 +19,7 @@
 
 import type { DeskCell, DeskLesson, SlotCell, StudentEntry } from './types'
 import { buildTemplatePendingDeskKey, placeIntoPendingLower, templatePendingStudentIdentity, type TemplatePendingDeskMap } from './templatePendingDesks'
+import { isSeatClosedByNoCompanion } from './noCompanion'
 
 /** 振替先から押し出される授業（移送前のコマ・机・席）。 */
 export type WholeDayTransferDisplacedStudent = {
@@ -105,8 +106,9 @@ export function extractWholeDayTransferDisplacedMemos(cell: SlotCell): WholeDayT
 }
 
 // 席が空いているか: 生徒・出欠記録・メモのどれも無い（メモも席を取る＝isStudentSlotBlocked・templateDiffApply の occupancyOf と同じ）。
+// 同席不可（spec-template-conflict-v2 §11・D11）: 隣の生徒の印で閉じた席も空きと数えない（押し出した授業もメモも閉じた席へは置かない）。
 function isSeatFree(desk: DeskCell, seatIndex: number) {
-  return !desk.lesson?.studentSlots[seatIndex] && !desk.statusSlots?.[seatIndex] && !hasMemoText(desk.memoSlots?.[seatIndex])
+  return !desk.lesson?.studentSlots[seatIndex] && !desk.statusSlots?.[seatIndex] && !hasMemoText(desk.memoSlots?.[seatIndex]) && !isSeatClosedByNoCompanion(desk, seatIndex)
 }
 
 function pickFreeSeat(desk: DeskCell, preferredSeat: number): number {

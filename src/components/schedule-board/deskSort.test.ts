@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { packSortCellDesks, seatSortCells } from './deskSort'
 import type { DeskCell, SlotCell, StudentEntry } from './types'
+import { isSeatClosedByNoCompanion } from './noCompanion'
 
 function createStudent(id: string, name: string): StudentEntry {
   return {
@@ -166,5 +167,20 @@ describe('packSortCellDesks（上に詰めて並べ替え・移設後の回帰�
       '2026-08-17_1_desk_2',
       '2026-08-17_1_desk_3',
     ])
+  })
+})
+
+describe('packSortCellDesks × 同席不可（spec-template-conflict-v2 §11・D1）', () => {
+  it('生徒 2 の席に居る印つきの生徒を上へ詰めても印は残り、空いた側（生徒 2）が閉じる', () => {
+    const cell = createCell('2026-08-17', 1, [{ teacher: 'A' }])
+    cell.desks[0].lesson = { id: 'l1', studentSlots: [null, { ...createStudent('s001', '生徒A'), noCompanion: true }] }
+    expect(isSeatClosedByNoCompanion(cell.desks[0], 0)).toBe(true)
+
+    const packed = packSortCellDesks(cell)
+
+    expect(packed[0].lesson?.studentSlots[0]).toMatchObject({ managedStudentId: 's001', noCompanion: true })
+    expect(packed[0].lesson?.studentSlots[1]).toBeNull()
+    expect(isSeatClosedByNoCompanion(packed[0], 1)).toBe(true)
+    expect(isSeatClosedByNoCompanion(packed[0], 0)).toBe(false)
   })
 })
