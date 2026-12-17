@@ -18,6 +18,11 @@ export type RegularLessonRow = {
   nextSubject2: string
   dayOfWeek: number
   slotNumber: number
+  /**
+   * 同席不可（docs/spec-template-conflict-v2.md §11）: テンプレで同席不可にした通常授業の行。生徒が 1 人だけの行でだけ意味を持つ。
+   * テンプレから行を作るとき（buildRegularLessonsFromTemplate）だけ true で付け、印の無い行には項目を足さない。
+   */
+  noCompanion?: boolean
 }
 
 function getSchoolYearStart(year: number) {

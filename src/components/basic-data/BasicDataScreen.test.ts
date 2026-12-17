@@ -275,3 +275,33 @@ describe('削除済み(deletedAt)の生徒と Excel 入出力（オーナー指�
     expect(new Set(merged.students.map((row) => row.id)).size).toBe(merged.students.length)
   })
 })
+
+// 同席不可（docs/spec-template-conflict-v2.md §11・D13）: 基本データの Excel（通常授業テンプレのシート）でも印を往復させる。
+describe('BasicDataScreen の Excel と同席不可の印', () => {
+  it('buildWorkbook → parseImportedBundle の往復で印が残る。空いている側のセルは「同席不可」', () => {
+    const base = createTemplateBundle()
+    const student = base.students[0]
+    const teacher = base.teachers[0]
+    const bundle = {
+      ...base,
+      classroomSettings: {
+        ...base.classroomSettings,
+        deskCount: 1,
+        regularLessonTemplate: {
+          version: 1 as const,
+          effectiveStartDate: '2026-04-20',
+          savedAt: '2026-04-17T00:00:00.000Z',
+          cells: [{ dayOfWeek: 1, slotNumber: 1, desks: [{ deskIndex: 1, teacherId: teacher.id, students: [{ studentId: student.id, subject: '数' as const, note: '', noCompanion: true as const }, null] as [{ studentId: string; subject: '数'; note: string; noCompanion: true }, null] }] }],
+        },
+      },
+    }
+    const workbook = buildWorkbook(xlsx, bundle)
+    const rows = xlsx.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets['通常授業テンプレ'], { defval: '' })
+    const row = rows.find((item) => item['曜日'] === '月' && item['時限'] === '1限')!
+    expect(row['生徒2']).toBe('同席不可')
+    const parsed = parseImportedBundle(xlsx, workbook, bundle)
+    const desk = parsed.classroomSettings.regularLessonTemplate!.cells.find((cell) => cell.dayOfWeek === 1 && cell.slotNumber === 1)!.desks[0]
+    expect(desk.students[0]?.noCompanion).toBe(true)
+    expect(desk.students[1]).toBeNull()
+  })
+})

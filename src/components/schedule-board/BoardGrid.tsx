@@ -15,6 +15,7 @@ import { countTemplatePendingLowerSeatItems, hasTemplatePendingLowerSeatContent 
 import { buildSameDayRegularSlotIndex, resolveSameDayMoveCopyNotice, SAME_DAY_MOVE_COPY_NOTE_CLASS, SAME_DAY_MOVE_COPY_NOTICE_CLASS, type SameDayMoveCopyNoticeView } from './sameDayMoveCopyNotice'
 import type { OpenedPendingRowHighlight } from './templatePendingRowHighlight'
 import { isBoardStudentSeatSelected, type StudentMoveSourceSeat } from './studentMoveSource'
+import { isSeatClosedByNoCompanion, NO_COMPANION_LABEL, NO_COMPANION_SEAT_CLASS } from './noCompanion'
 
 // 生徒名の赤文字ハイライト(sa-student-name-warning)は「出席不可コマに配置された生徒」(オーナー指示 2026-07-02)
 // と「講師未選択の机に配置された生徒」(=講師なし・オーナー指示 2026-07-17)の2条件に限定する。
@@ -465,6 +466,9 @@ function BoardGridComponent({
     const hasNameWarning = shouldHighlightStudentName({ warning: studentWarning, warningUnavailableHighlight, missingTeacherWarning })
     const hasMemo = !studentName && Boolean(memoLabel)
     const hasStatus = !studentName && Boolean(statusEntry) && !hasMemo
+    // 同席不可（docs/spec-template-conflict-v2.md §11・D10）: 生徒・メモ・記録の無い席で、隣の生徒の印が効いていれば閉じた席としてグレーの「同席不可」を出す。
+    // 盤面とテンプレ作成の画面で同じ（判定は noCompanion.ts）。盤面 PDF は stripTemplatePendingLowerForPdf がクラスと文字を外す（空席に見える）。
+    const isNoCompanionClosedSeat = !studentName && !hasMemo && !statusEntry && isSeatClosedByNoCompanion(cell.desks[deskIndex], studentIndex)
     const memoText = hasMemo ? (memoLabel ?? '').replace(/\r/g, '').split('\n').slice(0, 2).join('\n') : ''
     const memoNotice = hasMemo ? '手入力メモのため注意' : undefined
     const statusNotice = statusEntry
@@ -490,7 +494,7 @@ function BoardGridComponent({
     return (
       <td
         key={`${cell.id}_${deskIndex}_student${studentIndex + 1}`}
-        className={`sa-student${!cell.isOpenDay ? ' sa-inactive' : ''}${hasWarning ? ' sa-warning' : ''}${isPicked ? ' sa-student-picked' : ''}${isTrial ? ' sa-student-trial' : ''}${extraClassName ? ` ${extraClassName}` : ''}${pendingLowerNode ? ' sa-pending' : ''}${copyNotice ? ` ${SAME_DAY_MOVE_COPY_NOTICE_CLASS}` : ''}`}
+        className={`sa-student${!cell.isOpenDay ? ' sa-inactive' : ''}${hasWarning ? ' sa-warning' : ''}${isPicked ? ' sa-student-picked' : ''}${isTrial ? ' sa-student-trial' : ''}${extraClassName ? ` ${extraClassName}` : ''}${pendingLowerNode ? ' sa-pending' : ''}${copyNotice ? ` ${SAME_DAY_MOVE_COPY_NOTICE_CLASS}` : ''}${isNoCompanionClosedSeat ? ` ${NO_COMPANION_SEAT_CLASS}` : ''}`}
         onClick={(event) => onStudentClick(cell.id, deskIndex, studentIndex, Boolean(studentName), hasMemo, statusEntry?.status ?? null, event.clientX, event.clientY)}
         onMouseDown={onStudentMouseDown ? (event) => onStudentMouseDown(cell.id, deskIndex, studentIndex, Boolean(studentName), statusEntry?.status === 'attended', event.button, event.clientX, event.clientY) : undefined}
         data-cell-id={cell.id}
@@ -518,7 +522,7 @@ function BoardGridComponent({
                   data-testid={`student-name-${cell.id}-${deskIndex}-${studentIndex}`}
                   title={hoverText}
                 >
-                  {displayName}
+                  {isNoCompanionClosedSeat ? <span className="sa-no-companion-label" data-no-companion-label="">{NO_COMPANION_LABEL}</span> : displayName}
                 </span>
                 {visibleDateLabel ? <span className="sa-student-origin-date">{visibleDateLabel}</span> : null}
                 {/* A-12（2026-11-01）: 同日移動の写しの注意の帯（1 行目）。PDF は stripTemplatePendingLowerForPdf が外す。 */}

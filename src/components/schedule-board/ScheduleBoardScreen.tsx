@@ -4,7 +4,7 @@ import { getJstTodayDateKey } from '../../utils/jstDate'
 import type { AutoAssignRuleKey, AutoAssignRuleRow, AutoAssignTarget } from '../auto-assign-rules/autoAssignRuleModel'
 import { isHiddenAutoAssignRule, resolveForbiddenPeriods, resolvePeriodPriorityOrder, resolveRuleCategory } from '../auto-assign-rules/autoAssignRuleModel'
 import { isRegularLessonParticipantActiveOnDate, normalizeRegularLessonNote, resolveOperationalSchoolYear, type RegularLessonRow } from '../basic-data/regularLessonModel'
-import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
+import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, canSetTemplateEditorNoCompanion, clearTemplateEditorNoCompanion, resolveTemplateEditorMoveNoCompanionBlock, setTemplateEditorNoCompanion, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
 import { deriveStudentDeletionStockSummary, type StudentDeletionStockSummary } from '../basic-data/deleteGuard'
 import type { ReopenSlotTarget, SpecialSessionRow } from '../special-data/specialSessionModel'
 import { resolveEffectiveUnavailableSlots, resolveGroupClassParticipation, resolveLectureSubjectDuration, selectStudentFacingSpecialSessions } from '../special-data/specialSessionModel'
@@ -98,6 +98,7 @@ import { buildCombinedRegularLessonsFromHistory, formatWeeklyScheduleTitle, open
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
+import { isSeatClosedByNoCompanion, NO_COMPANION_SEAT_BLOCKED_MESSAGE, wouldPlacementBreakNoCompanion } from './noCompanion'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
@@ -9519,6 +9520,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   // 講習履歴(H-4・docs/plan-2026-09-11-five-requests.md §6)。生徒日程表タブの「講習集計結果」の左に
   // 「講習履歴」ボタンを出すかどうか。OFF の教室ではボタン自体を描かない(開発用教室のみ先行)。
   const lessonHistoryEnabled = isFeatureEnabledForClassroom('lessonHistory', { id: classroomStorageKey })
+  // 同席不可(docs/spec-template-conflict-v2.md §11・D12)。ON の教室だけ「同席不可」を置く・外すボタンを出す。
+  // ★席を閉じる判定はデータ(noCompanion.ts)で決まりフラグを読まない(OFF の教室でも印のある席は閉じたまま)。
+  const noCompanionSeatEnabled = isFeatureEnabledForClassroom('noCompanionSeat', { id: classroomStorageKey })
   // 振替元「休)」表示・丸ごと振替/休日設定の記録保持・生徒日程表の振替欄の元起点統一(オーナー確定 2026-09-16)。
   // OFF の教室は従来どおり(移動元は「移」表示・丸ごと振替は振替元に何も残さない・休日設定は記録を全消去)。
   // ★表示と記録の保持だけを切り替えるフラグ。在庫会計(INV-06)は ON/OFF で同一。
@@ -12759,6 +12763,13 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     return (classroomSettings.closedWeekdays ?? []).includes(dayOfWeek)
   }
 
+  // 同席不可(§11): テンプレの空欄メニューを開いた席が閉じているか・同席不可を置けるか(判定は noCompanion.ts と canSetTemplateEditorNoCompanion)。
+  const templateEmptySeatNoCompanion = useMemo(() => {
+    if (!isTemplateMode || !studentMenu || studentMenu.mode !== 'empty') return { closed: false, canSet: false }
+    const targetDesk = templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex]
+    return { closed: isSeatClosedByNoCompanion(targetDesk, studentMenu.studentIndex), canSet: canSetTemplateEditorNoCompanion(targetDesk, studentMenu.studentIndex) }
+  }, [isTemplateMode, studentMenu, templateCells])
+
   const templateMenuStudent = useMemo(() => {
     if (!isTemplateMode || !studentMenu) return null
     const targetCell = templateCells.find((c) => c.id === studentMenu.cellId)
@@ -12797,6 +12808,13 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
 
     if (selectedStudentId) {
       handleTemplateMoveStudent(cellId, deskIndex, studentIndex)
+      return
+    }
+
+    // 同席不可(§11・D11/D12): 閉じた席のメニューは「同席不可を解除」だけ。フラグ OFF の教室はボタンを出さないので、メニューを開かず理由を出す。
+    if (!noCompanionSeatEnabled && isSeatClosedByNoCompanion(templateCells.find((c) => c.id === cellId)?.desks[deskIndex], studentIndex)) {
+      setStudentMenu(null)
+      setStatusMessage(NO_COMPANION_SEAT_BLOCKED_MESSAGE)
       return
     }
 
@@ -12886,6 +12904,20 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
         setStatusMessage(`入れ替え先の同コマにすでに${resolveBoardStudentDisplayName(swapDuplicate.name)}が組まれているため入れ替えできません。`)
         return
       }
+    }
+
+    // 同席不可(§11・D6): 移動・入れ替えの結果、印のある生徒の机にほかの生徒が入るなら止める(閉じた席へ置く・印のある生徒を生徒の居る机へ移す)。
+    // undo を積む前に検査する(止めたときに中身の変わらない undo を残さない)。
+    const noCompanionBlock = resolveTemplateEditorMoveNoCompanionBlock({
+      sourceDesk: next[sourceCellIdx].desks[sourceDeskIdx],
+      sourceSeat: sourceSlotIdx,
+      targetDesk,
+      targetSeat: targetStudentIndex,
+      sameDesk: next[sourceCellIdx].id === targetCellId && sourceDeskIdx === targetDeskIndex,
+    })
+    if (noCompanionBlock) {
+      setStatusMessage(noCompanionBlock)
+      return
     }
 
     // Save undo
@@ -13022,6 +13054,11 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       setStatusMessage('追加対象の生徒が見つかりませんでした。')
       return
     }
+    // 同席不可(§11・D2): 閉じた席には追加しない(判定は noCompanion.ts)。
+    if (wouldPlacementBreakNoCompanion(templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex], studentMenu.studentIndex, null)) {
+      setStatusMessage(NO_COMPANION_SEAT_BLOCKED_MESSAGE)
+      return
+    }
     // INV-12(2026-10-14): 同じコマに同じ生徒が既にいれば止める(移動と同じ権威関数 findDuplicateStudentInCell)。
     const addTargetCell = templateCells.find((c) => c.id === studentMenu.cellId)
     if (addTargetCell) {
@@ -13065,6 +13102,32 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     setStudentMenu(null)
     setTemplateAddDraft(null)
     setStatusMessage(`${getStudentDisplayName(managedStudent)} を追加しました。`)
+  }
+
+  // 同席不可(§11・D1/D2): 空いている席に「同席不可」を置く(印は隣の生徒の授業に付く)。生徒がちょうど 1 人の机の空席だけ。
+  const handleTemplateSetNoCompanion = () => {
+    if (!studentMenu || !noCompanionSeatEnabled) return
+    const sourceDesk = templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex]
+    const updated = sourceDesk ? setTemplateEditorNoCompanion(sourceDesk, studentMenu.studentIndex) : null
+    if (!updated) return
+    pushTemplateUndo(templateCells)
+    const next = cloneTemplateCells(templateCells).map((c) => (c.id !== studentMenu.cellId ? c : { ...c, desks: c.desks.map((d, index) => (index === studentMenu.deskIndex ? updated : d)) }))
+    setTemplateCells(next)
+    setStudentMenu(null)
+    setStatusMessage('同席不可にしました。')
+  }
+
+  // 同席不可を解除(閉じた席のメニュー)。
+  const handleTemplateClearNoCompanion = () => {
+    if (!studentMenu || !noCompanionSeatEnabled) return
+    const sourceDesk = templateCells.find((c) => c.id === studentMenu.cellId)?.desks[studentMenu.deskIndex]
+    const updated = sourceDesk ? clearTemplateEditorNoCompanion(sourceDesk, studentMenu.studentIndex) : null
+    if (!updated) return
+    pushTemplateUndo(templateCells)
+    const next = cloneTemplateCells(templateCells).map((c) => (c.id !== studentMenu.cellId ? c : { ...c, desks: c.desks.map((d, index) => (index === studentMenu.deskIndex ? updated : d)) }))
+    setTemplateCells(next)
+    setStudentMenu(null)
+    setStatusMessage('同席不可を解除しました。')
   }
 
   const handleTemplateSelectDesk = (cellId: string, deskIndex: number, x: number, y: number) => {
@@ -18588,9 +18651,21 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                   <button type="button" className="menu-link-button" onClick={handleTemplateDeleteStudent} data-testid="menu-delete-button">削除</button>
                 </div>
               ) : studentMenu.mode === 'empty' ? (
-                <div className="student-menu-section">
-                  <button type="button" className="menu-link-button" onClick={handleTemplateOpenAdd} data-testid="menu-open-add-existing-student-button">既存生徒追加</button>
-                </div>
+                // 同席不可(§11・D11): 閉じた席は「同席不可を解除」だけ(生徒追加は出さない)。ボタンはフラグ ON の教室だけ(D12)。
+                templateEmptySeatNoCompanion.closed ? (
+                  <div className="student-menu-section">
+                    {noCompanionSeatEnabled ? (
+                      <button type="button" className="menu-link-button" onClick={handleTemplateClearNoCompanion} data-testid="menu-clear-no-companion-button">同席不可を解除</button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="student-menu-section">
+                    <button type="button" className="menu-link-button" onClick={handleTemplateOpenAdd} data-testid="menu-open-add-existing-student-button">既存生徒追加</button>
+                    {noCompanionSeatEnabled && templateEmptySeatNoCompanion.canSet ? (
+                      <button type="button" className="menu-link-button" onClick={handleTemplateSetNoCompanion} data-testid="menu-set-no-companion-button">同席不可</button>
+                    ) : null}
+                  </div>
+                )
               ) : studentMenu.mode === 'edit' && templateEditDraft ? (
                 <>
                   <div className="student-menu-section student-menu-inline-head">

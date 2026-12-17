@@ -62,4 +62,12 @@ describe('機能フラグの呼び出しは教室ID を渡す(2026-09-16 回帰�
     // 基本データ画面は App から評価結果を受け取る(自前で教室判定を持たない)。
     expect(APP_TSX).toContain('studentWithdrawAutoSweepEnabled={studentWithdrawAutoSweepEnabled}')
   })
+
+  // 同席不可(docs/spec-template-conflict-v2.md §11・D12): フラグは「同席不可」を置く・外すボタンだけを出し分ける。
+  // フラグ OFF の教室では空欄メニューにボタンが出ない(ボタンは noCompanionSeatEnabled の条件の内側)。席を閉じる判定はフラグを読まない。
+  it('noCompanionSeat は教室ID で引き、テンプレの空欄メニューのボタンはフラグ ON のときだけ出す', () => {
+    expect(BOARD_TSX).toContain("const noCompanionSeatEnabled = isFeatureEnabledForClassroom('noCompanionSeat', { id: classroomStorageKey })")
+    expect(BOARD_TSX).toMatch(/noCompanionSeatEnabled && templateEmptySeatNoCompanion\.canSet \? \(\s*<button[^>]*data-testid="menu-set-no-companion-button"/u)
+    expect(BOARD_TSX).toMatch(/noCompanionSeatEnabled \? \(\s*<button[^>]*data-testid="menu-clear-no-companion-button"/u)
+  })
 })
