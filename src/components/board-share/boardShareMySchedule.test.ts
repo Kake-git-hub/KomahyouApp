@@ -7,6 +7,8 @@ import { formatShortDateLabel } from '../schedule-board/lessonLinks'
 import type { GroupClassEntry, GroupClassEntryMap } from '../schedule-board/groupClass'
 import {
   buildBoardShareMySchedule,
+  flagBoardShareMyScheduleRowStarts,
+  formatBoardShareMyScheduleStartTime,
   filterBoardShareMyScheduleByMonth,
   formatBoardShareMonthLabel,
   getBoardShareMyScheduleStorageKey,
@@ -344,5 +346,26 @@ describe('覚えること(端末の localStorage・トークンごと)', () => {
     expect(resolveBoardShareStoredTeacherName(' 講師B ', ['講師A', '講師B'])).toBe('講師B')
     expect(resolveBoardShareStoredTeacherName('講師Z', ['講師A'])).toBe('')
     expect(resolveBoardShareStoredTeacherName('', ['講師A'])).toBe('')
+  })
+})
+
+describe('1 行表示の部品(オーナー指示 2026-12-17「スクロール量を減らして」)', () => {
+  it('時間帯の文字から始まりの時刻だけを取り出す(最初の区切りより前・無ければ全文・空は空)', () => {
+    expect(formatBoardShareMyScheduleStartTime('13:00-14:30')).toBe('13:00')
+    expect(formatBoardShareMyScheduleStartTime('10:00-11:00')).toBe('10:00')
+    expect(formatBoardShareMyScheduleStartTime(' 16:20 - 17:50 ')).toBe('16:20')
+    expect(formatBoardShareMyScheduleStartTime('1限')).toBe('1限')
+    expect(formatBoardShareMyScheduleStartTime('')).toBe('')
+  })
+
+  it('同じ日の最初の行だけ true(日が変わると true)', () => {
+    const days = [
+      { dateKey: '2026-12-18', dateLabel: '12/18(金)', entries: [{ key: 'a' }, { key: 'b' }, { key: 'c' }] },
+      { dateKey: '2026-12-19', dateLabel: '12/19(土)', entries: [{ key: 'd' }] },
+    ]
+    const rows = flagBoardShareMyScheduleRowStarts(days as never)
+    expect(rows.map((row) => [row.entry.key, row.isDayStart, row.dateLabel])).toEqual([
+      ['a', true, '12/18(金)'], ['b', false, '12/18(金)'], ['c', false, '12/18(金)'], ['d', true, '12/19(土)'],
+    ])
   })
 })

@@ -216,6 +216,28 @@ export function buildBoardShareMySchedule({ teacherName, cells, groupClassEntrie
   return dateKeys.map((dateKey) => dayByDateKey.get(dateKey)!)
 }
 
+/** 時間帯の文字(13:00-14:30)から始まりの時刻だけを出す(最初の「-」より前・無ければ全文)。1 行表示の左の欄の下段用。 */
+export function formatBoardShareMyScheduleStartTime(timeLabel: string) {
+  const text = timeLabel.trim()
+  const index = text.indexOf('-')
+  return (index < 0 ? text : text.slice(0, index)).trim()
+}
+
+export type BoardShareMyScheduleRow<TEntry extends { key: string } = BoardShareMyScheduleEntry> = {
+  entry: TEntry
+  dateKey: string
+  dateLabel: string
+  /** その日の最初の行(日の区切りの線を引く・2 行目以降は日付を薄くする)。 */
+  isDayStart: boolean
+}
+
+/** 日ごとの一覧を 1 コマ 1 行の並びにする(日付は全行に持たせ、日の最初の行に印をつける)。 */
+export function flagBoardShareMyScheduleRowStarts<TEntry extends { key: string } = BoardShareMyScheduleEntry>(
+  days: readonly { dateKey: string; dateLabel: string; entries: readonly TEntry[] }[],
+): BoardShareMyScheduleRow<TEntry>[] {
+  return days.flatMap((day) => day.entries.map((entry, index) => ({ entry, dateKey: day.dateKey, dateLabel: day.dateLabel, isDayStart: index === 0 })))
+}
+
 function toMonthKey(dateKey: string) {
   return dateKey.slice(0, 7)
 }

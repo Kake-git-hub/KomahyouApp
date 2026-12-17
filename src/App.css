@@ -802,62 +802,71 @@
   text-align: center;
 }
 
-.board-share-my-day {
-  margin-top: 6px;
+/* 1 コマ 1 行: 日付と時刻の欄｜生徒 1｜生徒 2。日付は全行に出し、日が変わる行の上に太い線を引く。 */
+.board-share-my-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3px;
+  align-items: stretch;
+  min-height: 44px;
+  padding: 2px 0;
+  border-top: 1px solid #dbe5f0;
 }
 
-.board-share-my-date {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  margin: 0 0 3px;
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: #dfe9f5;
+.board-share-my-row-day-start {
+  margin-top: 4px;
+  border-top: 3px solid #9fb6d0;
+}
+
+.board-share-my-list > .board-share-my-row:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.board-share-my-when {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding-left: 2px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.board-share-my-when-date {
   color: #1f3552;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
 }
 
-.board-share-my-entry {
-  margin-bottom: 4px;
-  padding: 5px 7px;
-  border: 1px solid #cbd8e7;
-  border-radius: 6px;
-  background: #ffffff;
+.board-share-my-row:not(.board-share-my-row-day-start) .board-share-my-when-date {
+  color: #a3b1c2;
 }
 
-.board-share-my-entry-head,
-.board-share-my-group {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+.board-share-my-when-time {
   color: #244564;
+  font-size: 12px;
   font-weight: 800;
 }
 
-.board-share-my-group {
-  border-color: #e3b877;
+.board-share-my-row-group {
   background: #fff7ec;
   color: #7c3a00;
 }
 
-.board-share-my-slot {
-  font-size: 15px;
-  font-weight: 900;
+.board-share-my-row-group .board-share-my-when-date,
+.board-share-my-row-group .board-share-my-when-time {
+  color: #7c3a00;
 }
 
-.board-share-my-time {
-  font-size: 13px;
-}
-
-.board-share-my-seat {
-  margin-left: auto;
-  color: #5f7288;
-  font-size: 12px;
+.board-share-my-row-group:not(.board-share-my-row-day-start) .board-share-my-when-date {
+  color: #d3b58c;
 }
 
 .board-share-my-group-subject {
+  grid-column: 2 / 4;
+  align-self: center;
+  min-width: 0;
   font-size: 15px;
   font-weight: 900;
 }
@@ -865,13 +874,18 @@
 .board-share-my-student {
   display: flex;
   flex-direction: column;
-  margin-top: 4px;
-  padding: 3px 6px;
+  justify-content: center;
+  min-width: 0;
+  padding: 2px 5px;
   border-radius: 4px;
   background: #f8fbff;
   color: #172f48;
   font-weight: 800;
   line-height: 1.2;
+}
+
+.board-share-my-student-empty {
+  background: transparent;
 }
 
 .board-share-my-student-status {
@@ -888,7 +902,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .board-share-my-student-name {
@@ -900,11 +914,13 @@
 
 .board-share-my-student-detail {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4em;
+  gap: 0.3em;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   color: #4b6078;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
 }
 
