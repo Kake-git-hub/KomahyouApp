@@ -123,6 +123,20 @@ export const DEVELOPMENT_STATUS_LEDGER: readonly DevelopmentStatusEntry[] = [
     updatedOn: '2026-12-04',
   },
 
+  // 2026-12-17: 同席不可(生徒と講師の 1 対 1)。オーナー確定 D1〜D13。フラグ noCompanionSeat(development-only)で開発用教室・テスト教室に先行。
+  {
+    id: 'no-companion-seat',
+    title: '同席不可（1 対 1 の机）',
+    stage: 'development-only',
+    who: 'claude',
+    summary: 'テンプレで空いている席に「同席不可」を置くと、その机にはもう 1 人の生徒を手でも自動割当でも置けなくなる。開発用教室とテスト教室で先に使える。',
+    nextAction: 'Claude が盤面・自動割当・テンプレ保存へ順に組み込む。済んだらオーナーが確認リストで見る。',
+    notes: '仕様 docs/spec-template-conflict-v2.md §11、計画 docs/plan-2026-12-17-no-companion-seat.md。印はテンプレの通常授業 1 件に付ける(生徒の項目 noCompanion)。判定は src/components/schedule-board/noCompanion.ts の関数だけ。フラグは置く・解除するボタンだけを出し分け、席を閉じる判定はデータで決まる。Functions・ルールの変更なし。INV-02/03/09/10/12。',
+    featureKeys: ['noCompanionSeat'],
+    references: ['docs/spec-template-conflict-v2.md §11', 'docs/plan-2026-12-17-no-companion-seat.md', 'src/components/schedule-board/noCompanion.ts'],
+    updatedOn: '2026-12-17',
+  },
+
   // ── オーナー判断待ち ───────────────────────────────────────────────────────
   {
     id: 'checklist-auto-prep',

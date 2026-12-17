@@ -366,3 +366,23 @@ describe('featureRollout: lectureGradePeriods（学年ごとの講習期間・�
     expect(app).toContain("gradePeriodsEnabled={isFeatureEnabledForClassroom('lectureGradePeriods', actingClassroom)}")
   })
 })
+
+describe('featureRollout: noCompanionSeat（同席不可・テンプレの印ボタンと盤面の「この日だけ同席可」ボタン）', () => {
+  // 2026-12-17 オーナー確定(docs/spec-template-conflict-v2.md §11)。フラグは置く・解除するボタンだけを出し分け、
+  // 席を閉じる判定はデータで決まる。開発用教室・テスト教室で先行。
+  it('開発用教室・テスト教室だけで有効(development-only)。本番の教室・別会社では無効', () => {
+    expect(featureRolloutRegistry.noCompanionSeat.scope).toBe('development-only')
+    expect(isFeatureEnabledForClassroom('noCompanionSeat', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'main')).toBe(true)
+    expect(isFeatureEnabledForClassroom('noCompanionSeat', { id: 'test_classroom_20260507_dai' }, 'main')).toBe(true)
+    for (const id of ['5w5OMueETerSKrSf14HC', 'KzFnOQoTFLsCxwUp1tvh']) {
+      expect(isFeatureEnabledForClassroom('noCompanionSeat', { id }, 'main'), id).toBe(false)
+    }
+    expect(isFeatureEnabledForClassroom('noCompanionSeat', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'other-company')).toBe(false)
+  })
+
+  it('進行中テーマ台帳の「同席不可」の行に紐づき、段階は開発用教室で先行中', () => {
+    const entry = DEVELOPMENT_STATUS_LEDGER.find((row) => row.id === 'no-companion-seat')
+    expect(entry?.featureKeys).toEqual(['noCompanionSeat'])
+    expect(entry?.stage).toBe('development-only')
+  })
+})

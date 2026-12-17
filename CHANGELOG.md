@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- feat: 機能フラグ noCompanionSeat（development-only）と進行中テーマ台帳の行「同席不可（1 対 1 の机）」を追加。まだ呼ぶ所は無く挙動は不変（INV-12・src/utils/featureRollout.ts / developmentStatusLedger.ts）
 - docs: 新機能「同席不可（生徒と講師の 1 対 1）」の仕様を正本へ追加（オーナー承認 2026-12-17・D1〜D13・§1-1 に行 18/19・§8-1 に触れる INV 02/03/09/10/12・保証台帳の本文は不変）（docs/spec-template-conflict-v2.md §11）
 - docs: 同席不可（生徒と講師の 1 対 1・テンプレで置く印）の実装計画を追加。オーナーの承認待ちで、コードは未変更（docs/plan-2026-12-17-no-companion-seat.md）
 
