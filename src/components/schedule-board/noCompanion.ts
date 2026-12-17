@@ -3,7 +3,7 @@
 // 席に生徒を置く経路・警告・テンプレ反映は必ずここを通す（ほかで student.noCompanion を直接読んで判定しない）。
 // 純関数のみ（入力の机は変えない）。
 
-import type { DeskCell, SlotCell, StudentEntry } from './types'
+import type { DeskCell, SlotCell, StudentEntry, StudentStatusEntry } from './types'
 
 export const NO_COMPANION_LABEL = '同席不可'
 export const NO_COMPANION_SEAT_CLASS = 'sa-no-companion-seat'
@@ -12,12 +12,25 @@ export const NO_COMPANION_SEAT_BLOCKED_MESSAGE = '同席不可の席には置け
 export const NO_COMPANION_VIOLATION_WARNING = '同席不可の机に同席の生徒がいます'
 
 type Seat = 0 | 1
-type DeskSeats = Pick<DeskCell, 'lesson'> | null | undefined
+// statusSlots を渡さない呼び出し（テンプレの上段だけを見る等）は、出席の記録が無いのと同じ結果になる。
+type DeskSeats = Pick<DeskCell, 'lesson' | 'statusSlots'> | null | undefined
 type MarkFields = Pick<StudentEntry, 'noCompanion' | 'noCompanionReleased'>
 
 // 席は 0（生徒 1）か 1（生徒 2）だけ。それ以外の番号はどの関数も「閉じていない・対象でない」と答える（Task 6 申し送り a）。
 const isSeat = (seat: number): seat is Seat => seat === 0 || seat === 1
 const otherSeat = (seat: Seat): Seat => (seat === 0 ? 1 : 0)
+
+/**
+ * 席に居る人（Task 7・2026-12-17 起動側の決定）: 席の生徒、生徒が居なければ「出席」の記録（出席＝その場に居るので 1 対 1 は続く）。
+ * 休み・振無休・別日へ移動・休日の記録は居ない扱い（D5: その日は隣が開く）。出席の記録には印 noCompanion と「この日だけ同席可」を控える
+ * （buildStudentStatusEntry）。この 1 か所で決めて、閉じた席・解除した席・置けるか・違反・メニューの切り替えが同じ見方をする。
+ */
+function seatOccupant(desk: DeskSeats, seat: Seat): MarkFields | null {
+  const student = desk?.lesson?.studentSlots?.[seat]
+  if (student) return student
+  const record = desk?.statusSlots?.[seat]
+  return record && record.status === 'attended' ? record : null
+}
 
 /** 印が効いている生徒か（印があり、この日だけ同席可にしていない）。 */
 export function isNoCompanionActive(student: MarkFields | null | undefined): boolean {
@@ -26,16 +39,14 @@ export function isNoCompanionActive(student: MarkFields | null | undefined): boo
 
 /** この席は同席不可で閉じているか（この席に生徒が居らず、隣の席の生徒の印が効いている）。 */
 export function isSeatClosedByNoCompanion(desk: DeskSeats, seat: number): boolean {
-  const slots = desk?.lesson?.studentSlots
-  if (!isSeat(seat) || !slots || slots[seat]) return false
-  return isNoCompanionActive(slots[otherSeat(seat)])
+  if (!isSeat(seat) || seatOccupant(desk, seat)) return false
+  return isNoCompanionActive(seatOccupant(desk, otherSeat(seat)))
 }
 
 /** この席は「この日だけ同席可」にした席か（この席に生徒が居らず、隣の生徒に noCompanion と noCompanionReleased がある）。 */
 export function isSeatReleasedFromNoCompanion(desk: DeskSeats, seat: number): boolean {
-  const slots = desk?.lesson?.studentSlots
-  if (!isSeat(seat) || !slots || slots[seat]) return false
-  const neighbor = slots[otherSeat(seat)]
+  if (!isSeat(seat) || seatOccupant(desk, seat)) return false
+  const neighbor = seatOccupant(desk, otherSeat(seat))
   return !!neighbor && neighbor.noCompanion === true && neighbor.noCompanionReleased === true
 }
 
@@ -44,44 +55,58 @@ export function wouldPlacementBreakNoCompanion(desk: DeskSeats, seat: number, in
   if (!isSeat(seat)) return false
   if (isSeatClosedByNoCompanion(desk, seat)) return true
   if (!isNoCompanionActive(incoming)) return false
-  return !!desk?.lesson?.studentSlots?.[otherSeat(seat)]
+  return !!seatOccupant(desk, otherSeat(seat))
 }
 
 /** 机の中で、印が効いているのに隣に生徒が居る席の番号（警告を出す生徒の席）。 */
 export function findNoCompanionViolationSeats(desk: DeskSeats): Seat[] {
-  const slots = desk?.lesson?.studentSlots
-  if (!slots) return []
   const seats: Seat[] = []
   for (const seat of [0, 1] as const) {
-    if (isNoCompanionActive(slots[seat]) && slots[otherSeat(seat)]) seats.push(seat)
+    if (isNoCompanionActive(seatOccupant(desk, seat)) && seatOccupant(desk, otherSeat(seat))) seats.push(seat)
   }
   return seats
 }
 
-function withNeighbor(desk: DeskCell, seat: number, update: (student: StudentEntry) => StudentEntry): DeskCell | null {
-  const lesson = desk.lesson
-  if (!lesson || !isSeat(seat)) return null
+/** 盤面の生徒の警告（D4）: この席の生徒の印が効いているのに隣に人が居れば NO_COMPANION_VIOLATION_WARNING。隣の生徒には出さない。 */
+export function resolveNoCompanionViolationWarning(desk: DeskSeats, seat: number): string | null {
+  if (!isSeat(seat)) return null
+  return findNoCompanionViolationSeats(desk).includes(seat) ? NO_COMPANION_VIOLATION_WARNING : null
+}
+
+function withRelease<T extends MarkFields>(entry: T, released: boolean): T {
+  if (released) return { ...entry, noCompanionReleased: true }
+  const { noCompanionReleased: _released, ...rest } = entry
+  return rest as T
+}
+
+// 隣の席の人（生徒、生徒が居なければ出席の記録）の「この日だけ同席可」を付ける・外す。出席の記録は 2 席とも空で lesson が無い机にもある。
+function withNeighborRelease(desk: DeskCell, seat: number, released: boolean): DeskCell | null {
+  if (!isSeat(seat)) return null
   const neighborSeat = otherSeat(seat)
-  const neighbor = lesson.studentSlots[neighborSeat]
-  if (!neighbor) return null
-  const slots: [StudentEntry | null, StudentEntry | null] = [lesson.studentSlots[0], lesson.studentSlots[1]]
-  slots[neighborSeat] = update(neighbor)
-  return { ...desk, lesson: { ...lesson, studentSlots: slots } }
+  const lesson = desk.lesson
+  const neighbor = lesson?.studentSlots[neighborSeat]
+  if (lesson && neighbor) {
+    const slots: [StudentEntry | null, StudentEntry | null] = [lesson.studentSlots[0], lesson.studentSlots[1]]
+    slots[neighborSeat] = withRelease(neighbor, released)
+    return { ...desk, lesson: { ...lesson, studentSlots: slots } }
+  }
+  const record = desk.statusSlots?.[neighborSeat]
+  if (!desk.statusSlots || !record || record.status !== 'attended') return null
+  const statusSlots: [StudentStatusEntry | null, StudentStatusEntry | null] = [desk.statusSlots[0], desk.statusSlots[1]]
+  statusSlots[neighborSeat] = withRelease(record, released)
+  return { ...desk, statusSlots }
 }
 
 /** 「この日だけ同席可にする」。閉じた席でなければ null。入力の机は変えない。 */
 export function releaseNoCompanionSeat(desk: DeskCell, closedSeat: number): DeskCell | null {
   if (!isSeatClosedByNoCompanion(desk, closedSeat)) return null
-  return withNeighbor(desk, closedSeat, (student) => ({ ...student, noCompanionReleased: true }))
+  return withNeighborRelease(desk, closedSeat, true)
 }
 
 /** 「同席不可に戻す」。解除した席でなければ null。入力の机は変えない。 */
 export function restoreNoCompanionSeat(desk: DeskCell, releasedSeat: number): DeskCell | null {
   if (!isSeatReleasedFromNoCompanion(desk, releasedSeat)) return null
-  return withNeighbor(desk, releasedSeat, (student) => {
-    const { noCompanionReleased: _released, ...rest } = student
-    return rest
-  })
+  return withNeighborRelease(desk, releasedSeat, false)
 }
 
 /** テンプレ（権威）の印を盤面の生徒へ写す。テンプレに印が無ければ両方の項目を消す。あれば noCompanion を付け、盤面側の noCompanionReleased は保つ。 */

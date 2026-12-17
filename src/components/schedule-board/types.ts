@@ -153,6 +153,8 @@ export type StudentStatusEntry = {
   editedFromRegular?: EditedFromRegular
   /** 休みの間の同席不可の印の控え（§11・D5）。席へ戻すと印も戻る。 */
   noCompanion?: true
+  /** 出席の間の「この日だけ同席可」の控え（§11・D3/D5・出席の記録だけに付ける）。出席を解除して席へ戻すと戻る。 */
+  noCompanionReleased?: true
   subject: SubjectLabel
   lessonType: LessonType
   teacherType: TeacherType

@@ -98,7 +98,7 @@ import { buildCombinedRegularLessonsFromHistory, formatWeeklyScheduleTitle, open
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
-import { applyTemplateNoCompanionMark, clearNoCompanionRelease, computeNoCompanionSeatToggle, doesOperationAddNoCompanionViolation, isNoCompanionActive, isSeatClosedByNoCompanion, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, wouldPlacementBreakNoCompanion } from './noCompanion'
+import { applyTemplateNoCompanionMark, clearNoCompanionRelease, computeNoCompanionSeatToggle, doesOperationAddNoCompanionViolation, isNoCompanionActive, isSeatClosedByNoCompanion, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, resolveNoCompanionViolationWarning, wouldPlacementBreakNoCompanion } from './noCompanion'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
@@ -4120,8 +4120,10 @@ export function buildStudentStatusEntry(student: StudentEntry, cell: SlotCell, d
     editedToMakeup: student.editedToMakeup,
     editedFromRegular: student.editedFromRegular,
     ...(student.wholeDayPairSourceDate ? { wholeDayPairSourceDate: student.wholeDayPairSourceDate } : {}),
-    // 同席不可（§11・D5）: 休みの間は印を記録に控える（席へ戻すと印も戻る）。「この日だけ同席可」は控えない（その日のその机の操作）。
+    // 同席不可（§11・D5）: 休みの間は印を記録に控える（席へ戻すと印も戻る）。「この日だけ同席可」は休みの記録には控えない（その日のその机の操作）。
     ...(student.noCompanion === true ? { noCompanion: true as const } : {}),
+    // 出席の記録は隣を閉じたままにする（出席＝その場に居る・noCompanion.ts の seatOccupant）ので「この日だけ同席可」も控える（Task 7）。
+    ...(status === 'attended' && student.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
     subject: student.subject,
     lessonType: student.lessonType,
     teacherType: student.teacherType,
@@ -4177,6 +4179,8 @@ export function buildStudentEntryFromStatus(statusEntry: StudentStatusEntry): St
     ...(statusEntry.wholeDayPairSourceDate ? { wholeDayPairSourceDate: statusEntry.wholeDayPairSourceDate } : {}),
     // 同席不可（§11・D5）: 記録に控えた印を席へ戻す生徒へ戻す。
     ...(statusEntry.noCompanion === true ? { noCompanion: true as const } : {}),
+    // 出席の記録に控えた「この日だけ同席可」も戻す（Task 7）。
+    ...(statusEntry.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
     subject: statusEntry.subject,
     lessonType: statusEntry.lessonType,
     teacherType: statusEntry.teacherType,
@@ -4403,6 +4407,18 @@ export function shouldWarnRegularTeachersOnly(params: {
   if (params.lessonType === 'regular') return false
   if (!params.teacherId) return true
   return !params.regularTeacherIds.has(params.teacherId)
+}
+
+// 「講師1人に生徒2人配置」(preferTwoStudentsPerTeacher)の警告: 隣が空いている生徒に出す。
+// 同席不可(spec-template-conflict-v2 §11・D9)の印が効いている生徒には出さない(隣は閉じた席で、自動割当も候補にしない＝INV-09)。
+// 「この日だけ同席可」にした生徒は隣が開いているので今までどおり出す。
+export function shouldWarnTwoStudentsPerTeacher(params: {
+  ruleApplied: boolean
+  student: Pick<StudentEntry, 'noCompanion' | 'noCompanionReleased'>
+  pairedStudent: StudentEntry | null
+}): boolean {
+  if (!params.ruleApplied || params.pairedStudent) return false
+  return !isNoCompanionActive(params.student)
 }
 
 // spec-auto-assign-rules ⑧/「指定時限禁止」: このルールは在庫(振替・講習)の“割振り”を指定時限から外すためのもので、
@@ -12441,6 +12457,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
           const currentLocationKey = buildStudentWarningLocationKey(cell.id, deskIndex, studentIndex)
           if (student.warning) addWarning([currentLocationKey], student.warning, false)
           if (student.manualAdded) addWarning([currentLocationKey], '手動追加', false, true)
+          // 同席不可（§11・D4）: 印の効いている生徒の隣に人が居る机は、同席不可の生徒にだけ出す（ルールではないので「手動追加」と同じ黄色・制約違反にはしない）。
+          const noCompanionViolation = resolveNoCompanionViolationWarning(desk, studentIndex)
+          if (noCompanionViolation) addWarning([currentLocationKey], noCompanionViolation, false, true)
 
           const managedStudent = student.managedStudentId
             ? managedStudentById.get(student.managedStudentId) ?? managedStudentByRegisteredName.get(student.name) ?? null
@@ -12484,7 +12503,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
             }
 
             const twoStudentsRuleApplied = isRuleApplicableCached(autoAssignRuleByKey.get('preferTwoStudentsPerTeacher'), managedStudent.id, studentGradeOnDate)
-            if (twoStudentsRuleApplied && !pairedStudent) {
+            if (shouldWarnTwoStudentsPerTeacher({ ruleApplied: twoStudentsRuleApplied, student, pairedStudent })) {
               addRuleWarning([currentLocationKey], 'preferTwoStudentsPerTeacher', '講師1人に生徒2人配置')
             }
 
