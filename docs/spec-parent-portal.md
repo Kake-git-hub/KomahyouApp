@@ -458,6 +458,9 @@ main へのマージは Hosting と Cloud Functions のワークフローを**�
   そこで振替先（上の振替コマ）の `makeupSourceDate`＋`makeupSourceLabel` の限から逆に引き、振替元の日に `kind:'absent'`＋
   `makeupDestination` を補う（`buildMakeupOriginLinksByDate` / `appendMakeupOriginAbsences`）。
   - 同じ限・同じ科目の行が既にあれば足さない（`absent` で振替先が引けていなければ埋める・通常/出席があればそのまま）。
+  - 同じ科目で**振替先（日付と限）まで同じお休みの行**が既にあれば、限が違っても足さない（授業を同じ日の別の限へ動かしてから
+    休み→振替にすると、休みの記録は動かした先の限、`makeupSourceLabel` は動かす前の限を持つため。記録が載っている限の行を残す・
+    2026-12-17 緑が丘報告・INV-04）。
   - 振替コマ自体を休みにした `absent`（在庫へ戻った）からは補わない。元コマ（限）が読めない振替からも補わない。
   - 振替元が臨時・祝日休み（`holidayDates`）なら、「教室お休み」の行に `makeupDestinations`（振替先一覧）を添える。
   - 生徒の同一性は §D-3 と同じ matcher（本人の振替だけ）。振替先は全週から引く（表示範囲外でも出る）。

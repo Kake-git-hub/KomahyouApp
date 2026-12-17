@@ -687,6 +687,42 @@ describe('scheduleViewData: 振替欄の元起点統一(collectStudentMakeupRows
     ])).toEqual(['英 7/6 1限 → 7/9 4限'])
   })
 
+  // 回帰防止(緑が丘 2026-12-17 報告・INV-04): 埋め込みJS版と同じ規則。同日移動で時限がずれた記録と振替コマは1行。
+  const shiftedMakeup = (dateKey: string, slotNumber: number) => ({
+    dateKey,
+    slotNumber,
+    teacher: '佐藤',
+    timeLabel: '16:20-17:50',
+    lesson: makeLessonStudent({ lessonType: 'makeup', makeupSourceDate: '2026-07-06', makeupSourceLabel: '2026/7/6(月) 5限' }),
+  })
+
+  it('★同日移動(moved)で時限がずれても1行(記録が載っているコマの時限を残す)', () => {
+    expect(run([
+      {
+        ...absentOrigin,
+        slotNumber: 4,
+        lesson: makeStatusEntry({ status: 'moved', linkedDestinationDateKey: '2026-07-09', linkedDestinationSlotNumber: 5, moveDestinationDateKey: '2026-07-09', moveDestinationSlotNumber: 5 }),
+      },
+      shiftedMakeup('2026-07-09', 5),
+    ])).toEqual(['英 7/6 4限 → 7/9 5限'])
+  })
+
+  it('★休み(absent)で時限がずれた形も1行', () => {
+    expect(run([
+      { ...absentOrigin, slotNumber: 4, lesson: makeStatusEntry({ status: 'absent', linkedDestinationDateKey: '2026-07-09', linkedDestinationSlotNumber: 5 }) },
+      shiftedMakeup('2026-07-09', 5),
+    ])).toEqual(['英 7/6 4限 → 7/9 5限'])
+  })
+
+  it('★同じ日に同じ科目を2つ別々に振り替えたときは2行のまま', () => {
+    expect(run([
+      { ...absentOrigin, slotNumber: 4, lesson: makeStatusEntry({ status: 'absent', linkedDestinationDateKey: '2026-07-09', linkedDestinationSlotNumber: 5 }) },
+      { ...absentOrigin, slotNumber: 5, lesson: makeStatusEntry({ status: 'absent' }) },
+      shiftedMakeup('2026-07-09', 5),
+      shiftedMakeup('2026-07-16', 5),
+    ])).toEqual(['英 7/6 4限 → 7/9 5限', '英 7/6 5限 → 7/16 5限'])
+  })
+
   it('★振替先も未消化も無ければ「未定」に倒す(行ごと消さない)', () => {
     expect(run([absentOrigin])).toEqual(['英 7/6 1限 → 未定'])
   })

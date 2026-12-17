@@ -644,6 +644,43 @@ describe('buildParentScheduleView k-11: 振替元の日にお休み＋振替先�
     expect(dayOf(view, '2026-09-30').lessons.find((lesson) => lesson.slotNumber === 1)).toMatchObject({ kind: 'absent', makeupDestination: null })
   })
 
+  // 回帰防止(緑が丘 2026-12-17 報告・INV-04 の兄弟): 通常授業を同じ日の別の時限へ動かしてから休み→振替にすると、
+  // 休みの記録は動かした先の時限(3限)に載り、振替コマの makeupSourceLabel は動かす前の時限(1限)を持つ。
+  // 限の一致だけで「その日本来の授業」を探すと、同じ振替のお休みが 1限と 3限の 2 行になっていた。
+  // 同じ科目で振替先が同じお休みの行が既にあれば補わない(記録が載っている限の行を残す)。
+  it('休みの記録の限と振替の元の限がずれていても、同じ振替のお休みは 1 行だけ(記録の限を残す)', () => {
+    const payload = clonePayload()
+    const origin = findCell(weekCells(payload, 1), '2026-09-14', 1)
+    const aoki = origin.desks[0].lesson!.studentSlots[0]!
+    origin.desks[0].lesson = undefined
+    const shifted = findCell(weekCells(payload, 1), '2026-09-14', 3)
+    shifted.desks[0].lesson = undefined
+    shifted.desks[0].statusSlots = [statusSlot({ id: 'status-0914-shifted', grade: aoki.grade, slotNumber: 3 }), null]
+    findCell(weekCells(payload, 2), '2026-09-30', 1).desks[0].lesson = { id: 'mk', studentSlots: [makeupEntry(aoki, '2026-09-14', '2026/9/14(月) 1限'), null] }
+    const lessons = dayOf(buildView('s001', DEFAULT_RANGE, payload), '2026-09-14').lessons
+    expect(lessons.map((lesson) => [lesson.slotNumber, lesson.kind, lesson.makeupDestination])).toEqual([
+      [3, 'absent', { dateKey: '2026-09-30', slotNumber: 1 }],
+    ])
+  })
+
+  it('同じ日に同じ科目を 2 つ別々に振り替えたお休みは 2 行のまま(振替先が違えば別の 1 件)', () => {
+    const payload = clonePayload()
+    const origin = findCell(weekCells(payload, 1), '2026-09-14', 1)
+    const aoki = origin.desks[0].lesson!.studentSlots[0]!
+    origin.desks[0].lesson = undefined
+    const shifted = findCell(weekCells(payload, 1), '2026-09-14', 3)
+    shifted.desks[0].lesson = undefined
+    shifted.desks[0].statusSlots = [statusSlot({ id: 'status-0914-shifted', grade: aoki.grade, slotNumber: 3 }), null]
+    // 3限の休み → 9/30 1限(元の限の表記は 1限)。もう 1 つ、1限の授業を 10/1 1限へ振り替えた(元の限 1限)。
+    findCell(weekCells(payload, 2), '2026-09-30', 1).desks[0].lesson = { id: 'mk', studentSlots: [makeupEntry(aoki, '2026-09-14', '2026/9/14(月) 1限'), null] }
+    findCell(weekCells(payload, 2), '2026-10-01', 1).desks[0].lesson = { id: 'mk2', studentSlots: [makeupEntry({ ...aoki, id: 'aoki-2' }, '2026-09-14', '2026/9/14(月) 1限'), null] }
+    const lessons = dayOf(buildView('s001', DEFAULT_RANGE, payload), '2026-09-14').lessons
+    expect(lessons.map((lesson) => [lesson.slotNumber, lesson.kind, lesson.makeupDestination])).toEqual([
+      [1, 'absent', { dateKey: '2026-10-01', slotNumber: 1 }],
+      [3, 'absent', { dateKey: '2026-09-30', slotNumber: 1 }],
+    ])
+  })
+
   it('講習(special)のコマは振替元を持っていても、振替元のお休みを補わない', () => {
     const payload = clonePayload()
     const aoki = findCell(weekCells(payload, 1), '2026-09-14', 1).desks[0].lesson!.studentSlots[0]!
