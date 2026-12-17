@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildStudentStatusEntry,
   clearStudentStatusFromDesk,
+  computeHolidayReleaseRestoration,
+  convertHolidayDeskEntriesToRecords,
   isStudentSlotBlocked,
   removeStudentFromDeskLesson,
   shouldWarnTwoStudentsPerTeacher,
@@ -222,8 +224,81 @@ describe('Task 7: 出席にした同席不可の生徒の隣は閉じたまま�
     expect(releaseNoCompanionSeat(attended, 1)).toBeNull()
   })
 
-  it('休みの記録には「この日だけ同席可」を控えない（今までどおり）', () => {
-    const absent = markStatus(deskOf([A({ noCompanionReleased: true }), null]), 0, 'absent')
-    expect(absent.statusSlots?.[0]).not.toHaveProperty('noCompanionReleased')
+  it('出席の記録のある机: 「この日だけ同席可にする」は隣の閉じた席に出て、出席の生徒本人の席には出ない', () => {
+    const attended = markStatus(deskOf([A(), null]), 0, 'attended')
+    expect(resolveNoCompanionSeatMenu(attended, 1, true)).toEqual({ closed: true, showRelease: true, showRestore: false })
+    expect(resolveNoCompanionSeatMenu(attended, 0, true)).toEqual({ closed: false, showRelease: false, showRestore: false })
+    expect(releaseNoCompanionSeat(attended, 0)).toBeNull()
+    const released = releaseNoCompanionSeat(attended, 1)!
+    expect(resolveNoCompanionSeatMenu(released, 0, true)).toEqual({ closed: false, showRelease: false, showRestore: false })
+    expect(restoreNoCompanionSeat(released, 0)).toBeNull()
+  })
+})
+
+// 前の Task のレビュー指摘（2026-12-17）: 「この日だけ同席可」をすべての種類の出欠記録へ控え、席へ戻すと戻す（INV-02・逆の操作で元に戻る）。
+// 隣が開くかの判定は変えない（出席の記録だけが席を閉じる）。
+describe('「この日だけ同席可」はすべての出欠記録へ控え、戻すと戻る（INV-02）', () => {
+  const releasedA = () => releaseNoCompanionSeat(deskOf([A(), null]), 1)!
+
+  for (const status of ['absent', 'absent-no-makeup'] as const) {
+    it(`解除済みの A → ${status} → 解除で noCompanionReleased が残る（隣は開いたまま）`, () => {
+      const marked = markStatus(releasedA(), 0, status)
+      expect(marked.statusSlots?.[0]).toMatchObject({ status, noCompanion: true, noCompanionReleased: true })
+      expect(isSeatClosedByNoCompanion(marked, 1)).toBe(false)
+      const restored = unmarkStatus(marked, 0)
+      expect(restored.lesson?.studentSlots[0]).toMatchObject({ noCompanion: true, noCompanionReleased: true })
+      expect(isSeatReleasedFromNoCompanion(restored, 1)).toBe(true)
+      expect(isSeatClosedByNoCompanion(restored, 1)).toBe(false)
+    })
+  }
+
+  it('解除していない A の記録には noCompanionReleased を付けない', () => {
+    for (const status of ['attended', 'absent', 'absent-no-makeup', 'moved', 'holiday'] as const) {
+      expect(markStatus(deskOf([A(), null]), 0, status).statusSlots?.[0]).not.toHaveProperty('noCompanionReleased')
+    }
+  })
+
+  it('印の無い生徒の記録に項目を増やさない（noCompanionReleased だけ付いた生徒でも）', () => {
+    const entry = markStatus(deskOf([mk('s002', { noCompanionReleased: true }), null]), 0, 'absent').statusSlots?.[0]
+    expect(entry).not.toHaveProperty('noCompanion')
+    expect(entry).not.toHaveProperty('noCompanionReleased')
+  })
+
+  const ledgers = () => ({ manualLectureStockCounts: {}, manualLectureStockOrigins: {}, manualMakeupAdjustments: {}, fallbackLectureStockStudents: {}, fallbackMakeupStudents: {} })
+  const holidayCycle = (desk: DeskCell) => {
+    const cell = cellOf([structuredClone(desk)])
+    convertHolidayDeskEntriesToRecords({ desk: cell.desks[0], cell, enabled: true })
+    cell.desks[0].statusSlots = cell.desks[0].statusSlots!.map((entry) => (entry ? { ...entry, holidayStockReturn: { kind: 'none' as const } } : null)) as DeskCell['statusSlots']
+    const recorded = structuredClone(cell.desks[0])
+    const released = computeHolidayReleaseRestoration({
+      weeks: [[cell]], dateKey: cell.dateKey, ledgers: ledgers(), managedStudentByAnyName: new Map(), resolveDisplayName: (n) => n,
+      resolveStockId: (s) => s.managedStudentId ?? s.name,
+    })
+    return { recorded, released, after: released.nextWeeks[0][0].desks[0] }
+  }
+
+  it('休日設定 → 休日解除: 解除済みの A は noCompanionReleased つきで戻る', () => {
+    const { recorded, released, after } = holidayCycle(releasedA())
+    expect(recorded.statusSlots?.[0]).toMatchObject({ status: 'holiday', noCompanion: true, noCompanionReleased: true })
+    expect(released.skipped).toEqual([])
+    expect(after.lesson?.studentSlots[0]).toMatchObject({ noCompanion: true, noCompanionReleased: true })
+    expect(isSeatReleasedFromNoCompanion(after, 1)).toBe(true)
+  })
+
+  it('休日設定 → 休日解除（2 人とも戻す経路）: 解除済みの A と隣の B が 2 人とも戻り、違反にならない', () => {
+    const both = releaseNoCompanionSeat(deskOf([A(), null]), 1)!
+    both.lesson!.studentSlots[1] = mk('s002', { lessonType: 'makeup', makeupSourceDate: '2026-12-14', manualAdded: true })
+    expect(findNoCompanionViolationSeats(both)).toEqual([])
+    const { released, after } = holidayCycle(both)
+    expect(released.skipped).toEqual([])
+    expect(after.lesson?.studentSlots[0]).toMatchObject({ noCompanion: true, noCompanionReleased: true })
+    expect(after.lesson?.studentSlots[1]?.managedStudentId).toBe('s002')
+    expect(findNoCompanionViolationSeats(after)).toEqual([])
+  })
+
+  it('出席 → 休日設定 → 休日解除でも控えが残る（出席の記録を休日の記録へ変える経路）', () => {
+    const attended = markStatus(releasedA(), 0, 'attended')
+    const { recorded } = holidayCycle(attended)
+    expect(recorded.statusSlots?.[0]).toMatchObject({ status: 'holiday', noCompanionReleased: true })
   })
 })

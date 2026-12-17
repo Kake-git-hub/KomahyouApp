@@ -4120,10 +4120,12 @@ export function buildStudentStatusEntry(student: StudentEntry, cell: SlotCell, d
     editedToMakeup: student.editedToMakeup,
     editedFromRegular: student.editedFromRegular,
     ...(student.wholeDayPairSourceDate ? { wholeDayPairSourceDate: student.wholeDayPairSourceDate } : {}),
-    // 同席不可（§11・D5）: 休みの間は印を記録に控える（席へ戻すと印も戻る）。「この日だけ同席可」は休みの記録には控えない（その日のその机の操作）。
+    // 同席不可（§11・D5）: 記録の間は印を記録に控える（席へ戻すと印も戻る）。
+    // 「この日だけ同席可」も、印があるときだけ**すべての種類の記録**へ控える（休み/振無休/休日の解除で同じ日の同じ机へ戻るのに、
+    // 解除が消えて室長の許した机が閉じ直る＝逆の操作で元に戻らない、を防ぐ・INV-02・2026-12-17 レビュー指摘）。
+    // 隣が開くかは記録の種類で決まる（出席の記録だけが席を閉じる・noCompanion.ts の seatOccupant）。印の無い生徒の記録には項目を増やさない。
     ...(student.noCompanion === true ? { noCompanion: true as const } : {}),
-    // 出席の記録は隣を閉じたままにする（出席＝その場に居る・noCompanion.ts の seatOccupant）ので「この日だけ同席可」も控える（Task 7）。
-    ...(status === 'attended' && student.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
+    ...(student.noCompanion === true && student.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
     subject: student.subject,
     lessonType: student.lessonType,
     teacherType: student.teacherType,
@@ -4179,8 +4181,8 @@ export function buildStudentEntryFromStatus(statusEntry: StudentStatusEntry): St
     ...(statusEntry.wholeDayPairSourceDate ? { wholeDayPairSourceDate: statusEntry.wholeDayPairSourceDate } : {}),
     // 同席不可（§11・D5）: 記録に控えた印を席へ戻す生徒へ戻す。
     ...(statusEntry.noCompanion === true ? { noCompanion: true as const } : {}),
-    // 出席の記録に控えた「この日だけ同席可」も戻す（Task 7）。
-    ...(statusEntry.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
+    // 記録に控えた「この日だけ同席可」も戻す（印があるときだけ・別の机へ動かす経路は移動の側で外す＝clearNoCompanionRelease）。
+    ...(statusEntry.noCompanion === true && statusEntry.noCompanionReleased === true ? { noCompanionReleased: true as const } : {}),
     subject: statusEntry.subject,
     lessonType: statusEntry.lessonType,
     teacherType: statusEntry.teacherType,
