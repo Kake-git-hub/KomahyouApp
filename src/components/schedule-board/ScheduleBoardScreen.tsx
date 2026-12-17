@@ -4,7 +4,7 @@ import { getJstTodayDateKey } from '../../utils/jstDate'
 import type { AutoAssignRuleKey, AutoAssignRuleRow, AutoAssignTarget } from '../auto-assign-rules/autoAssignRuleModel'
 import { isHiddenAutoAssignRule, resolveForbiddenPeriods, resolvePeriodPriorityOrder, resolveRuleCategory } from '../auto-assign-rules/autoAssignRuleModel'
 import { isRegularLessonParticipantActiveOnDate, normalizeRegularLessonNote, resolveOperationalSchoolYear, type RegularLessonRow } from '../basic-data/regularLessonModel'
-import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, canSetTemplateEditorNoCompanion, clearTemplateEditorNoCompanion, resolveTemplateEditorMoveNoCompanionBlock, setTemplateEditorNoCompanion, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
+import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, canSetTemplateEditorNoCompanion, clearTemplateEditorNoCompanion, dropTemplateEditorNoCompanionOnStudentChange, resolveTemplateEditorMoveNoCompanionBlock, resolveTemplateEmptySeatClickBlock, setTemplateEditorNoCompanion, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
 import { deriveStudentDeletionStockSummary, type StudentDeletionStockSummary } from '../basic-data/deleteGuard'
 import type { ReopenSlotTarget, SpecialSessionRow } from '../special-data/specialSessionModel'
 import { resolveEffectiveUnavailableSlots, resolveGroupClassParticipation, resolveLectureSubjectDuration, selectStudentFacingSpecialSessions } from '../special-data/specialSessionModel'
@@ -4722,7 +4722,8 @@ function mergeManagedDeskLesson(currentLesson: DeskLesson, managedLesson: DeskLe
   // 盤面の「この日だけ同席可」を引き継ぐ。印がテンプレに無ければ applyTemplateNoCompanionMark が両方消す(テンプレの初期値に印は無い)。
   templateInitialSlots.forEach((templateEntry, slotIndex) => {
     if (!templateEntry || nextLesson.studentSlots[slotIndex] !== templateEntry) return
-    const boardStudent = currentLesson.studentSlots.find((student) => student?.noCompanionReleased === true && isSameManagedStudentEntry(student, templateEntry))
+    // 引き継ぐ相手は同じ生徒で同じ科目の盤面の生徒だけ(印は授業 1 件に付く・wave C-2)。上の同一性補完の判定(isSameManagedStudentEntry)は変えない。
+    const boardStudent = currentLesson.studentSlots.find((student) => student?.noCompanionReleased === true && student.subject === templateEntry.subject && isSameManagedStudentEntry(student, templateEntry))
     if (!boardStudent) return
     nextLesson.studentSlots[slotIndex] = applyTemplateNoCompanionMark({ ...templateEntry, noCompanionReleased: true }, templateEntry)
   })
@@ -4904,10 +4905,8 @@ function overlayManualRegularAdditionsOnPlannedCells(scheduleCells: SlotCell[], 
           return
         }
 
-        // 同席不可(spec-template-conflict-v2 §11): 回す先は同席不可で閉じていない空き席を先に使う。無ければ従来どおり(手入力を予定から落とさない・D4)。
-        const hasOpenSeat = (desk: DeskCell) => !desk.lesson || desk.lesson.studentSlots.some((student, seat) => !student && !isSeatClosedByNoCompanion(desk, seat))
-        const fallbackDesk = nextCell.desks.find(hasOpenSeat)
-          ?? nextCell.desks.find((desk) => !desk.lesson || desk.lesson.studentSlots.some((student) => !student))
+        // 同席不可(§11・wave C-1): 回す先は閉じた席でも後回しにしない(盤面の再マージ mergeManagedDeskLesson・D4 と同じ机へ回し、講師の帰属をそろえる)。
+        const fallbackDesk = nextCell.desks.find((desk) => !desk.lesson || desk.lesson.studentSlots.some((student) => !student))
         if (!fallbackDesk) return
         if (!fallbackDesk.lesson) {
           fallbackDesk.teacher = boardDesk.teacher
@@ -4917,8 +4916,7 @@ function overlayManualRegularAdditionsOnPlannedCells(scheduleCells: SlotCell[], 
             studentSlots: [null, null],
           }
         }
-        const openSlotIndex = fallbackDesk.lesson.studentSlots.findIndex((student, seat) => !student && !isSeatClosedByNoCompanion(fallbackDesk, seat))
-        const emptySlotIndex = openSlotIndex >= 0 ? openSlotIndex : fallbackDesk.lesson.studentSlots.findIndex((student) => !student)
+        const emptySlotIndex = fallbackDesk.lesson.studentSlots.findIndex((student) => !student)
         if (emptySlotIndex >= 0) {
           fallbackDesk.lesson.studentSlots[emptySlotIndex] = { ...boardStudent }
         }
@@ -12900,9 +12898,10 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     }
 
     // 同席不可(§11・D11/D12): 閉じた席のメニューは「同席不可を解除」だけ。フラグ OFF の教室はボタンを出さないので、メニューを開かず理由を出す。
-    if (!noCompanionSeatEnabled && isSeatClosedByNoCompanion(templateCells.find((c) => c.id === cellId)?.desks[deskIndex], studentIndex)) {
+    const closedSeatClickBlock = resolveTemplateEmptySeatClickBlock(templateCells.find((c) => c.id === cellId)?.desks[deskIndex], studentIndex, noCompanionSeatEnabled)
+    if (closedSeatClickBlock) {
       setStudentMenu(null)
-      setStatusMessage(NO_COMPANION_SEAT_BLOCKED_MESSAGE)
+      setStatusMessage(closedSeatClickBlock)
       return
     }
 
@@ -13100,7 +13099,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     if (!targetStudent) return
 
     const today = new Date()
-    targetDesk!.lesson!.studentSlots[studentMenu.studentIndex] = {
+    // 同席不可(§11・wave B-1): 別の生徒へ替えたら印を落とす(印は授業 1 件に付く)。科目・メモだけの変更では残す。
+    targetDesk!.lesson!.studentSlots[studentMenu.studentIndex] = dropTemplateEditorNoCompanionOnStudentChange(targetStudent, {
       ...targetStudent,
       name: newStudentRow ? getStudentDisplayName(newStudentRow) : targetStudent.name,
       managedStudentId: templateEditDraft.studentId || targetStudent.managedStudentId,
@@ -13108,7 +13108,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       birthDate: newStudentRow?.birthDate ?? targetStudent.birthDate,
       subject: templateEditDraft.subject,
       noteSuffix: templateEditDraft.note || undefined,
-    }
+    })
     setTemplateCells(next)
     setStudentMenu(null)
     setTemplateEditDraft(null)

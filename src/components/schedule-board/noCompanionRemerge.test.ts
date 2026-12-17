@@ -69,6 +69,27 @@ describe('同席不可: テンプレ → 盤面の展開（buildManagedRegularLe
   })
 })
 
+describe('同席不可: 2 人行（期間つき・生徒 2 が退塾した日を含む）には印を付けない（wave C-3）', () => {
+  // 判定は行全体（年度単位）: 生徒 2 の居ない日があっても 2 人行の印は効かない。
+  // テンプレ → 行の経路では 2 人机の印は落ちる（normalizeRegularLessonTemplate・buildRegularLessonsFromTemplate の soleStudent）ので、
+  // 印つきの 2 人行はふつう作られない。作られても盤面には印を運ばない（固定用）。
+  const pairRow = (extra: Partial<RegularLessonRow>) => row('r0', 't001', 's001', { student2Id: 's002', subject2: '英', noCompanion: true, ...extra })
+  it('生徒 2 に期間（student2StartDate / student2EndDate）がある 2 人行 → 生徒 1 に印は付かない', () => {
+    for (const extra of [{ student2StartDate: '2026-10-01', student2EndDate: '2026-10-31' }, { student2StartDate: '2026-11-01', student2EndDate: '2027-03-31' }]) {
+      const deskSlots = cellOf(buildWeek([pairRow(extra)]))?.desks[0].lesson?.studentSlots ?? []
+      for (const entry of deskSlots) expect(entry ?? {}).not.toHaveProperty('noCompanion')
+    }
+  })
+  it('生徒 2 が退塾してこの日は生徒 1 だけでも、2 人行の印は付かない（行全体で判定）', () => {
+    const withdrawn = [studentRow('s001', '生徒A'), { ...studentRow('s002', '生徒B'), withdrawDate: '2026-09-30' }, studentRow('s003', '生徒C')]
+    const week = buildManagedScheduleCellsForRange({ range: { startDate: WEEK_START, endDate: WEEK_END, periodValue: '', personId: '' }, fallbackStartDate: WEEK_START, fallbackEndDate: WEEK_END, classroomSettings: settings(), teachers, students: withdrawn, regularLessons: [pairRow({})], boardWeeks: [] })
+    const desk = cellOf(week).desks[0]
+    expect(desk.lesson?.studentSlots.map((entry) => entry?.managedStudentId ?? null)).toEqual(['s001', null])
+    expect(desk.lesson?.studentSlots[0]).not.toHaveProperty('noCompanion')
+    expect(isSeatClosedByNoCompanion(desk, 1)).toBe(false)
+  })
+})
+
 describe('同席不可: 再マージ（mergeManagedWeek）は印をテンプレのとおりに付け直す', () => {
   for (const templateOriginRules of [false, true]) {
     const label = templateOriginRules ? '第 2 版' : '従来'
@@ -125,6 +146,16 @@ describe('同席不可: 再マージ（mergeManagedWeek）は印をテンプレ�
       expect(cleared.lesson?.studentSlots[1]).toEqual(makeup())
     })
 
+    it(`${label}: テンプレの初期値のまま使う席へ「この日だけ同席可」を引き継ぐのは、同じ生徒で同じ科目の盤面の生徒だけ（wave C-2）`, () => {
+      // 盤面の生徒 2 は同じ生徒だが科目が違う（別の授業）。その「この日だけ同席可」はテンプレの授業（数）へ持ち込まない。
+      const board = withDesk0Slots(buildWeek(MARKED), ([s0]) => [makeup(), { ...s0!, subject: '英', noCompanionReleased: true }])
+      const desk = cellOf(remerge([board], MARKED, templateOriginRules)[0]).desks[0]
+      expect(desk.lesson?.studentSlots[0]?.managedStudentId).toBe('s001')
+      expect(desk.lesson?.studentSlots[0]?.subject).toBe('数')
+      expect(desk.lesson?.studentSlots[0]?.noCompanion).toBe(true)
+      expect(desk.lesson?.studentSlots[0]).not.toHaveProperty('noCompanionReleased')
+    })
+
     it(`${label}: 手入力が「空いている席へ回される」経路で空いている席が閉じた席しか無いときも、上書きへ進まず空いている席へ入れる（手入力を失わない・D4）`, () => {
       // 盤面: 生徒 1 = 振替、生徒 2 = 印のある生徒（解除なし）。テンプレは印のある生徒を生徒 1 に置くので、振替の元の席は埋まっている。
       // 空いている席（生徒 2）は同席不可で閉じているが、振替を消す（＝元の席の管理生徒を上書き）より、2 人同席で残すのが D4。
@@ -135,6 +166,34 @@ describe('同席不可: 再マージ（mergeManagedWeek）は印をテンプレ�
       expect(desk.lesson?.studentSlots[0]?.noCompanion).toBe(true)
       expect(desk.lesson?.studentSlots[1]).toEqual(makeup())
       expect(findNoCompanionViolationSeats(desk)).toEqual([0])
+    })
+
+    it(`${label}: 授業 ID がずれたとき（テンプレの行 ID が変わった）も、同じ生徒の机を代わりに見つけて印を付け直す（wave C-4 b）`, () => {
+      const shifted = buildWeek(UNMARKED).map((cell) => (cell.id !== CELL_ID ? cell : {
+        ...cell,
+        desks: cell.desks.map((desk, index) => (index !== 0 || !desk.lesson ? desk : { ...desk, lesson: { ...desk.lesson, id: `managed_old_${desk.lesson.id}` } })),
+      }))
+      const managedIds = cellOf(buildWeek(MARKED)).desks.map((desk) => desk.lesson?.id)
+      expect(managedIds).not.toContain(cellOf(shifted).desks[0].lesson?.id)
+      const once = remerge([shifted], MARKED, templateOriginRules)
+      const desk = cellOf(once[0]).desks.find((entry) => entry.lesson?.studentSlots.some((student) => student?.managedStudentId === 's001'))
+      expect(desk?.lesson?.studentSlots.filter(Boolean)).toHaveLength(1)
+      const marked = desk?.lesson?.studentSlots.find((student) => student?.managedStudentId === 's001')
+      expect(marked?.noCompanion).toBe(true)
+      expect(remerge(once, MARKED, templateOriginRules)).toEqual(once)
+    })
+
+    it(`${label}: テンプレがそのコマに何も持たない（沈黙）とき、盤面に残った生徒の印はそのまま（既知の限界を固定・wave C-4 c）`, () => {
+      // テンプレから行ごと消えると、このコマの管理授業は 0 件＝沈黙。盤面の授業はそのまま保たれ、印も付け直されない（外れない）。
+      // 差分反映（テンプレ保存）は今日以降の盤面からその生徒を消す（D-1 のテスト）。ここは読み込み時の再マージだけの挙動。
+      const board = withDesk0Slots(buildWeek(MARKED), ([s0, s1]) => [{ ...s0!, noCompanionReleased: true }, s1])
+      const otherSlotRow = [row('r9', 't002', 's002', { slotNumber: SLOT + 1 })]
+      const once = remerge([board], otherSlotRow, templateOriginRules)
+      const desk = cellOf(once[0]).desks[0]
+      expect(desk.lesson?.studentSlots[0]?.managedStudentId).toBe('s001')
+      expect(desk.lesson?.studentSlots[0]?.noCompanion).toBe(true)
+      expect(desk.lesson?.studentSlots[0]?.noCompanionReleased).toBe(true)
+      expect(remerge(once, otherSlotRow, templateOriginRules)).toEqual(once)
     })
 
     it(`${label}: テンプレ反映日より前の週には印を付けない（INV-10）`, () => {
@@ -161,18 +220,25 @@ describe('同席不可: 再マージ（mergeManagedWeek）は印をテンプレ�
 })
 
 describe('同席不可: 日程表の予定（overlayManualRegularAdditionsOnPlannedCells）', () => {
-  it('盤面の手動追加をほかの机へ回すとき、同席不可で閉じた席より普通の空き席を先に使う', () => {
-    // テンプレ: 机 0 = 印のある生徒A（隣は閉じる）、机 1 = 生徒B（隣は空き）。盤面: 机 0 の生徒 1 に手動追加の生徒C。
-    // 予定の机 0 の生徒 1 は生徒A で埋まっているので、生徒C は別の席へ回る → 閉じた席（机 0 の生徒 2）ではなく机 1 の生徒 2。
+  it('盤面の手動追加をほかの席へ回すときは、盤面の再マージ（mergeManagedDeskLesson・D4）と同じ机・同じ席へ回す（閉じた席でも後回しにしない・講師の帰属をそろえる）', () => {
+    // テンプレ: 机 0 = 印のある生徒A（隣は閉じる）、机 1 = 生徒B（隣は空き）。盤面: 机 0 = [手動追加の生徒C, 生徒A]（生徒A を下へ動かした後に生徒C を足した形）。
+    // 予定の机 0 の生徒 1 は生徒A で埋まっている。盤面の再マージは生徒C を同じ机の空いている席（閉じた席）へ入れて 2 人同席で残す（D4・警告で見える）。
+    // 日程表の予定も同じ机 0 の生徒 2 へ回す（机 1 へ回すと講師が講師B になり、盤面＝講師A と食い違う）。
     const rows = [row('r0', 't001', 's001', { noCompanion: true }), row('r1', 't002', 's002')]
     const base = buildWeek(rows)
     const manual: StudentEntry = { id: 'manual_s003', name: '生徒C', managedStudentId: 's003', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal', manualAdded: true }
     const board = base.map((cell) => (cell.id !== CELL_ID ? cell : {
       ...cell,
-      desks: cell.desks.map((desk, index) => (index !== 0 ? desk : { ...desk, lesson: { id: 'board_l0', studentSlots: [manual, null] as [StudentEntry | null, StudentEntry | null] } })),
+      desks: cell.desks.map((desk, index) => (index !== 0 || !desk.lesson ? desk : { ...desk, lesson: { ...desk.lesson, studentSlots: [manual, desk.lesson.studentSlots[0]] as [StudentEntry | null, StudentEntry | null] } })),
     }))
     const planned = cellOf(buildWeek(rows, [board]))
-    expect(planned.desks[0].lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual(['s001', null])
-    expect(planned.desks[1].lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual(['s002', 's003'])
+    expect(planned.desks[0].lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual(['s001', 's003'])
+    expect(planned.desks[1].lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual(['s002', null])
+
+    for (const templateOriginRules of [false, true]) {
+      const remerged = cellOf(remerge([board], rows, templateOriginRules)[0])
+      expect(remerged.desks[0].lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual(['s001', 's003'])
+      expect(remerged.desks[0].teacher).toBe(planned.desks[0].teacher)
+    }
   })
 })

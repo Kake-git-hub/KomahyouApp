@@ -10,7 +10,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-import { clearTemplateEditorNoCompanion, resolveTemplateEditorMoveNoCompanionBlock, setTemplateEditorNoCompanion } from '../regular-template/regularLessonTemplate'
+import { clearTemplateEditorNoCompanion, dropTemplateEditorNoCompanionOnStudentChange, resolveTemplateEditorMoveNoCompanionBlock, resolveTemplateEmptySeatClickBlock, setTemplateEditorNoCompanion } from '../regular-template/regularLessonTemplate'
 import { NO_COMPANION_LABEL, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, NO_COMPANION_SEAT_CLASS, isSeatClosedByNoCompanion, wouldPlacementBreakNoCompanion } from './noCompanion'
 import type { DeskCell, SlotCell, StudentEntry } from './types'
 
@@ -163,5 +163,53 @@ describe('テンプレ作成の画面のメニューの配線（ScheduleBoardScr
     const move = BOARD_TSX.slice(BOARD_TSX.indexOf('const handleTemplateMoveStudent = '), BOARD_TSX.indexOf('const handleTemplateDeleteStudent = '))
     expect(move).toContain('resolveTemplateEditorMoveNoCompanionBlock(')
     expect(move.indexOf('resolveTemplateEditorMoveNoCompanionBlock(')).toBeLessThan(move.indexOf('pushTemplateUndo('))
+  })
+})
+
+describe('テンプレ作成の画面の「編集」（wave B-1: 印は授業 1 件に付くので、別の生徒へ替えたら落とす）', () => {
+  const marked = student('a', 's001', { noCompanion: true, subject: '数' })
+  it('生徒を別の生徒へ替えた → noCompanion と noCompanionReleased を落とす', () => {
+    const next = dropTemplateEditorNoCompanionOnStudentChange({ ...marked, noCompanionReleased: true }, { ...marked, noCompanionReleased: true, name: '生徒s002', managedStudentId: 's002' })
+    expect(next).not.toHaveProperty('noCompanion')
+    expect(next).not.toHaveProperty('noCompanionReleased')
+    expect(next.managedStudentId).toBe('s002')
+  })
+  it('科目だけ・メモだけの変更では残す（同じ生徒）', () => {
+    expect(dropTemplateEditorNoCompanionOnStudentChange(marked, { ...marked, subject: '英' }).noCompanion).toBe(true)
+    expect(dropTemplateEditorNoCompanionOnStudentChange(marked, { ...marked, noteSuffix: '(メモ)' }).noCompanion).toBe(true)
+  })
+  it('ID の無い古い生徒は名前で比べる（同じ名前なら残し、違えば落とす）', () => {
+    const legacy: StudentEntry = { ...marked, managedStudentId: undefined }
+    expect(dropTemplateEditorNoCompanionOnStudentChange(legacy, { ...legacy, managedStudentId: 's001' }).noCompanion).toBe(true)
+    expect(dropTemplateEditorNoCompanionOnStudentChange(legacy, { ...legacy, name: '生徒s009', managedStudentId: 's009' })).not.toHaveProperty('noCompanion')
+  })
+  it('印の無い生徒は同じ参照のまま（項目を足さない）', () => {
+    const plain = student('a', 's001')
+    const after = { ...plain, name: '生徒s002', managedStudentId: 's002' }
+    expect(dropTemplateEditorNoCompanionOnStudentChange(plain, after)).toBe(after)
+  })
+  it('handleTemplateConfirmEdit が書き込む生徒をこの関数に通す（字面）', () => {
+    const edit = BOARD_TSX.slice(BOARD_TSX.indexOf('const handleTemplateConfirmEdit = '), BOARD_TSX.indexOf('const handleTemplateOpenAdd = '))
+    expect(edit).toContain('dropTemplateEditorNoCompanionOnStudentChange(targetStudent, ')
+  })
+})
+
+describe('テンプレ作成の画面の閉じた席を押す（wave B-2: フラグ OFF の教室はメニューを開かず文言を出す）', () => {
+  const closed = desk([student('a', 's001', { noCompanion: true }), null])
+  it('フラグ OFF で閉じた席 → 「同席不可の席には置けません」', () => {
+    expect(resolveTemplateEmptySeatClickBlock(closed, 1, false)).toBe(NO_COMPANION_SEAT_BLOCKED_MESSAGE)
+  })
+  it('フラグ ON（メニューに「同席不可を解除」が出る）・閉じていない席・印の無い机 → null（メニューを開く）', () => {
+    expect(resolveTemplateEmptySeatClickBlock(closed, 1, true)).toBeNull()
+    expect(resolveTemplateEmptySeatClickBlock(desk([student('a', 's001', { noCompanion: true, noCompanionReleased: true }), null]), 1, false)).toBeNull()
+    expect(resolveTemplateEmptySeatClickBlock(desk([student('a', 's001'), null]), 1, false)).toBeNull()
+    expect(resolveTemplateEmptySeatClickBlock(desk(null), 0, false)).toBeNull()
+  })
+  it('handleTemplateStudentClick は空欄メニューを開く前にこの関数を通し、止めたらメニューを開かない（字面）', () => {
+    const click = BOARD_TSX.slice(BOARD_TSX.indexOf('const handleTemplateStudentClick = '), BOARD_TSX.indexOf('const handleTemplateStartMove = '))
+    const guard = click.indexOf('resolveTemplateEmptySeatClickBlock(')
+    expect(guard).toBeGreaterThan(0)
+    expect(guard).toBeLessThan(click.indexOf("mode: 'empty'"))
+    expect(click.slice(guard, click.indexOf("mode: 'empty'"))).toContain('return')
   })
 })

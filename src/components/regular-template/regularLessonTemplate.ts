@@ -733,6 +733,27 @@ export function clearTemplateEditorNoCompanion(desk: DeskCell, closedSeat: numbe
 }
 
 /**
+ * テンプレ作成の画面の「編集」で生徒を別の生徒へ替えたら、印（同席不可・この日だけ同席可）を落とす（wave B-1）。
+ * 印は授業 1 件（生徒 × 科目 …）に付くので、別の生徒は別の授業。科目だけ・メモだけの変更（同じ生徒）では残す。
+ * 同じ生徒かは、両方に生徒 ID があれば ID、無ければ名前で比べる。印の無い生徒は after をそのまま返す。
+ */
+export function dropTemplateEditorNoCompanionOnStudentChange(before: StudentEntry, after: StudentEntry): StudentEntry {
+  if (!('noCompanion' in after) && !('noCompanionReleased' in after)) return after
+  const sameStudent = before.managedStudentId && after.managedStudentId
+    ? before.managedStudentId === after.managedStudentId
+    : before.name === after.name
+  if (sameStudent) return after
+  const { noCompanion: _mark, noCompanionReleased: _released, ...rest } = after
+  return rest
+}
+
+/** テンプレ作成の画面の空いている席を押したとき、メニューを開かずに出す文言（wave B-2）。フラグ OFF の教室の閉じた席だけ（ON はメニューに「同席不可を解除」が出る）。 */
+export function resolveTemplateEmptySeatClickBlock(desk: DeskCell | null | undefined, seat: number, noCompanionSeatEnabled: boolean): string | null {
+  if (noCompanionSeatEnabled) return null
+  return isSeatClosedByNoCompanion(desk, seat) ? NO_COMPANION_SEAT_BLOCKED_MESSAGE : null
+}
+
+/**
  * テンプレ作成の画面の生徒の移動（入れ替えを含む）が同席不可に反するか。反するなら画面に出す文言、反しなければ null（D6）。
  * 移動の結果の 2 つの机（同じ机なら 1 つ）に「印が効いているのに隣に生徒が居る」席ができれば止める。
  * 閉じた席へ置こうとした（移動先の席が閉じている）ときは「同席不可の席には置けません」、それ以外（印のある生徒をほかの生徒の居る机へ）は移動の文言。

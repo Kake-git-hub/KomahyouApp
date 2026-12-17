@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- fix: 同席不可のテンプレ作成の画面と再マージの仕上げ。テンプレの「編集」で生徒を別の生徒へ替えたら印を落とす（科目・メモだけなら残す）・フラグ OFF の教室の閉じた席を押したときの判定を純関数に・日程表の予定で手動追加を回す先を盤面の再マージと同じ机へ戻す（Task 4 の「閉じた席を後回し」を取り消し・講師の帰属の食い違いを防ぐ）・「この日だけ同席可」を引き継ぐ相手を同じ生徒で同じ科目に絞る（INV-02/03・ScheduleBoardScreen.tsx / regularLessonTemplate.ts）
 - feat: 機能フラグ noCompanionSeat（development-only）と進行中テーマ台帳の行「同席不可（1 対 1 の机）」を追加。まだ呼ぶ所は無く挙動は不変（INV-12・src/utils/featureRollout.ts / developmentStatusLedger.ts）
 - feat: 同席不可の判定の純関数 noCompanion.ts と生徒の項目 noCompanion / noCompanionReleased（休みの控えにも noCompanion）を追加。まだ呼ぶ所は無く挙動は不変（INV-02/03/09・src/components/schedule-board/noCompanion.ts / types.ts）
 - feat: 同席不可のテンプレ側。テンプレの生徒に印 noCompanion（1 人の机だけ・正規化/往復/Excel〔空いている側に「同席不可」〕/授業行 RegularLessonRow.noCompanion へ運ぶ）、テンプレ作成の空欄メニューに「同席不可」「同席不可を解除」（フラグ noCompanionSeat の教室だけ）、閉じた席への追加・移動を止める、盤面とテンプレ作成の画面の閉じた席にグレーの「同席不可」（PDF は外す）。印だけ変えた保存も「変えたコマ」に数える。印の無いデータは今と同じ（INV-02/03/13・regularLessonTemplate.ts / templateDefinitionDiff.ts / BoardGrid.tsx / ScheduleBoardScreen.tsx / BasicDataScreen.tsx / pdf.ts）
