@@ -231,7 +231,7 @@ describe('確認リストの項目定義', () => {
     // 第156版(2026-12-17・v1.5.756 で入る): 提出用QRの「通常授業のみ」と希望コマ数の排他の確認 ro-1 も開発用教室だけ(版は据え置き)。
     // 第157版(2026-12-17・v1.5.757 で入る): 講師日程共有の「自分の予定」の確認 my-1 も開発用教室だけ(版は据え置き)。
     // 第158版(v1.5.761)の my-2・第159版(v1.5.762)の mk-1・第160版(v1.5.763)の mk-2・第161版(v1.5.764)の同席不可の確認 nc-1〜nc-5 も開発用教室だけ(版は据え置き)。
-    const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5']
+    const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2'] // 第162版(2026-12-17): nc-1〜nc-5 はテスト教室にも出す(オーナー指示)
     for (const id of ids.filter((id) => !developmentOnly.includes(id) && !id.startsWith('lp-') && !id.startsWith('qs-'))) expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).toContain(id)
     // 外しただけなので版は据え置き(上げるとテスト教室の書きかけの下書きが消える・第14版の決まり)。
     expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
@@ -300,7 +300,7 @@ describe('確認リストの項目定義', () => {
     // 第140版(2026-11-14・v1.5.735 で入る・版は v1.5.711 据え置き): 保護者用QRの全員分印刷の確認 pc-2(開発用教室だけ)。
     // 第141版(2026-11-15・v1.5.736 で入る・版は v1.5.711 据え置き): 講師日程共有の 1 行 1 机の確認 bs-2(開発用教室だけ)。
     expect(ids).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5'])
-    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).toEqual([])
+    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).toEqual(['nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5']) // 第162版(2026-12-17): 同席不可の 5 項目だけをテスト教室に出す(それまでは空)
     expect(ids).not.toContain('mg-1')
     expect(ids).not.toContain('mg-2')
     for (const okId of ['ap-3', 'c-8', 'ap-4', 'ta-1', 'tp-66', 'tp-71', 'tp-69', 'mn-1', 'v2-5', 'sd-1', 'sd-2', 'pl-1']) {
@@ -716,7 +716,8 @@ describe('テスト教室(sandbox)に出す項目(2026-10-15 オーナー指示�
   it('development は全項目・sandbox は VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS だけ(正本の順)', () => {
     expect(selectVerificationChecklistItems('development')).toBe(VERIFICATION_CHECKLIST.items)
     // 第128版(2026-11-08): テンプレ関係の項目は全部 OK で外したので、テスト教室に出す項目は無い。
-    expect(selectVerificationChecklistItems('sandbox').map((item) => item.id)).toEqual([])
+    // 第162版(2026-12-17・オーナー指示「nc-1〜nc-5 はテスト教室にだして」): 同席不可の 5 項目をテスト教室にも出す。
+    expect(selectVerificationChecklistItems('sandbox').map((item) => item.id)).toEqual(['nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5'])
   })
 
   it('sandbox の項目は存在し、テンプレ作成の分類で、特定教室の生徒名プレースホルダを使わず、開発用教室だけの前提(tp-41)に依らない', () => {
@@ -728,7 +729,8 @@ describe('テスト教室(sandbox)に出す項目(2026-10-15 オーナー指示�
       // 第113版: ap-1 は OK で外し、ボタンの位置の確認 ap-2 を同じ扱いで出す。第116版: ap-2 も OK で外した(残るのは後片づけの ap-3)。
       // 第119版(2026-11-07): 「準備する」の結果の文と項目の文の確認 ap-4 も同じ扱い。
       // 第122版(2026-11-07): 分類「確認リスト」の ap-3・ap-4 は OK で外した。残るテスト教室の項目はすべてテンプレ作成。
-      expect(item!.area, id).toBe('テンプレ作成')
+      // 第162版(2026-12-17): 同席不可 nc-1〜nc-5 はテンプレで置く印の確認で、盤面で確かめる項目(分類「コマ表」)も含む。
+      expect(id.startsWith('nc-') ? ['テンプレ作成', 'コマ表'] : ['テンプレ作成'], id).toContain(item!.area)
       const text = [item!.title, ...item!.steps, ...(item!.check ?? [])].join('\n')
       expect(text, id).not.toMatch(VERIFICATION_CHECKLIST_STUDENT_PLACEHOLDER)
       expect(text, id).not.toContain('tp-41')
@@ -1311,7 +1313,7 @@ describe('第126〜128版(2026-11-08): テスト教室・開発用教室の 11/8
       expect(byId.has(id), id).toBe(false)
       expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).not.toContain(id)
     }
-    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).toEqual([])
+    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).toEqual(['nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5']) // 第162版(2026-12-17): 同席不可の 5 項目だけをテスト教室に出す(それまでは空)
   })
 
   it('pr-1〜pr-3 は v1.5.711 で追加・開発用教室だけ・本番の教室では押さずに見るだけ(QR 発行・講習作成・テンプレ保存をしない)', () => {
@@ -1930,13 +1932,13 @@ describe('第161版(2026-12-17・v1.5.764 で入る): 同席不可（spec-templa
   const byId = new Map(VERIFICATION_CHECKLIST.items.map((entry) => [entry.id, entry]))
   const ids = ['nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5']
 
-  it('5 項目を末尾に足した・開発用教室だけ・版は v1.5.711 据え置き(確認中の版へ足しただけ)・操作 3 つ以内・確認 3 つ以内', () => {
+  it('5 項目を末尾に足した・開発用教室とテスト教室の両方に出す(第162版・オーナー指示)・版は v1.5.711 据え置き(確認中の版へ足しただけ)・操作 3 つ以内・確認 3 つ以内', () => {
     expect(VERIFICATION_CHECKLIST.items.map((entry) => entry.id).slice(-5)).toEqual(ids)
     expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
     for (const id of ids) {
       const item = byId.get(id)!
       expect(item.introducedIn, id).toBe('v1.5.764')
-      expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).not.toContain(id)
+      expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).toContain(id)
       expect(item.steps.length, id).toBeLessThanOrEqual(3)
       expect(item.check!.length, id).toBeLessThanOrEqual(3)
     }

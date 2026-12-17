@@ -259,8 +259,10 @@ export type VerificationChecklistAudience = 'development' | 'sandbox'
  *   (開発用教室だけ)。版は v1.5.711 据え置き(足しただけ)。
  * 第161版(2026-12-17・v1.5.764 で入る): 同席不可(生徒と講師の 1 対 1・フラグ noCompanionSeat・開発用教室とテスト教室で先行・
  *   spec-template-conflict-v2 §11)の確認 nc-1〜nc-5(開発用教室だけ)。版は v1.5.711 据え置き(足しただけ)。
+ * 第162版(2026-12-17・v1.5.767 で入る・オーナー指示「nc-1〜nc-5 はテスト教室にだして」): 同席不可の nc-1〜nc-5 をテスト教室にも出す
+ *   (機能はテスト教室でも先行している・生徒名の差し込みは使っていない)。項目は変えていない。版は v1.5.711 据え置き。
  */
-export const VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS: readonly string[] = [] // 第128版(2026-11-08): テンプレ関係の項目は全部 OK → テスト教室に出す項目は無い
+export const VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS: readonly string[] = ['nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5']
 
 /** 見る相手に応じた項目の並び（順序は正本どおり）。 */
 export function selectVerificationChecklistItems(
