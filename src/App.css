@@ -839,10 +839,6 @@
   font-weight: 900;
 }
 
-.board-share-my-row:not(.board-share-my-row-day-start) .board-share-my-when-date {
-  color: #a3b1c2;
-}
-
 .board-share-my-when-time {
   color: #244564;
   font-size: 12px;
@@ -857,10 +853,6 @@
 .board-share-my-row-group .board-share-my-when-date,
 .board-share-my-row-group .board-share-my-when-time {
   color: #7c3a00;
-}
-
-.board-share-my-row-group:not(.board-share-my-row-day-start) .board-share-my-when-date {
-  color: #d3b58c;
 }
 
 .board-share-my-group-subject {
