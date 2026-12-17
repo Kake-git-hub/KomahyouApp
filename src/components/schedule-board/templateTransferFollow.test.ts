@@ -594,6 +594,32 @@ describe('planSlotChangeTransferFollow × 満席の押し出し（決定記録 5
     expect(both.nextPendingDesks[key].origin?.kind).toBe('slot-follow-full')
   })
 
+  it('同席不可（wave D-4）: 新しい時限の机の空いた席が同席不可で閉じていれば、追従の振替をそこへ置かない（同席不可の生徒の隣に入れない）', () => {
+    const plan = run(boardWith(desk('t3d1', '田中', [student('sX_t', '山本', { noCompanion: true }), null])))
+    expect(plan.moves).toHaveLength(1)
+    const thu3 = plan.weeks[0].find((entry) => entry.id === `${THU}_3`)!
+    expect(thu3.desks[0].lesson?.studentSlots.map((entry) => entry?.managedStudentId ?? null)).toEqual(['sX', null])
+    expect(plan.moves[0]).toMatchObject({ placement: 'pending', deskId: 't3d1' })
+    // 守り: 印が無ければ今までどおり同じ机の空いた席（上段）
+    const plain = run(boardWith(desk('t3d1', '田中', [student('sX_t', '山本'), null])))
+    const plainThu3 = plain.weeks[0].find((entry) => entry.id === `${THU}_3`)!
+    expect(plainThu3.desks[0].lesson?.studentSlots.map((entry) => entry?.managedStudentId ?? null)).toEqual(['sX', 'sA'])
+  })
+
+  it('同席不可（wave D-5 の兄弟）: 印の効いている振替は、相方の居ない机を先に選ぶ。無ければ今までどおり同じ机の空いた席。印が無ければ今と同じ', () => {
+    const markedMakeup = { ...aMakeup, noCompanion: true as const }
+    const boardFor = (makeup: StudentEntry, thu3Desk1: DeskCell) => [[
+      cell(WED, 3, [desk('w3d1', '田中'), desk('w3d2', '')]),
+      cell(WED, 5, [desk('w5d1', '', undefined, [movedA, null]), desk('w5d2', '')]),
+      cell(THU, 3, [desk('t3d1', '田中', [student('sX_t', '山本'), null]), thu3Desk1]),
+      cell(THU, 5, [{ ...desk('t5d1', '田中', [makeup, null]), lesson: { id: `daymove_${WED}_5_0`, studentSlots: [makeup, null] } }, desk('t5d2', '鈴木')]),
+    ]]
+    const seatsOf = (plan: ReturnType<typeof run>) => plan.weeks[0].find((entry) => entry.id === `${THU}_3`)!.desks.map((d) => d.lesson?.studentSlots.map((entry) => entry?.managedStudentId ?? null) ?? [null, null])
+    expect(seatsOf(run(boardFor(markedMakeup, desk('t3d2', '佐藤'))))).toEqual([['sX', null], ['sA', null]])
+    expect(seatsOf(run(boardFor(markedMakeup, desk('t3d2', '佐藤', [student('sP_t', '藤井'), null]))))).toEqual([['sX', 'sA'], ['sP', null]])
+    expect(seatsOf(run(boardFor(aMakeup, desk('t3d2', '佐藤'))))).toEqual([['sX', 'sA'], [null, null]])
+  })
+
   it('押し出さない相手 (2) 出欠記録のある席: 席の手入力の生徒は押し出さず従来の形（記録を下段へ持っていかない）', () => {
     const withRecord: DeskCell = { ...desk('t3d1', '田中', [student('sD_m', '土屋', { manualAdded: true }), null]), statusSlots: [status(student('sD_m', '土屋'), THU, 3, 'attended'), status(student('sZ', '財前'), THU, 3, 'attended')] }
     const plan = run(boardWith(withRecord))

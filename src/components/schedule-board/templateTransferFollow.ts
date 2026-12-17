@@ -18,7 +18,7 @@ import { resolveDayOfWeekFromDateKey, type TemplateDiffSlotFilter } from './temp
 import { buildMakeupStockKey, isClosedDate, originTokenDateKey, parseOriginSlotNumberFromLabel, type ManualMakeupOrigin } from './makeupStock'
 import { buildTemplatePendingDeskKey, isTemplatePendingLowerEmpty, placeIntoPendingLower, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { isWholeDayPairExpandedStudent } from './wholeDayTransferPair'
-import { isSeatClosedByNoCompanion } from './noCompanion'
+import { isNoCompanionActive, isSeatClosedByNoCompanion, wouldPlacementBreakNoCompanion } from './noCompanion'
 
 type StudentPair = [StudentEntry | null, StudentEntry | null]
 type StatusPair = [StudentStatusEntry | null, StudentStatusEntry | null]
@@ -417,9 +417,14 @@ export function resolveWholeDayTransferDestination(weeks: SlotCell[][], sourceDa
   return fallback
 }
 
-// 同席不可（spec-template-conflict-v2 §11）: 隣の生徒の印で閉じた席は空きと数えない（振替の追従の置き先にしない）。
+// 授業も記録も無い席（移動元の記録「休) → 先」の置き場・L-3）。同席不可の閉じた席も記録は置ける（記録は席に居る人に数えない・wave D-3）。
 function isSeatFree(desk: DeskCell, seatIndex: number) {
-  return !desk.lesson?.studentSlots[seatIndex] && !desk.statusSlots?.[seatIndex] && !isSeatClosedByNoCompanion(desk, seatIndex)
+  return !desk.lesson?.studentSlots[seatIndex] && !desk.statusSlots?.[seatIndex]
+}
+
+// 生徒の置き場（振替の追従・時限の追従）。同席不可（spec-template-conflict-v2 §11）: 隣の生徒の印で閉じた席は空きと数えない。
+function isStudentSeatFree(desk: DeskCell, seatIndex: number) {
+  return isSeatFree(desk, seatIndex) && !isSeatClosedByNoCompanion(desk, seatIndex)
 }
 
 /**
@@ -543,7 +548,7 @@ export function planWholeDayTransferPlacements(params: {
     if (isStudentPresentInCell(targetCell, nextPendingDesks, identity)) { stock(item, 'duplicate'); continue }
     // 置ける机か（保留でない・空席がある。講師の有無は問わない＝オーナー指示 2026-10-21「講師のいない席でも割り振り、満席のときだけ未消化へ」。
     // 講師が居ない机に置いた授業は、室長が手で講師なしの机に置いた授業と同じ扱い＝講師が付くまで講師日程表に出ない）。
-    const freeSeatOf = (desk: DeskCell, preferredSeat = item.seatIndex) => (isSeatFree(desk, preferredSeat) ? preferredSeat : (isSeatFree(desk, preferredSeat === 0 ? 1 : 0) ? (preferredSeat === 0 ? 1 : 0) : -1))
+    const freeSeatOf = (desk: DeskCell, preferredSeat = item.seatIndex) => (isStudentSeatFree(desk, preferredSeat) ? preferredSeat : (isStudentSeatFree(desk, preferredSeat === 0 ? 1 : 0) ? (preferredSeat === 0 ? 1 : 0) : -1))
     const judge = (desk: DeskCell | undefined, preferredSeat = item.seatIndex): { seatIndex: number } | 'no-seat' => {
       if (!desk) return 'no-seat'
       if (params.pendingDesks[buildTemplatePendingDeskKey(targetCell.id, desk.id)]) return 'no-seat'
@@ -564,15 +569,31 @@ export function planWholeDayTransferPlacements(params: {
     let targetDesk: DeskCell | undefined
     let seatIndex = -1
     let fallbackDesk = false
-    if (replacedDesk && typeof replacedJudge !== 'string') { targetDesk = replacedDesk; seatIndex = replacedJudge.seatIndex }
-    else if (typeof sameDeskJudge !== 'string') { targetDesk = sameDesk; seatIndex = sameDeskJudge.seatIndex }
-    else {
-      const candidates = [...targetCell.desks.filter((desk) => desk !== sameDesk && desk !== replacedDesk && desk.teacher.trim()), ...targetCell.desks.filter((desk) => desk !== sameDesk && desk !== replacedDesk && !desk.teacher.trim())]
-      for (const desk of candidates) {
-        const verdict = judge(desk)
-        if (typeof verdict === 'string') continue
-        targetDesk = desk; seatIndex = verdict.seatIndex; fallbackDesk = true
+    const candidates = [...targetCell.desks.filter((desk) => desk !== sameDesk && desk !== replacedDesk && desk.teacher.trim()), ...targetCell.desks.filter((desk) => desk !== sameDesk && desk !== replacedDesk && !desk.teacher.trim())]
+    // 同席不可（§11・wave D-5）: 印の効いている生徒は、同じ優先順で相方（生徒・出席の記録）の居ない机を先に選ぶ。無ければ下の今までどおりの順で置く
+    // （授業を失わない・警告「同席不可の机に同席の生徒がいます」で見える）。印の無い生徒はここを通らない（今と同じ）。
+    if (isNoCompanionActive(item.student)) {
+      const ordered = [
+        ...(replacedDesk ? [{ desk: replacedDesk, verdict: replacedJudge, fallback: false }] : []),
+        ...(sameDesk ? [{ desk: sameDesk, verdict: sameDeskJudge, fallback: false }] : []),
+        ...candidates.map((desk) => ({ desk, verdict: judge(desk), fallback: true })),
+      ]
+      for (const { desk, verdict, fallback } of ordered) {
+        if (typeof verdict === 'string' || wouldPlacementBreakNoCompanion(desk, verdict.seatIndex, item.student)) continue
+        targetDesk = desk; seatIndex = verdict.seatIndex; fallbackDesk = fallback
         break
+      }
+    }
+    if (!targetDesk) {
+      if (replacedDesk && typeof replacedJudge !== 'string') { targetDesk = replacedDesk; seatIndex = replacedJudge.seatIndex }
+      else if (typeof sameDeskJudge !== 'string') { targetDesk = sameDesk; seatIndex = sameDeskJudge.seatIndex }
+      else {
+        for (const desk of candidates) {
+          const verdict = judge(desk)
+          if (typeof verdict === 'string') continue
+          targetDesk = desk; seatIndex = verdict.seatIndex; fallbackDesk = true
+          break
+        }
       }
     }
     const moved = params.prepareStudentForMove({ ...item.student, id: `transfer_${item.dateKey}_${item.slotNumber}_${item.deskIndex}_${item.seatIndex}` }, item.dateKey, item.slotNumber, destination.dateKey)
@@ -907,7 +928,9 @@ export function planSlotChangeTransferFollow(params: {
     return next
   }
   const isPendingDesk = (cell: SlotCell, desk: DeskCell) => Boolean(nextPendingDesks[buildTemplatePendingDeskKey(cell.id, desk.id)])
-  const freeSeatOf = (desk: DeskCell, preferred: number) => (isSeatFree(desk, preferred) ? preferred : (isSeatFree(desk, preferred === 0 ? 1 : 0) ? (preferred === 0 ? 1 : 0) : -1))
+  // 生徒の置き場（同席不可の閉じた席を避ける）と、移動元の記録の置き場（Task 5 より前の判定のまま・wave D-3）を分ける。
+  const freeSeatOf = (desk: DeskCell, preferred: number) => (isStudentSeatFree(desk, preferred) ? preferred : (isStudentSeatFree(desk, preferred === 0 ? 1 : 0) ? (preferred === 0 ? 1 : 0) : -1))
+  const recordSeatOf = (desk: DeskCell, preferred: number) => (isSeatFree(desk, preferred) ? preferred : (isSeatFree(desk, preferred === 0 ? 1 : 0) ? (preferred === 0 ? 1 : 0) : -1))
 
   // きっかけ（オーナー決定 2026-10-26「往復でも戻す」・regression-reviewer M-2）: 精算済みに頼らず、丸ごと振替した日（反映日以降）ごとに
   // 「その曜日の時限の 1 対 1 の入れ替わり」を見る。精算済みだけを見ると、往復（5限 → 3限 → 5限）の 2 回目は旧時限の抑止キーが残っていて
@@ -999,13 +1022,25 @@ export function planSlotChangeTransferFollow(params: {
     let placedDeskIndex = -1
     let placedSeat = -1
     const preferredDesk = newTargetCell.desks[item.deskIndex]
-    if (preferredDesk && !isPendingDesk(newTargetCell, preferredDesk)) {
+    const indexed = newTargetCell.desks.map((desk, index) => ({ desk, index })).filter(({ index }) => index !== item.deskIndex)
+    const otherDesksInOrder = [...indexed.filter(({ desk }) => desk.teacher.trim()), ...indexed.filter(({ desk }) => !desk.teacher.trim())]
+    // 同席不可（§11・wave D-5 の兄弟）: 印の効いている振替は、同じ優先順で相方（生徒・出席の記録）の居ない机を先に選ぶ。無ければ下の今までどおりの順。
+    if (isNoCompanionActive(moved)) {
+      for (const { desk, index } of [...(preferredDesk ? [{ desk: preferredDesk, index: item.deskIndex }] : []), ...otherDesksInOrder]) {
+        if (isPendingDesk(newTargetCell, desk)) continue
+        const seat = freeSeatOf(desk, item.seatIndex)
+        if (seat < 0 || wouldPlacementBreakNoCompanion(desk, seat, moved)) continue
+        placedDeskIndex = index
+        placedSeat = seat
+        break
+      }
+    }
+    if (placedDeskIndex < 0 && preferredDesk && !isPendingDesk(newTargetCell, preferredDesk)) {
       const seat = freeSeatOf(preferredDesk, item.seatIndex)
       if (seat >= 0) { placedDeskIndex = item.deskIndex; placedSeat = seat }
     }
     if (placedDeskIndex < 0) {
-      const indexed = newTargetCell.desks.map((desk, index) => ({ desk, index })).filter(({ index }) => index !== item.deskIndex)
-      for (const { desk, index } of [...indexed.filter(({ desk }) => desk.teacher.trim()), ...indexed.filter(({ desk }) => !desk.teacher.trim())]) {
+      for (const { desk, index } of otherDesksInOrder) {
         if (isPendingDesk(newTargetCell, desk)) continue
         const seat = freeSeatOf(desk, item.seatIndex)
         if (seat < 0) continue
@@ -1078,7 +1113,7 @@ export function planSlotChangeTransferFollow(params: {
       for (const deskIndex of order) {
         const desk = sourceNew.desks[deskIndex]
         if (!desk) continue
-        const seat = freeSeatOf(desk, item.seatIndex)
+        const seat = recordSeatOf(desk, item.seatIndex)
         if (seat >= 0) { recordTarget = { deskIndex, seat }; break }
       }
     }

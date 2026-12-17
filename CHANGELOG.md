@@ -14,6 +14,7 @@
 
 ## 未リリース
 
+- fix: 同席不可の反映と追従の仕上げ。テンプレ保存の反映は同席不可の生徒が出席済みの机の閉じた席も避ける（applyRulesToDesk に出欠記録を渡す）・carryNoCompanionRelease の印の直読みを外す・振替の追従は移動元の記録の置き場を Task 5 より前の判定に戻し（生徒の置き場だけ閉じた席を避ける）・印の効いている生徒は相方の居ない机を先に選ぶ（丸ごと振替の追従と時限の追従。無ければ今までどおり置く）。行ごと消した保存・時限の追従・丸ごと振替の作成/解除（手入力を残す）をテストで固定（INV-02/03・templateConflictRules.ts / templateTransferFollow.ts）
 - fix: 同席不可のテンプレ作成の画面と再マージの仕上げ。テンプレの「編集」で生徒を別の生徒へ替えたら印を落とす（科目・メモだけなら残す）・フラグ OFF の教室の閉じた席を押したときの判定を純関数に・日程表の予定で手動追加を回す先を盤面の再マージと同じ机へ戻す（Task 4 の「閉じた席を後回し」を取り消し・講師の帰属の食い違いを防ぐ）・「この日だけ同席可」を引き継ぐ相手を同じ生徒で同じ科目に絞る（INV-02/03・ScheduleBoardScreen.tsx / regularLessonTemplate.ts）
 - feat: 機能フラグ noCompanionSeat（development-only）と進行中テーマ台帳の行「同席不可（1 対 1 の机）」を追加。まだ呼ぶ所は無く挙動は不変（INV-12・src/utils/featureRollout.ts / developmentStatusLedger.ts）
 - feat: 同席不可の判定の純関数 noCompanion.ts と生徒の項目 noCompanion / noCompanionReleased（休みの控えにも noCompanion）を追加。まだ呼ぶ所は無く挙動は不変（INV-02/03/09・src/components/schedule-board/noCompanion.ts / types.ts）

@@ -8,7 +8,7 @@ import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
 import type { RegularLessonRow } from '../basic-data/regularLessonModel'
 import type { ClassroomSettings } from '../../types/appState'
 import type { DeskCell, SlotCell, StudentEntry, StudentStatusEntry } from './types'
-import { buildManagedScheduleCellsForRange, buildMovedSourceStatusEntry, computeTemplateDiffApplyForBoard, prepareStudentForMove, remergeBoardWeeksWithManagedData } from './ScheduleBoardScreen'
+import { buildManagedScheduleCellsForRange, buildMovedSourceStatusEntry, buildStudentStatusEntry, computeTemplateDiffApplyForBoard, prepareStudentForMove, remergeBoardWeeksWithManagedData, removeStudentFromDeskLesson } from './ScheduleBoardScreen'
 import { findNoCompanionViolationSeats, isSeatClosedByNoCompanion } from './noCompanion'
 import { buildTemplatePendingDeskKey, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { computePendingDeskCollapse } from './templateDiffApply'
@@ -185,6 +185,54 @@ describe('同席不可: 差分反映（computeTemplateDiffApply）の席の規�
     expect(ids(lower?.lesson?.studentSlots)).toEqual(['s002', null])
   })
 
+  it('テンプレで印のある行を行ごと消した保存 → 今日以降の盤面からその生徒も印も消え、隣の席が開き、隣に居た手入力の振替は残る（差分反映・再マージとも・2 回当てても同じ・wave D-1）', () => {
+    const removed = [row('r1', 't002', '')]
+    for (const released of [false, true]) {
+      const board = [withDesk0Slots(buildWeek(MARKED), ([s0]) => [{ ...s0!, ...(released ? { noCompanionReleased: true as const } : {}) }, makeup()])]
+      const check = (desk: DeskCell) => {
+        const all = desk.lesson?.studentSlots ?? [null, null]
+        expect(all.some((entry) => entry?.managedStudentId === 's001')).toBe(false)
+        expect(all.filter(Boolean)).toEqual([makeup()])
+        for (const entry of all) if (entry) { expect(entry).not.toHaveProperty('noCompanion'); expect(entry).not.toHaveProperty('noCompanionReleased') }
+        expect(isSeatClosedByNoCompanion(desk, 0)).toBe(false)
+        expect(isSeatClosedByNoCompanion(desk, 1)).toBe(false)
+        expect(findNoCompanionViolationSeats(desk)).toEqual([])
+      }
+      // 差分反映（テンプレ保存）＋ 保存直後の再マージの不動点・2 回保存しても同じ（saveAndCheckFixedPoint）
+      const { saved, desk0 } = saveAndCheckFixedPoint(board, removed)
+      check(desk0)
+      expect(saved.nextPendingDesks).toEqual({})
+      // 保存の後の再マージ（読み込み直し）でも同じ。※保存を通さない読み込み直しだけでは、テンプレが沈黙したコマの盤面は
+      // そのまま残る（noCompanionRemerge.test.ts「沈黙」の既知の限界）ので、ここは保存の後の再マージを見る。
+      const once = remerge(saved.nextWeeks, removed, saved.nextPendingDesks)
+      check(desk0Of(once))
+      expect(cellOf(remerge(once, removed, saved.nextPendingDesks))).toEqual(cellOf(once))
+    }
+  })
+
+  it('同席不可の生徒が出席済み（席は空で出席の記録）の机 → 反映で手入力を「もう一方の席へ回す」先に閉じた席を選ばない（下段に置く・差分反映と再マージの不動点・wave D-6）', () => {
+    // 盤面: 机 0 の生徒 1 = 印のある s001 を出席にした（席は空・出席の記録に印を控える）。保留の下段の生徒 2 に手動追加の生徒C。
+    // 生徒C の元の席（生徒 2）の上段は空いているが、出席した s001 の隣＝閉じた席なので上げない（下段のまま）。
+    const markAttended = (week: SlotCell[]) => withDesk0(week, (desk) => {
+      const next: DeskCell = structuredClone(desk)
+      const entry = buildStudentStatusEntry(next.lesson!.studentSlots[0]!, cellOf([week]), next, 'attended')
+      removeStudentFromDeskLesson(next, 0)
+      next.statusSlots = [entry, null]
+      return next
+    })
+    const board = [markAttended(buildWeek(MARKED))]
+    const before = desk0Of(board)
+    expect(before.statusSlots?.[0]?.noCompanion).toBe(true)
+    expect(isSeatClosedByNoCompanion(before, 1)).toBe(true)
+    const pending: TemplatePendingDeskMap = { [buildTemplatePendingDeskKey(CELL_ID, before.id)]: { lower: { lesson: { id: 'pending_lower', studentSlots: [null, manualC()] } }, effectiveStartDate: '2026-09-30', createdAt: CREATED_AT } }
+    const { desk0, lower } = saveAndCheckFixedPoint(board, MARKED, pending)
+    expect(desk0.statusSlots?.[0]?.status).toBe('attended')
+    expect(ids(desk0.lesson?.studentSlots)).not.toContain('s003')
+    expect(isSeatClosedByNoCompanion(desk0, 1)).toBe(true)
+    expect(findNoCompanionViolationSeats(desk0)).toEqual([])
+    expect(ids(lower?.lesson?.studentSlots)).toContain('s003')
+  })
+
   it('印の無いテンプレ・盤面の差分反映は、生徒の項目に noCompanion / noCompanionReleased を足さない（今と同じ）', () => {
     const board = [withDesk0Slots(buildWeek(UNMARKED), ([s0]) => [s0, makeup()])]
     const saved = save(board, UNMARKED)
@@ -246,6 +294,65 @@ describe('同席不可: 振替の追従（planWholeDayTransferPlacements）は�
   it('守り: 印が無い・「この日だけ同席可」なら今までどおり同じ机の空いた席', () => {
     for (const extra of [{}, { noCompanion: true as const, noCompanionReleased: true as const }]) {
       const plan = run(board(desk('t5d1', '講師A', [makeupB(extra), null])))
+      expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d1', seatIndex: 1, fallbackDesk: false })])
+    }
+  })
+})
+
+describe('同席不可: 振替の追従の置き場（wave D-3 / D-5）', () => {
+  const WED = DATE
+  const THU = '2026-10-08'
+  const student = (id: string, name: string, extra: Partial<StudentEntry> = {}): StudentEntry => ({ id, name, managedStudentId: id.replace(/_.*$/u, ''), grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal', ...extra })
+  const desk = (id: string, teacher: string, slots?: [StudentEntry | null, StudentEntry | null], statusSlots?: [StudentStatusEntry | null, StudentStatusEntry | null]): DeskCell => ({ id, teacher, ...(slots ? { lesson: { id: `lesson_${id}`, studentSlots: slots } } : {}), ...(statusSlots ? { statusSlots } : {}) })
+  const cell = (dateKey: string, desks: DeskCell[]): SlotCell => ({ id: `${dateKey}_${SLOT}`, dateKey, dayLabel: '', dateLabel: dateKey, slotLabel: `${SLOT}限`, slotNumber: SLOT, timeLabel: '', isOpenDay: true, desks })
+  const movedB: StudentStatusEntry = { id: 'st_b', studentId: 'sB_t', sourceManagedLesson: true, name: '生徒B', managedStudentId: 'sB', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal', teacherName: '講師A', dateKey: WED, slotNumber: SLOT, recordedAt: 'x', status: 'moved', sourceLessonId: 'src', moveDestinationDateKey: THU, moveDestinationSlotNumber: SLOT }
+  const run = (weeks: SlotCell[][], skippedStudent: StudentEntry) => planWholeDayTransferPlacements({
+    weeks, skipped: [{ student: skippedStudent, dateKey: WED, slotNumber: SLOT, deskIndex: 0, seatIndex: 1 }], pendingDesks: {}, classroomSettings: settings(), effectiveStartDate: WED, settled: new Set(), prepareStudentForMove, buildMovedSourceStatusEntry,
+  })
+  const thuOf = (weeks: SlotCell[][]) => weeks[0].find((entry) => entry.id === `${THU}_${SLOT}`)!
+  const wedOf = (weeks: SlotCell[][]) => weeks[0].find((entry) => entry.id === `${WED}_${SLOT}`)!
+
+  it('D-3: 移動元の記録「休) → 先」の置き場は、同席不可で閉じた席でも Task 5 より前と同じ（記録は席に居る人に数えない）。生徒の置き場だけが閉じた席を避ける', () => {
+    // 振替元 水: 机 0 = [印のある生徒X, 空き（閉じた席）]、机 1 に B の移動元記録（丸ごと振替の行き先 木）。生徒C は机 0 の生徒 2 の席から。
+    const weeks = [[
+      cell(WED, [desk('w5d1', '講師A', [student('sX_t', '生徒X', { noCompanion: true }), null]), desk('w5d2', '', undefined, [movedB, null])]),
+      cell(THU, [desk('t5d1', '講師A'), desk('t5d2', '講師B')]),
+    ]]
+    const plan = run(weeks, student('sC_t', '生徒C'))
+    expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d1', seatIndex: 1, fallbackDesk: false })])
+    const wedDesk0 = wedOf(plan.weeks).desks[0]
+    expect(wedDesk0.statusSlots?.[1]).toMatchObject({ managedStudentId: 'sC', status: 'moved', moveDestinationDateKey: THU })
+    expect(ids(wedDesk0.lesson?.studentSlots)).toEqual(['sX', null])
+  })
+
+  it('D-5: 印の効いている生徒は、相方（生徒）の居ない机を先に選ぶ', () => {
+    const weeks = [[
+      cell(WED, [desk('w5d1', ''), desk('w5d2', '', undefined, [movedB, null])]),
+      cell(THU, [desk('t5d1', '講師A', [student('sY_mk', '生徒Y', { lessonType: 'makeup' }), null]), desk('t5d2', '講師B')]),
+    ]]
+    const plan = run(weeks, student('sC_t', '生徒C', { noCompanion: true }))
+    expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d2', fallbackDesk: true })])
+    expect(findNoCompanionViolationSeats(thuOf(plan.weeks).desks[1])).toEqual([])
+    expect(ids(thuOf(plan.weeks).desks[0].lesson?.studentSlots)).toEqual(['sY', null])
+  })
+
+  it('D-5: 相方の居ない机が無ければ今までどおり置く（授業を失わない・警告で見える）', () => {
+    const weeks = [[
+      cell(WED, [desk('w5d1', ''), desk('w5d2', '', undefined, [movedB, null])]),
+      cell(THU, [desk('t5d1', '講師A', [student('sY_mk', '生徒Y', { lessonType: 'makeup' }), null]), desk('t5d2', '講師B', [student('sZ_mk', '生徒Z', { lessonType: 'makeup' }), null])]),
+    ]]
+    const plan = run(weeks, student('sC_t', '生徒C', { noCompanion: true }))
+    expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d1', seatIndex: 1, fallbackDesk: false })])
+    expect(findNoCompanionViolationSeats(thuOf(plan.weeks).desks[0])).toEqual([1])
+  })
+
+  it('D-5 守り: 印の無い生徒・「この日だけ同席可」の生徒は今と同じ（同じ机番号の机の空いた席）', () => {
+    for (const extra of [{}, { noCompanion: true as const, noCompanionReleased: true as const }]) {
+      const weeks = [[
+        cell(WED, [desk('w5d1', ''), desk('w5d2', '', undefined, [movedB, null])]),
+        cell(THU, [desk('t5d1', '講師A', [student('sY_mk', '生徒Y', { lessonType: 'makeup' }), null]), desk('t5d2', '講師B')]),
+      ]]
+      const plan = run(weeks, student('sC_t', '生徒C', extra))
       expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d1', seatIndex: 1, fallbackDesk: false })])
     }
   })

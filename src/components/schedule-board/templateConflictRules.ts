@@ -424,7 +424,8 @@ function applyRulesToDesk(params: {
       // 同席不可（§11 D4）: 上段に居た手入力は、元の席が閉じた席でもそのまま（消さない・動かさない）。それ以外（もう一方の席へ回す・下段から上げる）は
       // 閉じた席の上段を空きと数えない（下段＝保留に置く）。
       const keepsOwnUpperSeat = item.upper && seat === item.seat
-      const closedSeat = !keepsOwnUpperSeat && isSeatClosedByNoCompanion({ lesson: { id: '', studentSlots: upperSlots } }, seat)
+      // 盤面の机の出欠記録も渡す（同席不可の生徒が出席済みで席が空いた机も、隣は閉じた席・wave D-6。判定は noCompanion.ts の seatOccupant）。
+      const closedSeat = !keepsOwnUpperSeat && isSeatClosedByNoCompanion({ lesson: { id: '', studentSlots: upperSlots }, statusSlots: desk.statusSlots }, seat)
       if (upperFree(seat) && !closedSeat) {
         if (item.kind === 'memo') upperMemos[seat] = item.memo
         else upperSlots[seat] = item.student
@@ -556,7 +557,8 @@ function applyRulesToDesk(params: {
  * 印の有無はテンプレのとおり（テンプレに印が無ければ両方消える）。印の無い生徒は今と同じ写し（項目を足さない）。
  */
 function carryNoCompanionRelease(templateStudent: StudentEntry, cell: Pick<SlotCell, 'desks' | 'dateKey'>): StudentEntry {
-  const released = templateStudent.noCompanion === true && cell.desks.some((desk) => liveStudents(desk.lesson).some((student) => (
+  // 印の有無は見ない（テンプレに印が無ければ applyTemplateNoCompanionMark が両方消す・wave D-2: 印の直読みを減らす）。
+  const released = cell.desks.some((desk) => liveStudents(desk.lesson).some((student) => (
     student.noCompanionReleased === true && student.subject === templateStudent.subject && isSameTemplateStudent(student, templateStudent)
     && resolveStudentOriginOnDate(student, cell.dateKey) === 'template'
   )))
