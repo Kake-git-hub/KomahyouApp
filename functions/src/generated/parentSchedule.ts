@@ -1215,6 +1215,16 @@ function appendMakeupOriginAbsences(
   if (!links || links.length === 0) return lessons
   const next = [...lessons]
   for (const link of links) {
+    // 回帰防止(緑が丘 2026-12-17 報告・INV-04): 通常授業を同じ日の別の時限へ動かしてから休み→振替にすると、
+    // 休みの記録は動かした先の限に載り、振替の makeupSourceLabel は動かす前の限を持つ。限だけで探すと同じ 1 件の
+    // お休みが 2 行になるので、同じ科目で振替先(日付と限)まで同じお休みの行が既にあれば補わない(記録が載っている限を残す)。
+    // 振替先まで一致を求めるので、同じ日に同じ科目を 2 つ別々に振り替えた場合は別の 2 件のまま。
+    const sameMakeupAbsence = next.some((lesson) => (
+      lesson.kind === 'absent' && lesson.subject === link.subject && !lesson.isLecture
+      && lesson.makeupDestination?.dateKey === link.destination.dateKey
+      && lesson.makeupDestination?.slotNumber === link.destination.slotNumber
+    ))
+    if (sameMakeupAbsence) continue
     const existing = next.find((lesson) => (
       lesson.slotNumber === link.slotNumber && lesson.subject === link.subject
       // 講習の行(§0-8)は振替元の行の代わりにしない(同じ限・同じ科目の講習があっても別の授業)。

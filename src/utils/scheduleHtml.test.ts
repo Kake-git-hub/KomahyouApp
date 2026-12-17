@@ -5346,6 +5346,91 @@ describe('transferSourceRestDisplay: 振替欄の行づくり(出荷スクリプ
     expect(rows).toEqual([])
   })
 
+  // 回帰防止(緑が丘 2026-12-17 報告・INV-04): 通常授業を同じ日の別の時限へ動かしてから別の日へ振り替えると、
+  // ①の記録は動かした先の時限(4限)に載り、②の振替コマの makeupSourceLabel は動かす前の時限(5限)を持つ。
+  // 表記の一致だけで重複排除すると同じ1件が「1/19 5限 → 1/8 5限」「1/19 4限 → 1/8 5限」の2行になっていた。
+  // ①のリンク解決済みの振替先が②のコマと一致すれば同じ1件とみなし、①(記録が載っているコマ)の元表記を残す。
+  it('★同日移動(moved)のあと別の日へ振替: 元表記の時限がずれても1行だけ(記録が載っているコマの時限を残す)', () => {
+    const run = extractMakeupRowsApi()
+    const rows = run([
+      {
+        dateKey: '2027-01-19',
+        slotNumber: 4,
+        lesson: {
+          status: 'moved', lessonType: 'regular', subject: '数',
+          sameDayMoveSourceDate: '2027-01-19', sameDayMoveSourceLabel: '2027/1/19(火) 5限',
+          linkedDestinationDateKey: '2027-01-08', linkedDestinationSlotNumber: 5,
+          moveDestinationDateKey: '2027-01-08', moveDestinationSlotNumber: 5,
+        },
+      },
+      {
+        dateKey: '2027-01-08',
+        slotNumber: 5,
+        lesson: { lessonType: 'makeup', subject: '数', makeupSourceDate: '2027-01-19', makeupSourceLabel: '2027/1/19(火) 5限' },
+      },
+    ], student)
+    expect(rows).toEqual(['数 1/19 4限 → 1/8 5限'])
+  })
+
+  it('★休み(absent)の記録でも時限がずれた形(同日移動の印なし)は1行だけ', () => {
+    const run = extractMakeupRowsApi()
+    const rows = run([
+      {
+        dateKey: '2027-01-26',
+        slotNumber: 4,
+        lesson: { status: 'absent', lessonType: 'regular', subject: '数', linkedDestinationDateKey: '2027-01-14', linkedDestinationSlotNumber: 5 },
+      },
+      {
+        dateKey: '2027-01-14',
+        slotNumber: 5,
+        lesson: { lessonType: 'makeup', subject: '数', makeupSourceDate: '2027-01-26', makeupSourceLabel: '2027/1/26(火) 5限' },
+      },
+    ], student)
+    expect(rows).toEqual(['数 1/26 4限 → 1/14 5限'])
+  })
+
+  it('★同じ日に同じ科目の授業が2つあり別々に振り替えたときは2行のまま(別の2件を1行へ潰さない)', () => {
+    const run = extractMakeupRowsApi()
+    const rows = run([
+      // 4限の記録(元は5限から同日移動)は 1/8 5限 へリンク済み。
+      {
+        dateKey: '2027-01-19',
+        slotNumber: 4,
+        lesson: { status: 'absent', lessonType: 'regular', subject: '数', linkedDestinationDateKey: '2027-01-08', linkedDestinationSlotNumber: 5 },
+      },
+      // 5限の記録はリンクが解けていない(先起点の行で振替先を埋める)。
+      { dateKey: '2027-01-19', slotNumber: 5, lesson: { status: 'absent', lessonType: 'regular', subject: '数' } },
+      {
+        dateKey: '2027-01-08',
+        slotNumber: 5,
+        lesson: { lessonType: 'makeup', subject: '数', makeupSourceDate: '2027-01-19', makeupSourceLabel: '2027/1/19(火) 5限' },
+      },
+      {
+        dateKey: '2027-01-14',
+        slotNumber: 5,
+        lesson: { lessonType: 'makeup', subject: '数', makeupSourceDate: '2027-01-19', makeupSourceLabel: '2027/1/19(火) 5限' },
+      },
+    ], student)
+    expect(rows).toEqual(['数 1/19 4限 → 1/8 5限', '数 1/19 5限 → 1/14 5限'])
+  })
+
+  it('同じ元日付・同じ振替先でも科目が違えば別の行', () => {
+    const run = extractMakeupRowsApi()
+    const rows = run([
+      {
+        dateKey: '2027-01-19',
+        slotNumber: 4,
+        lesson: { status: 'absent', lessonType: 'regular', subject: '数', linkedDestinationDateKey: '2027-01-08', linkedDestinationSlotNumber: 5 },
+      },
+      {
+        dateKey: '2027-01-08',
+        slotNumber: 5,
+        lesson: { lessonType: 'makeup', subject: '英', makeupSourceDate: '2027-01-19', makeupSourceLabel: '2027/1/19(火) 5限' },
+      },
+    ], student)
+    expect(rows).toEqual(['英 1/19 5限 → 1/8 5限', '数 1/19 4限 → 1/8 5限'])
+  })
+
   it('元日付の昇順に並べる', () => {
     const run = extractMakeupRowsApi()
     const rows = run([

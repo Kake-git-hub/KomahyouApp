@@ -5780,6 +5780,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
       //              先は「リンク解決 → 未消化振替に残っていれば『未定』 → 移動元マーカー自身の移動先」の順。
       //   ②先起点 … 従来どおり、表示範囲内に**配置済みの振替コマ**から1行ずつ(元は makeupSourceLabel)。
       // ①②は同じ1件を逆から見たものなので **元コマ(科目+元日付+元時限)で重複排除**し、元日付昇順に並べる。
+      // ★①のリンク解決済みの振替先が②のコマ自身(科目・元日付も同じ)なら、元時限の表記が違っても同じ1件(①の元表記を残す)。
       // ★振替元も振替先も表示範囲外の行は出ない(どちらも表示範囲の cells からしか作らないため)。
       // ★講習(special)・体験(trial)は従来どおり振替欄に出さない。
       // ★この関数は機能フラグ ON のときだけ使う。OFF は従来の collectStudentMakeupNotes(=②だけ)のまま。
@@ -5826,10 +5827,40 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             if (current.subject !== row.subject) continue;
             if (!isSameMakeupOriginText(current.originText, row.originText)) continue;
             // 同じ元コマ。行き先が確定している方を残す(「未定」で上書きしない)。
-            if (current.destinationText === MAKEUP_DESTINATION_UNDECIDED && row.destinationText !== MAKEUP_DESTINATION_UNDECIDED) rows[index] = row;
+            // 元の表記と並び順は先に入った行(①=記録が載っているコマ)のまま、行き先だけ埋める。
+            if (current.destinationText === MAKEUP_DESTINATION_UNDECIDED && row.destinationText !== MAKEUP_DESTINATION_UNDECIDED) {
+              rows[index] = {
+                subject: current.subject,
+                originText: current.originText,
+                originSortKey: current.originSortKey,
+                originDateKey: current.originDateKey,
+                linkedDestinationDateKey: current.linkedDestinationDateKey,
+                linkedDestinationSlotNumber: current.linkedDestinationSlotNumber,
+                destinationText: row.destinationText,
+              };
+            }
             return;
           }
           rows.push(row);
+        };
+        // 回帰防止(緑が丘 2026-12-17 報告・INV-04): 通常授業を同じ日の別の時限へ動かしてから別の日へ振り替えると、
+        // ①の記録は動かした先の時限(例 4限)のセルに載り、②の振替コマの makeupSourceLabel は動かす前の時限(例 5限)を持つ。
+        // 表記だけで重複排除すると同じ1件が2行になるので、②を足す前に
+        // 「科目が同じ・②の元日付(makeupSourceDate)が①の元日付と同じ・①のリンク解決済みの振替先が②のコマ自身」の①を探し、
+        // あれば同じ1件として②を出さない(①の元表記=記録が載っているコマを残す。lessonLinks.ts の方針と同じ)。
+        // 振替先のコマまで一致を求めるので、同じ日に同じ科目を2つ別々に振り替えた場合も別の2件のまま。
+        var hasLinkedOriginRow = function(subject, sourceDateKey, dateKey, slotNumber) {
+          if (!sourceDateKey) return false;
+          for (var index = 0; index < rows.length; index += 1) {
+            var current = rows[index];
+            if (current.subject !== subject) continue;
+            if (!current.originDateKey || current.originDateKey !== sourceDateKey) continue;
+            if (!current.linkedDestinationDateKey || current.linkedDestinationDateKey !== dateKey) continue;
+            // リンクの時限が判らない旧データは日付の一致だけで同じ1件とみなす。
+            if (current.linkedDestinationSlotNumber != null && current.linkedDestinationSlotNumber !== slotNumber) continue;
+            return true;
+          }
+          return false;
         };
 
         (entries || []).forEach(function(entry) {
@@ -5851,6 +5882,9 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             subject: lesson.subject,
             originText: compactMakeupDateSlot(entry.dateKey, entry.slotNumber),
             originSortKey: entry.dateKey + '#' + String(entry.slotNumber),
+            originDateKey: entry.dateKey,
+            linkedDestinationDateKey: lesson.linkedDestinationDateKey || '',
+            linkedDestinationSlotNumber: lesson.linkedDestinationSlotNumber == null ? null : lesson.linkedDestinationSlotNumber,
             destinationText: destinationText,
           });
         });
@@ -5861,6 +5895,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           if (lesson.status === 'absent' || lesson.status === 'absent-no-makeup') return;
           if (isRestRecordStatus(lesson.status)) return;
           if (!lesson.makeupSourceLabel) return;
+          if (hasLinkedOriginRow(lesson.subject, lesson.makeupSourceDate, entry.dateKey, entry.slotNumber)) return;
           pushRow({
             subject: lesson.subject,
             originText: compactMakeupSourceLabel(lesson.makeupSourceLabel),
