@@ -745,19 +745,29 @@ function resolveComparableStudentKeys(entry: { managedStudentId?: string; name: 
   return keys
 }
 
-// moved(移動元の記録)も起点にする(lessonLinks.ts と同じ・元コマは記録が載っているコマ自身)。
+// 記録が指す元コマ(在庫種別・日付・時限)。起点にならない記録は null(lessonLinks.ts resolveStatusOrigin の写し)。
+// 起点は absent / moved / holiday の 3 種(lessonLinks.ts と同じ・moved の元コマは記録が載っているコマ自身)。
+// ★holiday は保護者ページの行には出さない(extractBoardLessons が落とす)が、リンク解決では起点に含める(Issue #95 レビュー指摘):
+//   記録どうしが振替コマを 1 対 1 で取り合うので、holiday を落とすと holiday が取るはずの振替コマを別の記録が取り、
+//   盤面・日程表と休みの振替先が食い違う。
 // moved のリンクは行にはせず、補うお休みの時限を記録のコマへ寄せる照合だけに使う(Issue #96)。
-function resolveStatusLinkKeys(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
-  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved') return []
+function resolveStatusOrigin(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
+  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved' && statusEntry.status !== 'holiday') return null
   const isMovedSourceMarker = statusEntry.status === 'moved'
-  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return []
+  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return null
   const stockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
   const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
   const slotNumber = isMovedSourceMarker ? cell.slotNumber : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
+  return { stockKind, dateKey, slotNumber }
+}
+
+function resolveStatusLinkKeys(statusEntry: ParentBoardStatusEntry, cell: ParentBoardCell) {
+  const origin = resolveStatusOrigin(statusEntry, cell)
+  if (!origin) return []
   const keys: string[] = []
   for (const studentKey of resolveComparableStudentKeys(statusEntry)) {
-    for (const slot of [slotNumber, null]) {
-      keys.push(formatLinkKey(stockKind, studentKey, statusEntry.subject, dateKey, slot))
+    for (const slot of [origin.slotNumber, null]) {
+      keys.push(formatLinkKey(origin.stockKind, studentKey, statusEntry.subject, origin.dateKey, slot))
     }
   }
   return keys
@@ -796,11 +806,9 @@ function resolveStatusLinkKeyTiers(statusEntry: ParentBoardStatusEntry, cell: Pa
   const slotKeys: string[] = []
   const anyKeys: string[] = []
   const sameDayKeys: string[] = []
-  if (legacyKeys.length === 0) return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
-  const isMovedSourceMarker = statusEntry.status === 'moved'
-  const stockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
-  const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
-  const slotNumber = isMovedSourceMarker ? cell.slotNumber : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
+  const origin = resolveStatusOrigin(statusEntry, cell)
+  if (!origin) return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
+  const { stockKind, dateKey, slotNumber } = origin
   const sameDaySlotNumber = (!statusEntry.sameDayMoveSourceDate || statusEntry.sameDayMoveSourceDate === dateKey)
     ? parseOriginSlotNumber(statusEntry.sameDayMoveSourceLabel)
     : null
@@ -927,6 +935,16 @@ function buildLinkedLessonDestinationMap(cells: ParentBoardCell[]) {
     destinationByStatusId.set(record.statusEntry.id, destinations[index]!)
   }
   return destinationByStatusId
+}
+
+// 盤面の生のセル(SlotCell の形・週の区別なし)から、保護者ページと同じ読み方で休み→振替先を解決する(Issue #95・パリティテスト用)。
+// 権威(lessonLinks.buildLinkedLessonDestinationMap)と同じ入力で同じ結果になることを直接確かめるための入口。日程の計算はこれを通さない。
+export function buildParentLinkedLessonDestinationMap(rawCells: readonly unknown[]) {
+  const cells = rawCells.flatMap((cell) => {
+    const parsed = readBoardCell(cell)
+    return parsed ? [parsed] : []
+  })
+  return buildLinkedLessonDestinationMap(cells)
 }
 
 // ---------------------------------------------------------------------------

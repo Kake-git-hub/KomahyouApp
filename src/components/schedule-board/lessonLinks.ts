@@ -49,23 +49,30 @@ type LessonLinkSlotCell = Pick<SlotCell, 'dateKey' | 'slotNumber'> & {
 //   - holiday … 休日設定で消えたコマの表示専用記録。absent と同じ規則(makeupSourceDate があり当日と違う
 //               =元が振替コマなら起点にしない。元の absent 記録側が既にリンクを持つため)。
 // ★attended / absent-no-makeup は「実施済み/振替なしで処理済み」なので起点にしない(従来どおり)。
-function resolveStatusLinkKeys(statusEntry: LessonLinkStatusEntry, cell: LessonLinkSlotCell) {
-  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved' && statusEntry.status !== 'holiday') return []
+// 記録が指す元コマ(在庫種別・日付・時限)。起点にならない記録は null。resolveStatusLinkKeys と resolveStatusLinkKeyTiers の共通の決め方
+// (Issue #95 で 2 か所に分かれていたのを 1 つにした・挙動は同じ)。保護者QRの写し(parentSchedule.ts resolveStatusOrigin)も同じ。
+function resolveStatusOrigin(statusEntry: LessonLinkStatusEntry, cell: LessonLinkSlotCell) {
+  if (statusEntry.status !== 'absent' && statusEntry.status !== 'moved' && statusEntry.status !== 'holiday') return null
   const isMovedSourceMarker = statusEntry.status === 'moved'
-  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return []
+  if (!isMovedSourceMarker && statusEntry.makeupSourceDate && statusEntry.makeupSourceDate !== cell.dateKey) return null
 
   const stockKind: LinkedStockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
-  const subject = statusEntry.subject
   const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
   const slotNumber = isMovedSourceMarker
     ? cell.slotNumber
     : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
-  const slotCandidates: Array<number | null> = [slotNumber, null]
+  return { stockKind, dateKey, slotNumber }
+}
+
+function resolveStatusLinkKeys(statusEntry: LessonLinkStatusEntry, cell: LessonLinkSlotCell) {
+  const origin = resolveStatusOrigin(statusEntry, cell)
+  if (!origin) return []
+  const slotCandidates: Array<number | null> = [origin.slotNumber, null]
 
   const keys: string[] = []
   for (const studentKey of resolveComparableStudentKeys(statusEntry)) {
     for (const slot of slotCandidates) {
-      keys.push(formatLinkKey({ stockKind, studentKey, subject, dateKey, slotNumber: slot }))
+      keys.push(formatLinkKey({ stockKind: origin.stockKind, studentKey, subject: statusEntry.subject, dateKey: origin.dateKey, slotNumber: slot }))
     }
   }
   return keys
@@ -108,13 +115,9 @@ function resolveStatusLinkKeyTiers(statusEntry: LessonLinkStatusEntry, cell: Les
   const slotKeys: string[] = []
   const anyKeys: string[] = []
   const sameDayKeys: string[] = []
-  if (legacyKeys.length === 0) return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
-  const isMovedSourceMarker = statusEntry.status === 'moved'
-  const stockKind: LinkedStockKind = statusEntry.lessonType === 'special' ? 'special' : 'makeup'
-  const dateKey = isMovedSourceMarker ? cell.dateKey : (statusEntry.makeupSourceDate ?? cell.dateKey)
-  const slotNumber = isMovedSourceMarker
-    ? cell.slotNumber
-    : (parseOriginSlotNumber(statusEntry.makeupSourceLabel) ?? cell.slotNumber)
+  const origin = resolveStatusOrigin(statusEntry, cell)
+  if (!origin) return { legacyKeys, slotKeys, sameDayKeys, anyKeys }
+  const { stockKind, dateKey, slotNumber } = origin
   const sameDaySlotNumber = (!statusEntry.sameDayMoveSourceDate || statusEntry.sameDayMoveSourceDate === dateKey)
     ? parseOriginSlotNumber(statusEntry.sameDayMoveSourceLabel)
     : null
@@ -129,7 +132,7 @@ function resolveStatusLinkKeyTiers(statusEntry: LessonLinkStatusEntry, cell: Les
 }
 
 // 休み・移動元・休日の記録(元コマ)から、その授業が今置かれている振替コマ(振替先)を引く。
-// ★Issue #95(INV-04・緑が丘 2026-12-17)の回帰防止: 同じ生徒が同じ日に同じ科目を 2 コマ持ち、両方を別々の日へ振り替え、
+// ★Issue #95(INV-04・2026-12-17・緑が丘報告の調査中に見つけた穴)の回帰防止: 同じ生徒が同じ日に同じ科目を 2 コマ持ち、両方を別々の日へ振り替え、
 //   片方が「同じ日の別の時限へ動かしてから振り替えた」コマだと、従来の照合(時限つき → 時限なし・振替コマは日付の早い順に先着)では
 //   2 つの記録が同じ振替コマ(早い方)へ結び付き、生徒日程表の振替授業欄が「4限 → 1/8」「5限 → 1/8」になっていた。
 //   記録と振替コマを**できるだけ 1 対 1** に結ぶ。確かな手掛かりの順に、まだ誰にも取られていない振替コマを取る:
@@ -145,7 +148,8 @@ function resolveStatusLinkKeyTiers(statusEntry: LessonLinkStatusEntry, cell: Les
 // ★振替をさらに別の日へ動かした形(A→B→C・記録の移動先は古い B のまま)は段 1 に当たらず、段 2〜4 が今の位置 C を引く
 //   (resolveMovedSourceDestinationLabel の注記・確認リスト v1.5.555 の件は不変)。
 // ★振替先(destination)になるもの・起点になる記録の種類・同じ日を振替先にしない規則は従来どおり(下の回帰防止コメント)。
-// ★保護者QRの日程(src/utils/parentSchedule.ts → functions へ複製)に同じ規則の写しがある。変えるときは両方を直す。
+// ★保護者QRの日程(src/utils/parentSchedule.ts → functions へ複製)に同じ規則の写しがある。変えるときは両方を直す
+//   (起点の種類まで揃える。holiday は保護者ページの行に出ないが取り合いには加わる。parentSchedule.test.ts のパリティテストが門番)。
 export function buildLinkedLessonDestinationMap(cells: LessonLinkSlotCell[]) {
   const sortedCells = [...cells].sort((left, right) => {
     if (left.dateKey !== right.dateKey) return left.dateKey.localeCompare(right.dateKey)
