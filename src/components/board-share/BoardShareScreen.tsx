@@ -10,6 +10,20 @@ import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
 import { formatDeskTeacherLabel } from '../../utils/deskTeacherLabel'
 import { InstallGuideBanner } from '../common/InstallGuideBanner'
 import { useInstallGuide } from '../common/useInstallGuide'
+import { BoardShareMySchedulePanel } from './BoardShareMySchedulePanel'
+import {
+  buildBoardShareMySchedule,
+  filterBoardShareMyScheduleByMonth,
+  formatBoardShareMonthLabel,
+  getBoardShareMyScheduleStorageKey,
+  listBoardShareMyScheduleMonths,
+  listBoardShareTeacherNames,
+  parseBoardShareMyScheduleState,
+  resolveBoardShareMyScheduleMonth,
+  resolveBoardShareStoredTeacherName,
+  type BoardShareMyScheduleState,
+  type BoardShareMyScheduleView,
+} from './boardShareMySchedule'
 
 type BoardShareScreenProps = {
   token: string
@@ -41,6 +55,23 @@ function writeStoredSelection(token: string, selection: BoardShareSelection) {
     window.localStorage.setItem(getSelectionStorageKey(token), JSON.stringify(selection))
   } catch {
     // localStorage が使えない環境では表示状態の保存だけ諦める。
+  }
+}
+
+// 「自分の予定」で選んだ講師名と、最後に開いていた側(spec-schedule-pdf §P)。コマ表の日付・コマの記録とは別のキー。
+function readStoredMySchedule(token: string): BoardShareMyScheduleState {
+  try {
+    return parseBoardShareMyScheduleState(window.localStorage.getItem(getBoardShareMyScheduleStorageKey(token)))
+  } catch {
+    return parseBoardShareMyScheduleState(null)
+  }
+}
+
+function writeStoredMySchedule(token: string, state: BoardShareMyScheduleState) {
+  try {
+    window.localStorage.setItem(getBoardShareMyScheduleStorageKey(token), JSON.stringify(state))
+  } catch {
+    // localStorage が使えない端末では覚えないだけ。
   }
 }
 
@@ -235,6 +266,11 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
   // 一部のデスクが見切れる(初回だけ一部が見えない)ことがある。日付/コマ変更で直るのと同じく、
   // 初回ペイント後に一度だけデスク一覧を再マウントして再レイアウトを促す(nonce を key に使う)。
   const [layoutNonce, setLayoutNonce] = useState(0)
+  // 「自分の予定」(spec-schedule-pdf §P)。最初は前に開いていた側・前に選んだ講師(一覧に無ければ未選択)。月は今日の月から。
+  const initialMySchedule = useMemo(() => readStoredMySchedule(token), [token])
+  const [view, setView] = useState<BoardShareMyScheduleView>(initialMySchedule.view)
+  const [myTeacherName, setMyTeacherName] = useState(initialMySchedule.teacherName)
+  const [myMonthKey, setMyMonthKey] = useState('')
   // 「ホーム画面に追加」の帯(spec-schedule-pdf §O)。共有データを読めたときだけ(読み込み中・見つからない画面では manifest も帯も出さない)。
   const installGuide = useInstallGuide('board-share', token, payload !== null && !message)
 
@@ -313,16 +349,38 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
     writeStoredSelection(token, { dateKey: selectedDateKey, slotNumber: selectedSlotNumber })
   }, [selectedDateKey, selectedSlotNumber, token])
 
+  // 「自分の予定」の一覧(spec-schedule-pdf §P)。今日は端末のローカル日付。共有データが更新されると作り直す(既存の購読のまま)。
+  const myTeacherNames = useMemo(() => listBoardShareTeacherNames({ cells: sortedCells, groupClassEntries: payload?.groupClassEntries, today: new Date() }), [sortedCells, payload])
+  const effectiveMyTeacherName = resolveBoardShareStoredTeacherName(myTeacherName, myTeacherNames)
+  const myMonths = useMemo(() => listBoardShareMyScheduleMonths({ cells: sortedCells, today: new Date() }), [sortedCells])
+  const effectiveMyMonthKey = resolveBoardShareMyScheduleMonth(myMonthKey, myMonths)
+  const myScheduleDays = useMemo(() => buildBoardShareMySchedule({
+    teacherName: effectiveMyTeacherName,
+    cells: sortedCells,
+    groupClassEntries: payload?.groupClassEntries,
+    externalStudentIds,
+    today: new Date(),
+  }), [effectiveMyTeacherName, sortedCells, payload, externalStudentIds])
+  const myScheduleDaysInMonth = useMemo(() => filterBoardShareMyScheduleByMonth(myScheduleDays, effectiveMyMonthKey), [myScheduleDays, effectiveMyMonthKey])
+
+  // 覚えるのは共有データを読めてから(読む前は講師の一覧が空なので、覚えた講師名を消してしまう)。一覧に無い名前は未選択で覚え直す。
+  useEffect(() => {
+    if (!payload) return
+    writeStoredMySchedule(token, { view, teacherName: effectiveMyTeacherName })
+  }, [payload, token, view, effectiveMyTeacherName])
+
   // 初回にデスク一覧が描画できたら、次フレームで一度だけ再マウントして iOS の初回レイアウト崩れを補正する。
   // layoutNonce 自体をガードにして StrictMode(dev)の二重実行でも確実に1回発火させる(本番は単発)。
+  // 「自分の予定」側で開いたときは机の一覧が無いので、コマ表側へ切り替えて机の一覧が出たときに 1 回だけ行う。
   useEffect(() => {
     if (layoutNonce > 0) return
+    if (view !== 'board') return
     if (!payload || !selectedDateKey) return
     const frameId = window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => setLayoutNonce(1))
     })
     return () => window.cancelAnimationFrame(frameId)
-  }, [payload, selectedDateKey, layoutNonce])
+  }, [payload, selectedDateKey, layoutNonce, view])
 
   const moveDate = (offset: number) => {
     if (dateOptions.length === 0) return
@@ -352,9 +410,28 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
   const lastDateKey = dateOptions[dateOptions.length - 1]?.dateKey
   const firstSlotNumber = slotOptions[0]
   const lastSlotNumber = slotOptions[slotOptions.length - 1]
+  const myMonthIndex = myMonths.indexOf(effectiveMyMonthKey)
+  const moveMyMonth = (offset: number) => {
+    const nextMonthKey = myMonths[myMonthIndex + offset]
+    if (nextMonthKey) setMyMonthKey(nextMonthKey)
+  }
 
   return (
-    <div className="board-share-shell">
+    <div className="board-share-shell board-share-shell--with-tabs">
+      {/* いちばん上の切り替え(spec-schedule-pdf §P)。共有データを読めたときだけ(読み込み中・見つからない画面は上の message で返している)。 */}
+      <nav className="board-share-tabs" role="tablist" aria-label="表示の切り替え">
+        <button type="button" role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'is-active' : ''} onClick={() => setView('board')}>コマ表</button>
+        <button type="button" role="tab" aria-selected={view === 'mine'} className={view === 'mine' ? 'is-active' : ''} onClick={() => setView('mine')}>自分の予定</button>
+      </nav>
+
+      {view === 'mine' ? (
+        <BoardShareMySchedulePanel
+          teacherNames={myTeacherNames}
+          teacherName={effectiveMyTeacherName}
+          onTeacherNameChange={setMyTeacherName}
+          days={myScheduleDaysInMonth}
+        />
+      ) : (
       <main className="board-share-main" aria-label="コマ表">
         {groupEntriesForDate.length > 0 ? (
           <div className="board-share-group-list" aria-label="集団授業">
@@ -423,12 +500,20 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
           <div className="board-share-message">この日のコマ表はありません。</div>
         )}
       </main>
+      )}
 
       {/* フッターの上の段に並べる(重ねない)。帯が無いときは段も無い(格子の行は内容に合わせる)。 */}
       {installGuide.mode !== 'hidden' ? (
         <InstallGuideBanner mode={installGuide.mode} placement="inline" onAdd={installGuide.promptInstall} onDismiss={installGuide.dismiss} />
       ) : null}
 
+      {view === 'mine' ? (
+        <footer className="board-share-footer board-share-footer--month">
+          <button type="button" onClick={() => moveMyMonth(-1)} disabled={myMonthIndex <= 0}>◀前の月</button>
+          <span className="board-share-month-text" aria-live="polite">{formatBoardShareMonthLabel(effectiveMyMonthKey)}</span>
+          <button type="button" onClick={() => moveMyMonth(1)} disabled={myMonthIndex < 0 || myMonthIndex >= myMonths.length - 1}>次の月▶</button>
+        </footer>
+      ) : (
       <footer className="board-share-footer">
         <label className="board-share-footer-info" aria-label="表示日を選択">
           <span className="board-share-date-row">
@@ -451,6 +536,7 @@ export function BoardShareScreen({ token }: BoardShareScreenProps) {
           <button type="button" onClick={() => moveDate(1)} disabled={lastDateKey === selectedDateKey}>翌日▶</button>
         </div>
       </footer>
+      )}
     </div>
   )
 }

@@ -714,9 +714,211 @@
 
 /* 幅の狭い端末(iPhone SE 世代など)では日付/時間ボタンと操作ボタンを一段小さくして、
    時間表示「16:20-17:50」と「前コマ/後コマ」が両方1行に収まるようにする。 */
+/* 講師日程共有の「自分の予定」(spec-schedule-pdf §P・2026-12-17)。いちばん上に切り替え「コマ表｜自分の予定」の段を足す。
+   格子は 上の切り替え｜本体(残り全部)｜(帯)｜下の操作バー。帯・操作バーは暗黙の行(内容の高さ)に並ぶ(従来どおり)。 */
+.board-share-shell--with-tabs {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* 切り替えの段が増えた分、コンテナクエリが使えないブラウザの文字の大きさの計算から引く高さも増やす(110px → 144px)。 */
+.board-share-shell--with-tabs .board-share-desk {
+  --board-share-name-size: clamp(11px, calc((100vh - 144px) / var(--board-share-desk-count, 14) * 0.38), 14px);
+  --board-share-detail-size: clamp(9px, calc((100vh - 144px) / var(--board-share-desk-count, 14) * 0.28), 11px);
+}
+
+.board-share-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: calc(3px + env(safe-area-inset-top)) 6px 3px;
+  border-bottom: 1px solid #cad8e8;
+  background: #ffffff;
+}
+
+.board-share-tabs button {
+  min-height: 30px;
+  border: 1px solid #b8c9dd;
+  border-radius: 7px;
+  background: #f8fbff;
+  color: #244564;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.board-share-tabs button.is-active {
+  border-color: #1f3552;
+  background: #1f3552;
+  color: #ffffff;
+}
+
+.board-share-my {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px 0;
+  overflow: hidden;
+}
+
+.board-share-my-teacher {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #244564;
+}
+
+.board-share-my-teacher select {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid #b8c9dd;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #142f4a;
+  font-family: inherit;
+  /* 16px 未満だと iPhone が選ぶときに画面を拡大する。 */
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.board-share-my-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+}
+
+.board-share-my-empty {
+  margin-top: 24px;
+  color: #506c87;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.board-share-my-day {
+  margin-top: 6px;
+}
+
+.board-share-my-date {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #dfe9f5;
+  color: #1f3552;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.board-share-my-entry {
+  margin-bottom: 4px;
+  padding: 5px 7px;
+  border: 1px solid #cbd8e7;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.board-share-my-entry-head,
+.board-share-my-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: #244564;
+  font-weight: 800;
+}
+
+.board-share-my-group {
+  border-color: #e3b877;
+  background: #fff7ec;
+  color: #7c3a00;
+}
+
+.board-share-my-slot {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.board-share-my-time {
+  font-size: 13px;
+}
+
+.board-share-my-seat {
+  margin-left: auto;
+  color: #5f7288;
+  font-size: 12px;
+}
+
+.board-share-my-group-subject {
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.board-share-my-student {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #f8fbff;
+  color: #172f48;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.board-share-my-student-name-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 16px;
+}
+
+.board-share-my-student-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.board-share-my-student-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em;
+  color: #4b6078;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 自分の予定の下の操作バー: ◀前の月｜YYYY年M月｜次の月▶。 */
+.board-share-footer--month {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.board-share-month-text {
+  padding: 0 6px;
+  color: #244564;
+  font-size: 15px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
 @media (max-width: 360px) {
   .board-share-footer {
     grid-template-columns: 98px minmax(0, 1fr);
+  }
+
+  .board-share-footer--month {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   }
 
   .board-share-date-text {
