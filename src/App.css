@@ -874,6 +874,16 @@
   line-height: 1.2;
 }
 
+.board-share-my-student-status {
+  background: #f0f0f0;
+  color: #596878;
+}
+
+.board-share-my-student-status .board-share-my-student-detail,
+.board-share-my-student-status .board-share-student-marker {
+  color: #6b7785;
+}
+
 .board-share-my-student-name-row {
   display: flex;
   align-items: center;

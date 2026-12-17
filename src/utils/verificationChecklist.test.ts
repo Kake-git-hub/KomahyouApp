@@ -1866,5 +1866,6 @@ describe('第157版(2026-12-17・v1.5.757 で入る): 講師日程共有の「�
     expect(item!.check!.length).toBeLessThanOrEqual(3)
     expect(item!.steps.join('')).toContain('「自分の予定」')
     expect(item!.check!.join('')).toContain('次の月')
+    expect(item!.check!.join('')).toContain('「(休」')
   })
 })
