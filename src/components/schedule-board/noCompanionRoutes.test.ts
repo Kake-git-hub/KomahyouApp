@@ -25,6 +25,7 @@ import {
   findNoCompanionViolationSeats,
   isSeatClosedByNoCompanion,
   NO_COMPANION_MOVE_BLOCKED_MESSAGE,
+  NO_COMPANION_PENDING_GUIDANCE,
   NO_COMPANION_SEAT_BLOCKED_MESSAGE,
   resolveNoCompanionMemoBlock,
   resolveNoCompanionPlacementBlock,
@@ -431,5 +432,27 @@ describe('同席不可 × 休日解除（閉じた席へは戻さず保留へ・
     const after = deskAt(released.nextWeeks, 'c1', 0)
     expect(after.lesson?.studentSlots[0]).toMatchObject({ managedStudentId: 's001', noCompanion: true })
     expect(after.lesson?.studentSlots[1]?.managedStudentId).toBe('s006')
+  })
+})
+
+// 最終レビュー 2026-12-17 指摘 1: 休日解除で戻す席が同席不可で閉じていて保留（下段）へ戻したときの案内は、保留のメニューの採用ではなく
+// 「この日だけ同席可にする」か動かす（下段の採用は閉じた席へ上がれない・上段の採用は戻した生徒を捨てる）。
+describe('休日解除で同席不可の席から保留（下段）へ戻したときの案内', () => {
+  it('理由文は「この日だけ同席可にする」か下段の生徒を動かす案内（採用を勧めない）', () => {
+    const weeks = board()
+    const cell = weeks[0][0]
+    const desk = cell.desks[0]
+    desk.statusSlots = [null, { ...buildStudentStatusEntry(mk('s006'), cell, desk, 'holiday'), holidayStockReturn: { kind: 'none' as const } }]
+    const released = computeHolidayReleaseRestoration({
+      weeks, dateKey: '2026-12-21', ledgers: { manualLectureStockCounts: {}, manualLectureStockOrigins: {}, manualMakeupAdjustments: {}, fallbackLectureStockStudents: {}, fallbackMakeupStudents: {} },
+      managedStudentByAnyName: new Map(), resolveDisplayName: (n) => n, resolveStockId: (s) => s.managedStudentId ?? s.name,
+      templatePendingDesks: {}, templateOriginRules: true, createdAt: '2026-12-17T00:00:00.000Z',
+    })
+    expect(released.pendingRestoredStudentNames).toEqual(['生徒s006'])
+    const entry = released.nextTemplatePendingDesks?.[buildTemplatePendingDeskKey('c1', 'd0')]
+    expect(entry?.lower.lesson?.studentSlots[1]?.managedStudentId).toBe('s006')
+    expect(entry?.origin?.note).toBe(`休日設定の解除（2026-12-21）で戻す席が同席不可の席だったため、保留（下段）に戻しました。${NO_COMPANION_PENDING_GUIDANCE}`)
+    expect(NO_COMPANION_PENDING_GUIDANCE).toBe('『この日だけ同席可にする』か、下段の生徒をほかの席へ動かしてください。')
+    expect(entry?.origin?.note).not.toContain('採用')
   })
 })

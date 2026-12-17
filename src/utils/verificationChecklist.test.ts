@@ -1891,7 +1891,7 @@ describe('第158版(2026-12-17・v1.5.761 で入る): 退塾・削除した講�
   })
 })
 
-describe('第158版(2026-12-17・v1.5.762 で入る): 同席不可（spec-template-conflict-v2 §11）', () => {
+describe('第159版(2026-12-17・v1.5.762 で入る): 同席不可（spec-template-conflict-v2 §11）', () => {
   const byId = new Map(VERIFICATION_CHECKLIST.items.map((entry) => [entry.id, entry]))
   const ids = ['nc-1', 'nc-2', 'nc-3', 'nc-4']
 

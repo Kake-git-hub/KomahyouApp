@@ -620,6 +620,24 @@ describe('planSlotChangeTransferFollow × 満席の押し出し（決定記録 5
     expect(seatsOf(run(boardFor(aMakeup, desk('t3d2', '佐藤'))))).toEqual([['sX', 'sA'], [null, null]])
   })
 
+  it('同席不可（最終レビュー 2026-12-17 指摘 2）: 時限変更の追従で運んだ振替からは「この日だけ同席可」を外す（印は残る）。外した後の印で置き場を選ぶ', () => {
+    const releasedMakeup = { ...aMakeup, noCompanion: true as const, noCompanionReleased: true as const }
+    const board = [[
+      cell(WED, 3, [desk('w3d1', '田中'), desk('w3d2', '')]),
+      cell(WED, 5, [desk('w5d1', '', undefined, [movedA, null]), desk('w5d2', '')]),
+      cell(THU, 3, [desk('t3d1', '田中', [student('sX_t', '山本'), null]), desk('t3d2', '佐藤')]),
+      cell(THU, 5, [{ ...desk('t5d1', '田中', [releasedMakeup, null]), lesson: { id: `daymove_${WED}_5_0`, studentSlots: [releasedMakeup, null] } }, desk('t5d2', '鈴木')]),
+    ]]
+    const plan = run(board)
+    expect(plan.moves).toHaveLength(1)
+    const thu3 = plan.weeks[0].find((entry) => entry.id === `${THU}_3`)!
+    // 印が効く生徒として相方の居ない机 t3d2 を選ぶ（手の移動と同じく、その日のその机の解除は持ち出さない）
+    expect(thu3.desks.map((d) => d.lesson?.studentSlots.map((entry) => entry?.managedStudentId ?? null) ?? [null, null])).toEqual([['sX', null], ['sA', null]])
+    const placed = thu3.desks[1].lesson!.studentSlots[0]!
+    expect(placed.noCompanion).toBe(true)
+    expect(placed).not.toHaveProperty('noCompanionReleased')
+  })
+
   it('押し出さない相手 (2) 出欠記録のある席: 席の手入力の生徒は押し出さず従来の形（記録を下段へ持っていかない）', () => {
     const withRecord: DeskCell = { ...desk('t3d1', '田中', [student('sD_m', '土屋', { manualAdded: true }), null]), statusSlots: [status(student('sD_m', '土屋'), THU, 3, 'attended'), status(student('sZ', '財前'), THU, 3, 'attended')] }
     const plan = run(boardWith(withRecord))

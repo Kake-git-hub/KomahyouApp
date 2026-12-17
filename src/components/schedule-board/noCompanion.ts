@@ -10,6 +10,8 @@ export const NO_COMPANION_SEAT_CLASS = 'sa-no-companion-seat'
 export const NO_COMPANION_MOVE_BLOCKED_MESSAGE = '同席不可の授業は、ほかの生徒がいる机へ移せません'
 export const NO_COMPANION_SEAT_BLOCKED_MESSAGE = '同席不可の席には置けません'
 export const NO_COMPANION_VIOLATION_WARNING = '同席不可の机に同席の生徒がいます'
+/** 保留（2 行）の下段が同席不可で閉じた席にあるときの案内（下段の採用は閉じた席へ上がれず、上段の採用は下段の生徒を捨てる・最終レビュー 2026-12-17）。 */
+export const NO_COMPANION_PENDING_GUIDANCE = '『この日だけ同席可にする』か、下段の生徒をほかの席へ動かしてください。'
 
 type Seat = 0 | 1
 // statusSlots を渡さない呼び出し（テンプレの上段だけを見る等）は、出席の記録が無いのと同じ結果になる。

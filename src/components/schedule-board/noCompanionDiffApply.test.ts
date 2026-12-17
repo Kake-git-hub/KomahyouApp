@@ -346,15 +346,26 @@ describe('同席不可: 振替の追従の置き場（wave D-3 / D-5）', () => 
     expect(findNoCompanionViolationSeats(thuOf(plan.weeks).desks[0])).toEqual([1])
   })
 
-  it('D-5 守り: 印の無い生徒・「この日だけ同席可」の生徒は今と同じ（同じ机番号の机の空いた席）', () => {
-    for (const extra of [{}, { noCompanion: true as const, noCompanionReleased: true as const }]) {
-      const weeks = [[
-        cell(WED, [desk('w5d1', ''), desk('w5d2', '', undefined, [movedB, null])]),
-        cell(THU, [desk('t5d1', '講師A', [student('sY_mk', '生徒Y', { lessonType: 'makeup' }), null]), desk('t5d2', '講師B')]),
-      ]]
-      const plan = run(weeks, student('sC_t', '生徒C', extra))
-      expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d1', seatIndex: 1, fallbackDesk: false })])
-    }
+  it('D-5 守り: 印の無い生徒は今と同じ（同じ机番号の机の空いた席）', () => {
+    const weeks = [[
+      cell(WED, [desk('w5d1', ''), desk('w5d2', '', undefined, [movedB, null])]),
+      cell(THU, [desk('t5d1', '講師A', [student('sY_mk', '生徒Y', { lessonType: 'makeup' }), null]), desk('t5d2', '講師B')]),
+    ]]
+    const plan = run(weeks, student('sC_t', '生徒C'))
+    expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d1', seatIndex: 1, fallbackDesk: false })])
+  })
+
+  it('最終レビュー 2026-12-17 指摘 2: 「この日だけ同席可」の生徒を別の日へ運ぶと解除は外れる（手の移動と同じ・D3「その日のその机だけ」）。印が効く生徒として相方の居ない机を選ぶ', () => {
+    const weeks = [[
+      cell(WED, [desk('w5d1', ''), desk('w5d2', '', undefined, [movedB, null])]),
+      cell(THU, [desk('t5d1', '講師A', [student('sY_mk', '生徒Y', { lessonType: 'makeup' }), null]), desk('t5d2', '講師B')]),
+    ]]
+    const plan = run(weeks, student('sC_t', '生徒C', { noCompanion: true, noCompanionReleased: true }))
+    expect(plan.placed).toEqual([expect.objectContaining({ deskId: 't5d2', fallbackDesk: true })])
+    const placed = thuOf(plan.weeks).desks[1].lesson!.studentSlots.find(Boolean)!
+    expect(placed.noCompanion).toBe(true)
+    expect(placed).not.toHaveProperty('noCompanionReleased')
+    expect(findNoCompanionViolationSeats(thuOf(plan.weeks).desks[1])).toEqual([])
   })
 })
 

@@ -70,4 +70,11 @@ describe('機能フラグの呼び出しは教室ID を渡す(2026-09-16 回帰�
     expect(BOARD_TSX).toMatch(/noCompanionSeatEnabled && templateEmptySeatNoCompanion\.canSet \? \(\s*<button[^>]*data-testid="menu-set-no-companion-button"/u)
     expect(BOARD_TSX).toMatch(/noCompanionSeatEnabled \? \(\s*<button[^>]*data-testid="menu-clear-no-companion-button"/u)
   })
+
+  // 最終レビュー 2026-12-17 指摘 1: 保留のある机の席（下段がある席）を押すと保留のメニューが開き、空欄メニューの「この日だけ同席可にする」へ
+  // たどり着けなかった。保留のメニューにも同じ判定（resolveNoCompanionSeatMenu・フラグ ON の教室だけ）でボタンを出す。
+  it('保留のメニューの「この日だけ同席可にする」は resolveNoCompanionSeatMenu(上段の机, 押した席, noCompanionSeatEnabled) の showRelease のときだけ出す', () => {
+    expect(BOARD_TSX).toMatch(/const templatePendingNoCompanionSeatMenu = [^\n]*resolveNoCompanionSeatMenu\(templatePendingDeskMenuContext\.desk, templatePendingDeskMenu\.lowerIndex, noCompanionSeatEnabled\)/u)
+    expect(BOARD_TSX).toMatch(/templatePendingNoCompanionSeatMenu\?\.showRelease \? \(\s*<button[^\n]*handleReleaseNoCompanionSeat\(templatePendingDeskMenuContext\.cell\.id, templatePendingDeskMenuContext\.deskIndex, index\)[^\n]*data-testid="template-pending-release-no-companion-button"/u)
+  })
 })

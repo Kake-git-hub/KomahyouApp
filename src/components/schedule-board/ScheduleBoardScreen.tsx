@@ -98,7 +98,7 @@ import { buildCombinedRegularLessonsFromHistory, formatWeeklyScheduleTitle, open
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
-import { applyTemplateNoCompanionMark, clearNoCompanionRelease, computeNoCompanionSeatToggle, doesOperationAddNoCompanionViolation, isNoCompanionActive, isSeatClosedByNoCompanion, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, resolveNoCompanionViolationWarning, wouldPlacementBreakNoCompanion } from './noCompanion'
+import { applyTemplateNoCompanionMark, clearNoCompanionRelease, computeNoCompanionSeatToggle, doesOperationAddNoCompanionViolation, isNoCompanionActive, isSeatClosedByNoCompanion, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_PENDING_GUIDANCE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, resolveNoCompanionViolationWarning, wouldPlacementBreakNoCompanion } from './noCompanion'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
@@ -2357,7 +2357,7 @@ export function computeHolidayReleaseRestoration(params: {
         cell: location.cell, pendingDesks: nextTemplatePendingDesks, preferredDeskIndex: location.deskIndex, preferredSeat: studentIndex, student: lowerStudent,
         effectiveStartDate: dateKey, createdAt: params.createdAt ?? new Date().toISOString(), kind: 'holiday-release-seat-taken',
         note: seatClosed
-          ? `休日設定の解除（${dateKey}）で戻す席が同席不可の席だったため、保留（下段）に戻しました。室長が動かすか採用で片づけてください。`
+          ? `休日設定の解除（${dateKey}）で戻す席が同席不可の席だったため、保留（下段）に戻しました。${NO_COMPANION_PENDING_GUIDANCE}`
           : `休日設定の解除（${dateKey}）で戻す席に別の生徒が居たため、保留（下段）に戻しました（席の生徒はテンプレの通常授業か、机が既に保留のため、戻す授業を下段にしました）。室長が動かすか採用で片づけてください。`,
       })
       : null
@@ -15197,6 +15197,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     if (!found || !cell || deskIndex < 0) return null
     return { ...found, cell, deskIndex, desk: cell.desks[deskIndex] }
   }, [activeTemplatePendingDesks, cells, templatePendingDeskMenu])
+  // 同席不可（§11・D3・最終レビュー 2026-12-17）: 保留に関わる席は空欄メニューの代わりに保留のメニューが開くので、押した席（上段）が同席不可で
+  // 閉じていれば、保留のメニューにも「この日だけ同席可にする」を出す（判定は空欄メニューと同じ resolveNoCompanionSeatMenu・ボタンはフラグ ON の教室だけ）。
+  const templatePendingNoCompanionSeatMenu = templatePendingDeskMenuContext && templatePendingDeskMenu && templatePendingDeskMenu.target !== 'teacher' ? resolveNoCompanionSeatMenu(templatePendingDeskMenuContext.desk, templatePendingDeskMenu.lowerIndex, noCompanionSeatEnabled) : null
 
   // lowerIndex＝対象の席（押した下段の席。上段メニューの「保留を片づける」からは下段のある最初の席）。
   // メニューは 4 択（テンプレ授業を採用／手入力データを採用／手入力データを削除／手入力データを移動・確認リスト v1.5.576 その他欄）。
@@ -18281,6 +18284,9 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
                       <button type="button" className="menu-link-button" onClick={() => handleResolveTemplatePendingDesk('delete-lower-student', index)} data-testid={`template-pending-lower-delete-${index}`}>下段(手入力)を削除する</button>
                     ) : lowerMemo && lowerMemo.trim() ? (
                       <button type="button" className="menu-link-button" onClick={() => handleResolveTemplatePendingDesk('delete-lower-memo', index)} data-testid={`template-pending-lower-memo-delete-${index}`}>下段(手入力)を削除する</button>
+                    ) : null}
+                    {templatePendingNoCompanionSeatMenu?.showRelease ? (
+                      <button type="button" className="menu-link-button" onClick={() => { setTemplatePendingDeskMenu(null); handleReleaseNoCompanionSeat(templatePendingDeskMenuContext.cell.id, templatePendingDeskMenuContext.deskIndex, index) }} data-testid="template-pending-release-no-companion-button">この日だけ同席可にする</button>
                     ) : null}
                   </div>
                 )

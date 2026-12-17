@@ -18,7 +18,7 @@ import { resolveDayOfWeekFromDateKey, type TemplateDiffSlotFilter } from './temp
 import { buildMakeupStockKey, isClosedDate, originTokenDateKey, parseOriginSlotNumberFromLabel, type ManualMakeupOrigin } from './makeupStock'
 import { buildTemplatePendingDeskKey, isTemplatePendingLowerEmpty, placeIntoPendingLower, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { isWholeDayPairExpandedStudent } from './wholeDayTransferPair'
-import { isNoCompanionActive, isSeatClosedByNoCompanion, wouldPlacementBreakNoCompanion } from './noCompanion'
+import { clearNoCompanionRelease, isNoCompanionActive, isSeatClosedByNoCompanion, wouldPlacementBreakNoCompanion } from './noCompanion'
 
 type StudentPair = [StudentEntry | null, StudentEntry | null]
 type StatusPair = [StudentStatusEntry | null, StudentStatusEntry | null]
@@ -572,14 +572,16 @@ export function planWholeDayTransferPlacements(params: {
     const candidates = [...targetCell.desks.filter((desk) => desk !== sameDesk && desk !== replacedDesk && desk.teacher.trim()), ...targetCell.desks.filter((desk) => desk !== sameDesk && desk !== replacedDesk && !desk.teacher.trim())]
     // 同席不可（§11・wave D-5）: 印の効いている生徒は、同じ優先順で相方（生徒・出席の記録）の居ない机を先に選ぶ。無ければ下の今までどおりの順で置く
     // （授業を失わない・警告「同席不可の机に同席の生徒がいます」で見える）。印の無い生徒はここを通らない（今と同じ）。
-    if (isNoCompanionActive(item.student)) {
+    // 「この日だけ同席可」は運ばない（最終レビュー 2026-12-17・§11-6・手の移動と同じ D3「その日のその机だけ」）: 外した後の印で置き場を選び、外した形で置く。
+    const incoming = clearNoCompanionRelease(item.student)
+    if (isNoCompanionActive(incoming)) {
       const ordered = [
         ...(replacedDesk ? [{ desk: replacedDesk, verdict: replacedJudge, fallback: false }] : []),
         ...(sameDesk ? [{ desk: sameDesk, verdict: sameDeskJudge, fallback: false }] : []),
         ...candidates.map((desk) => ({ desk, verdict: judge(desk), fallback: true })),
       ]
       for (const { desk, verdict, fallback } of ordered) {
-        if (typeof verdict === 'string' || wouldPlacementBreakNoCompanion(desk, verdict.seatIndex, item.student)) continue
+        if (typeof verdict === 'string' || wouldPlacementBreakNoCompanion(desk, verdict.seatIndex, incoming)) continue
         targetDesk = desk; seatIndex = verdict.seatIndex; fallbackDesk = fallback
         break
       }
@@ -596,7 +598,7 @@ export function planWholeDayTransferPlacements(params: {
         }
       }
     }
-    const moved = params.prepareStudentForMove({ ...item.student, id: `transfer_${item.dateKey}_${item.slotNumber}_${item.deskIndex}_${item.seatIndex}` }, item.dateKey, item.slotNumber, destination.dateKey)
+    const moved = params.prepareStudentForMove({ ...incoming, id: `transfer_${item.dateKey}_${item.slotNumber}_${item.deskIndex}_${item.seatIndex}` }, item.dateKey, item.slotNumber, destination.dateKey)
     if (!targetDesk || seatIndex < 0) {
       // 決定記録 48（2026-10-25・(b)-1）: 満席なら未消化へ逃がさず、同じ机番号の机を**保留（緑・2 行）**にする。
       // 下段の振替・講習は在庫の消化に数える（INV-06 の 3 本目の走査）ので台帳には積まない＝在庫中立。L-5（台帳に積んでも残数が増えない消失）はこれで閉じる。
@@ -1009,7 +1011,8 @@ export function planSlotChangeTransferFollow(params: {
     if (isStudentPresentInCell(newTargetCell, nextPendingDesks, studentId)) continue
 
     const makeup = oldTargetCell.desks[makeupDeskIndex].lesson!.studentSlots[makeupSeat]!
-    const moved: StudentEntry = { ...makeup, makeupSourceLabel: params.formatOriginLabel(sourceDateKey, newSlot) }
+    // 「この日だけ同席可」は運ばない（最終レビュー 2026-12-17・§11-6・丸ごと振替の追従と同じ）。
+    const moved: StudentEntry = clearNoCompanionRelease({ ...makeup, makeupSourceLabel: params.formatOriginLabel(sourceDateKey, newSlot) })
     // 新しい時限のテンプレの机・席（無ければ振替の今の机番号・席＝丸ごと振替の 1 対 1 の机番号）。
     // 移動元記録と確認の画面の生徒は、旧時限の移動元記録が持つ元の授業の形で作る（盤面の buildStudentEntryFromStatus・再監査 L-E）。
     const recordStudent = params.studentFromStatus(oldRecord)
