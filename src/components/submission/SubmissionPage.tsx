@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { IOS_VIEWPORT_WIDTH, IOS_ZOOM, ANDROID_VIEWPORT_WIDTH, ANDROID_ZOOM, isIOS as detectIOS, isAndroid as detectAndroid, buildSubmissionViewportContent } from './iosViewport'
 import { isSubmissionSchedulePublished, resolveSubmittedViewOccupiedSlots, SUBMISSION_SCHEDULE_PENDING_MESSAGE } from './submissionScheduleVisibility'
+import { applyRegularOnlyChange, buildSubmissionLectureWish, resolveRegularOnlyConfirmMessage } from './regularOnlyExclusion'
 
 type SubmissionData = {
   personName: string
@@ -352,18 +353,30 @@ export default function SubmissionPage({ token, debug = false }: { token: string
     })
   }, [])
 
+  // 「通常授業のみ」と講習の希望コマ数は排他(案A・2026-12-17)。希望コマ数があるときは確認してから空にする。
+  // 集団授業の参加・オプション・出席不可コマは独立なので触らない。
+  const handleRegularOnlyChange = useCallback((checked: boolean) => {
+    const confirmMessage = resolveRegularOnlyConfirmMessage(checked, subjectSlots)
+    if (confirmMessage && !window.confirm(confirmMessage)) return
+    const next = applyRegularOnlyChange(checked, { subjectSlots, subjectDurations })
+    setRegularOnly(next.regularOnly)
+    setSubjectSlots(next.subjectSlots)
+    setSubjectDurations(next.subjectDurations)
+  }, [subjectSlots, subjectDurations])
+
   const handleSubmit = useCallback(async () => {
     if (submitting || submitted) return
     if (!window.confirm('提出します。よろしいですか？')) return
     setSubmitting(true)
+    // 保険: 「通常のみ」なら講習の希望コマ数・授業時間は空で送る(サーバーは両方入った提出を 400 で拒否する)。
+    const lectureWish = buildSubmissionLectureWish({ regularOnly, subjectSlots, subjectDurations })
     try {
       const response = await fetch(`${apiBase}/${encodeURIComponent(token)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           unavailableSlots: Array.from(selectedSlots),
-          subjectSlots,
-          subjectDurations,
+          ...lectureWish,
           groupClassParticipation,
           optionChecks,
           regularOnly,
@@ -732,6 +745,7 @@ export default function SubmissionPage({ token, debug = false }: { token: string
                         className="sub-duration-select"
                         aria-label={`${subject}の授業時間`}
                         value={selectedDuration}
+                        disabled={regularOnly}
                         onChange={(e) => handleDurationChange(subject, parseInt(e.target.value, 10))}
                       >
                         <option value={90}>90分</option>
@@ -745,7 +759,7 @@ export default function SubmissionPage({ token, debug = false }: { token: string
                       type="button"
                       className="sub-counter-btn"
                       onClick={() => handleSubjectChange(subject, subjectCount - 1)}
-                      disabled={subjectCount <= 0}
+                      disabled={regularOnly || subjectCount <= 0}
                     >−</button>
                     <input
                       type="number"
@@ -754,12 +768,14 @@ export default function SubmissionPage({ token, debug = false }: { token: string
                       max="999"
                       className="sub-counter-input"
                       value={subjectCount}
+                      disabled={regularOnly}
                       onChange={(e) => handleSubjectChange(subject, parseInt(e.target.value, 10) || 0)}
                     />
                     <button
                       type="button"
                       className="sub-counter-btn"
                       onClick={() => handleSubjectChange(subject, subjectCount + 1)}
+                      disabled={regularOnly}
                     >+</button>
                   </div>
                 </div>
@@ -770,7 +786,7 @@ export default function SubmissionPage({ token, debug = false }: { token: string
             <input
               type="checkbox"
               checked={regularOnly}
-              onChange={(e) => setRegularOnly(e.target.checked)}
+              onChange={(e) => handleRegularOnlyChange(e.target.checked)}
               className="sub-checkbox"
             />
             <span>通常授業のみ（講習なし）</span>
@@ -931,6 +947,7 @@ const baseStyles = `
   .sub-counter-btn { width: 84px; height: 84px; border-radius: 14px; border: 1px solid #ccc; background: #f8f8f8; font-size: 48px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; touch-action: manipulation; flex: none; }
   .sub-counter-btn:disabled { opacity: .3; }
   .sub-counter-input { width: 80px; height: 84px; text-align: center; font-size: 44px; font-weight: 700; border: 1px solid #ccc; border-radius: 14px; -moz-appearance: textfield; flex: none; }
+  .sub-counter-input:disabled, .sub-duration-select:disabled { opacity: .3; }
   .sub-counter-input::-webkit-inner-spin-button, .sub-counter-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .sub-checkbox-row { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 12px; padding: 16px 6px; font-size: 36px; cursor: pointer; }
   .sub-checkbox { width: 56px; height: 56px; accent-color: #333; flex: none; }

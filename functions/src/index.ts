@@ -76,6 +76,7 @@ import { buildCloseIssueRequest, buildGetIssueRequest, GITHUB_ISSUE_CLOSE_TOKEN_
 import { buildPendingReportAnswerDoc, buildReportAnswerAiUpdate, normalizeAnswerDeveloperReportRequest, normalizeMarkReportAnswersReadRequest, normalizeResolveDeveloperReportRequest, planReportAnswerWrite, planReportResolveWrite, REPORT_ANSWERS_COLLECTION, resolveReportAnswerReadWrites, shouldCreateReportAnswerDoc, type ReportAnswerDoc } from './reportAnswers'
 import { buildOtherClassroomNameWords, describeQuestionAiError, estimateQuestionAiCostYen, generateQuestionAiAnswer, isQuestionAiAnswerEnabledForClassroom, QUESTION_AI_MODEL, shouldAnswerQuestionWithAi } from './questionAiAnswer'
 import { buildQuestionAiStudentDigest } from './questionAiStudentDigest'
+import { findLectureSubmissionRegularOnlyConflict } from './lectureSubmissionRegularOnly'
 import { buildLessonLedgerDayDoc, normalizeLessonLedger, toJstDateKeyFromIso, type NormalizedLessonLedger } from './lessonLedger'
 import { buildEarliestLedgerAfterQuery, buildLatestLedgerQuery, handleGetStudentLessonHistory, isLessonHistoryDateKey, type LessonLedgerDayDocLike } from './lessonLedgerHistory'
 import {
@@ -4880,6 +4881,13 @@ export const lectureSubmissionApi = onRequest({
       ? sanitizeOptionChecks(body.optionChecks, data.optionLabels ?? [])
       : {}
     const regularOnly = data.personType === 'student' ? Boolean(body.regularOnly) : false
+    // 「通常授業のみ」と講習の希望コマ数が両方入った提出は拒否し、何も書かない(案A・2026-12-17)。
+    // 古い提出画面は両方送ってくる。黙ってどちらかを捨てると保護者の意図と逆になりうる(アプリは通常のみを優先して講習を読まない)。
+    const regularOnlyConflict = findLectureSubmissionRegularOnlyConflict({ personType: data.personType, regularOnly, subjectSlots })
+    if (regularOnlyConflict) {
+      res.status(400).json({ error: regularOnlyConflict })
+      return
+    }
     const now = new Date().toISOString()
 
     await docRef.update({
