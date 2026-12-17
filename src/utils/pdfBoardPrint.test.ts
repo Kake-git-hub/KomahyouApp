@@ -599,3 +599,43 @@ describe('exportBoardPdfSelection (html2canvas/jsPDF はモック)', () => {
     })
   })
 })
+
+describe('同席不可は盤面 PDF に出さない（spec-template-conflict-v2 §11・D10・Task 8）', async () => {
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { BoardGrid } = await import('../components/schedule-board/BoardGrid')
+  const { stripTemplatePendingLowerForPdf } = await import('./pdf')
+  type Student = NonNullable<NonNullable<SlotCell['desks'][number]['lesson']>['studentSlots'][number]>
+  const studentOf = (extra: Partial<Student> = {}): Student => ({ id: 'x1', name: '生徒A', managedStudentId: 's001', grade: '中1', subject: '数', lessonType: 'regular', teacherType: 'normal', ...extra })
+  const cellWith = (first: Student, second: Student | null = null): SlotCell => ({
+    id: '2026-10-07_5', dateKey: '2026-10-07', dayLabel: '水', dateLabel: '10/7', slotLabel: '5限', slotNumber: 5, timeLabel: '', isOpenDay: true,
+    desks: [{ id: 'd1', teacher: '講師A', lesson: { id: 'l1', studentSlots: [first, second] } }],
+  })
+  const pdfMarkup = (cell: SlotCell) => {
+    const container = document.createElement('div')
+    container.innerHTML = renderToStaticMarkup(createElement(BoardGrid, {
+      cells: [cell], selectedStudentId: null, highlightedCell: null, highlightedHolidayDate: null, yearLabel: '2026', specialPeriods: [],
+      resolveStudentDisplayName: (name: string) => name, resolveStudentGradeLabel: (_name: string, grade: string) => grade,
+      resolveDisplayedLessonType: (_name: string, _subject: string, lessonType) => lessonType,
+      onDayHeaderClick: () => {}, onTeacherClick: () => {}, onStudentClick: () => {},
+    }))
+    stripTemplatePendingLowerForPdf(container)
+    // 外したクラスの名残（空の class 属性）は見た目に出ないので比べない。
+    container.querySelectorAll('[class=""]').forEach((node) => node.removeAttribute('class'))
+    return container
+  }
+
+  it('閉じた席・違反の机（隣に生徒）の PDF の複製は、席の文字も形も印の無い盤面と同じ（空席に見える）', () => {
+    for (const [plain, marked] of [
+      [cellWith(studentOf()), cellWith(studentOf({ noCompanion: true }))],
+      [cellWith(studentOf(), studentOf({ id: 'x2', name: '生徒B', managedStudentId: 's002' })), cellWith(studentOf({ noCompanion: true }), studentOf({ id: 'x2', name: '生徒B', managedStudentId: 's002' }))],
+      [cellWith(studentOf()), cellWith(studentOf({ noCompanion: true, noCompanionReleased: true }))],
+    ] as const) {
+      const plainPdf = pdfMarkup(plain)
+      const markedPdf = pdfMarkup(marked)
+      expect(markedPdf.textContent).toBe(plainPdf.textContent)
+      expect(markedPdf.textContent).not.toContain('同席不可')
+      expect(markedPdf.innerHTML).toBe(plainPdf.innerHTML)
+    }
+  })
+})

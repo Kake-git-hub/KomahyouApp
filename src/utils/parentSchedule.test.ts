@@ -1171,3 +1171,27 @@ describe('resolveParentPublishedLectureEndDateKey / 範囲の延長(2026-11-03 �
     expect(resolveParentScheduleRange({}, '2026-12-03', 'bad').bounds.maxTo).toBe('2026-12-31')
   })
 })
+
+/** 同席不可（§11・D10）の固定用: 生徒らしいオブジェクト（managedStudentId / studentId / student1Id を持つ）すべてに印と「この日だけ同席可」を付けた写し。 */
+function withNoCompanionEverywhere<T>(value: T): T {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk)
+    if (!node || typeof node !== 'object') return node
+    const next: Record<string, unknown> = Object.fromEntries(Object.entries(node).map(([key, child]) => [key, walk(child)]))
+    if ('managedStudentId' in next || 'studentId' in next || 'student1Id' in next) next.noCompanion = true
+    if ('managedStudentId' in next) next.noCompanionReleased = true
+    return next
+  }
+  return walk(value) as T
+}
+
+describe('同席不可は保護者 QR の日程に出さない（spec-template-conflict-v2 §11・D10・Task 8）', () => {
+  it('盤面・記録・授業行・テンプレのすべてに印と「この日だけ同席可」を付けても、日程は印の無い入力と同じ', () => {
+    for (const studentId of ['s001', 's002', 's003']) {
+      const plain = buildParentScheduleView(cloneParentScheduleFixturePayload(), studentId, DEFAULT_RANGE)
+      const marked = buildParentScheduleView(withNoCompanionEverywhere(cloneParentScheduleFixturePayload()), studentId, DEFAULT_RANGE)
+      expect(marked).toEqual(plain)
+      expect(JSON.stringify(marked)).not.toContain('noCompanion')
+    }
+  })
+})
