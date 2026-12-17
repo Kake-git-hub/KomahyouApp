@@ -1,7 +1,9 @@
 import { doc, getDoc, onSnapshot, setDoc, type Unsubscribe } from 'firebase/firestore'
 import type { SlotCell, StudentEntry, StudentStatusEntry } from '../../components/schedule-board/types'
+import { getTeacherDisplayName, isDeskTeacherWithdrawnOnDate, type TeacherRow } from '../../components/basic-data/basicDataModel'
 import { normalizeGroupClassEntryMap, type GroupClassEntryMap } from '../../components/schedule-board/groupClass'
 import { buildLinkedLessonDestinationMap } from '../../components/schedule-board/lessonLinks'
+import { hasRealDeskTeacher } from '../../utils/deskTeacherLabel'
 import { getFirebaseFirestoreInstance } from './client'
 import { getFirebaseBackendConfig } from './config'
 import { sanitizeForFirestore } from './firestoreSanitize'
@@ -57,6 +59,11 @@ export type BoardSharePayloadInput = Omit<BoardSharePayload, 'cells'> & {
   // 振替先日付の解決に使うセル(盤面の全週)。共有はしない(ドキュメントに載せない)。
   // 未指定なら cells だけで解決する(従来と同じ結果)。
   linkResolutionCells?: SlotCell[]
+  // 講師名簿。退塾日の翌日以降(と入塾日前)の机の講師名を盤面と同じ判定で空にし、名簿に居ない(削除済みの)講師名も空にする
+  // (shouldHideBoardShareDeskTeacher・spec-schedule-pdf §P-9)。
+  // 共有はしない(ドキュメントに載せない)。未指定なら講師名はそのまま(従来と同じ結果)。
+  // ★App の公開 2 経路と署名用 compact の 3 か所すべてが渡すこと(署名に入らないと退塾日を入れても公開がスキップされる)。
+  teacherRoster?: readonly TeacherRow[]
 }
 
 const BOARD_SHARE_GZIP_ENCODING = 'gzip-base64'
@@ -219,9 +226,32 @@ export function selectBoardShareCells(weeks: readonly SlotCell[][], referenceDat
   return cells.length > 0 ? cells : weeks.filter((week) => Array.isArray(week)).flat()
 }
 
+// 共有するとき机の講師名を空にするか(生徒・記録・机は残す・spec-schedule-pdf §P-9)。
+//  1. 退塾日の翌日以降(と入塾日前): 盤面(displayCells)と同じ純関数 isDeskTeacherWithdrawnOnDate。INV-04。
+//  2. 基本データの名簿に居ない講師(削除済み): 日付によらず空。★共有だけの決まり(盤面は名前をそのまま出す・オーナー指示 2026-12-17)。
+//     名簿に居るかは盤面の resolveManagedTeacherForDesk と同じく ID 優先→氏名・表示名。埋め草(講師未割当など)と空欄は触らない。
+// ★名簿が空・未指定のとき(教室切替直後・旧呼び出し)は何もしない。全講師を消した共有を公開しないための安全側のガード。
+export function shouldHideBoardShareDeskTeacher(
+  teacherRoster: readonly TeacherRow[] | undefined,
+  teacherId: string | undefined,
+  teacherName: string,
+  dateKey: string,
+) {
+  if (!teacherRoster || teacherRoster.length === 0) return false
+  if (!hasRealDeskTeacher(teacherName)) return false
+  if (isDeskTeacherWithdrawnOnDate(teacherRoster, teacherId, teacherName, dateKey)) return true
+  return !isDeskTeacherInRoster(teacherRoster, teacherId, teacherName)
+}
+
+function isDeskTeacherInRoster(teacherRoster: readonly TeacherRow[], teacherId: string | undefined, teacherName: string) {
+  if (teacherId && teacherRoster.some((teacher) => teacher.id === teacherId)) return true
+  const name = teacherName.trim()
+  return teacherRoster.some((teacher) => teacher.name.trim() === name || getTeacherDisplayName(teacher) === name)
+}
+
 export function compactBoardSharePayload(payload: BoardSharePayloadInput): BoardSharePayload {
   // linkResolutionCells は解決にだけ使い、公開ドキュメントには載せない(spread で漏らさない)。
-  const { linkResolutionCells, ...rest } = payload
+  const { linkResolutionCells, teacherRoster, ...rest } = payload
   // 盤面(BoardGrid の linkResolutionCells=全週)と同じ範囲でリンクを解決する(INV-04: 盤面と共有画面の一致)。
   const linkedDestinationByStatusId = buildLinkedLessonDestinationMap(linkResolutionCells ?? payload.cells)
   const resolveLinkedDateKey = (status: StudentStatusEntry | null) => (status ? linkedDestinationByStatusId.get(status.id)?.dateKey : undefined)
@@ -237,7 +267,7 @@ export function compactBoardSharePayload(payload: BoardSharePayloadInput): Board
       timeLabel: cell.timeLabel,
       desks: cell.desks.map((desk) => ({
         id: desk.id,
-        teacher: desk.teacher,
+        teacher: shouldHideBoardShareDeskTeacher(teacherRoster, desk.teacherAssignmentTeacherId, desk.teacher, cell.dateKey) ? '' : desk.teacher,
         statusSlots: desk.statusSlots
           ? [
               compactStatusEntry(desk.statusSlots[0], resolveLinkedDateKey(desk.statusSlots[0])),
@@ -253,6 +283,12 @@ export function compactBoardSharePayload(payload: BoardSharePayloadInput): Board
       })),
     })),
   }
+}
+
+// 講師名簿のうち、机の講師名を隠す判定(shouldHideBoardShareDeskTeacher)に使う項目だけの鍵(講師の削除・追加でも変わる)。
+// App はこれが同じ教室のまま変わったら共有を追い公開する(退塾日を入れる・講師を消すだけでは盤面が変わらないため)。
+export function buildBoardShareTeacherRosterKey(teachers: readonly TeacherRow[]) {
+  return teachers.map((teacher) => [teacher.id, teacher.name, getTeacherDisplayName(teacher), teacher.entryDate, teacher.withdrawDate].join('\u0001')).join('\u0002')
 }
 
 function requireFirestore() {

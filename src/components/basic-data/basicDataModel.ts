@@ -268,6 +268,19 @@ export function resolveTeacherRosterStatus(teacher: TeacherRow, referenceDate: s
   return '在籍'
 }
 
+// 机の講師名をその日に隠すか(盤面 ScheduleBoardScreen の displayCells と講師日程共有 compactBoardSharePayload の唯一の判定)。
+// ID(teacherAssignmentTeacherId)があれば ID で、無ければ表示名で名簿の講師を引き、その日に在籍でなければ true
+// (講師は退塾日当日まで在籍・入塾日前も非在籍＝resolveTeacherRosterStatus)。名簿に居ない講師・空の講師名は false。
+// ★ID があって名簿に見つからないときに表示名へ戻らないのは盤面の従来挙動。片方だけ変えない(spec-schedule-pdf §P-9・INV-04)。
+export function isDeskTeacherWithdrawnOnDate(teachers: readonly TeacherRow[], teacherId: string | undefined, teacherName: string, dateKey: string) {
+  if (!teacherName) return false
+  const teacher = teacherId
+    ? teachers.find((t) => t.id === teacherId)
+    : teachers.find((t) => getTeacherDisplayName(t) === teacherName)
+  if (!teacher) return false
+  return resolveTeacherRosterStatus(teacher, dateKey) !== '在籍'
+}
+
 // 管理データ画面の在籍表示はマネージド判定(入塾日不問)を使う。盤面/請求/日程表は
 // 引き続き resolveTeacherRosterStatus / resolveScheduledStatus / isActiveOnDate 側で
 // 入塾日前・高3卒業を尊重する(未来入塾の生徒を入塾日前から盤面に出さない)。
