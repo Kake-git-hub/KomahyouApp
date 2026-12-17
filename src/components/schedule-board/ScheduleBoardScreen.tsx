@@ -98,7 +98,7 @@ import { buildCombinedRegularLessonsFromHistory, formatWeeklyScheduleTitle, open
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveEnrollmentYearFromBirthDateParts, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
-import { isSeatClosedByNoCompanion, NO_COMPANION_SEAT_BLOCKED_MESSAGE, wouldPlacementBreakNoCompanion } from './noCompanion'
+import { applyTemplateNoCompanionMark, isSeatClosedByNoCompanion, NO_COMPANION_SEAT_BLOCKED_MESSAGE, wouldPlacementBreakNoCompanion } from './noCompanion'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
@@ -4486,6 +4486,10 @@ function buildManagedRegularLessonsRange(params: {
     const student1 = studentById.get(row.student1Id)
     const student2 = studentById.get(row.student2Id)
     const hasAssignedStudents = Boolean(student1 || student2)
+    // 同席不可（spec-template-conflict-v2 §11）: 生徒が 1 人だけの行の印だけを、その生徒の項目へ運ぶ（印の無い行には項目を足さない）。
+    const withNoCompanionMark = row.noCompanion === true && Boolean(student1) !== Boolean(student2 && row.subject2)
+      ? (entry: StudentEntry): StudentEntry => ({ ...entry, noCompanion: true })
+      : (entry: StudentEntry) => entry
     const hasTeacherOnlyDesk = Boolean(row.teacherId) && !hasAssignedStudents
     if (!hasAssignedStudents && !hasTeacherOnlyDesk) continue
 
@@ -4518,10 +4522,10 @@ function buildManagedRegularLessonsRange(params: {
       if (!cell) continue
 
       const firstStudent = student1 && student1DateKeys.has(dateKey)
-        ? createManagedStudentEntry(student1, row.subject1 as SubjectLabel, dateKey, row.student1Note)
+        ? withNoCompanionMark(createManagedStudentEntry(student1, row.subject1 as SubjectLabel, dateKey, row.student1Note))
         : null
       const secondStudent = student2 && row.subject2 && student2DateKeys.has(dateKey)
-        ? createManagedStudentEntry(student2, row.subject2 as SubjectLabel, dateKey, row.student2Note)
+        ? withNoCompanionMark(createManagedStudentEntry(student2, row.subject2 as SubjectLabel, dateKey, row.student2Note))
         : null
 
       const participantIds = [
@@ -4610,18 +4614,22 @@ function isSameManagedStudentEntry(student: StudentEntry | null | undefined, man
 // 盤面の通常生徒スロットが managedStudentId 等を欠く場合、テンプレ(managed)側の同一性を補完する。
 // これを欠くと spread で managedStudentId が undefined 上書きされ、生徒日程表で本人に紐づかず
 // 通常授業がカウントされない(同一生徒が複数の通常授業を持つと顕在化)。回帰防止: 6793374。
+// 同席不可(spec-template-conflict-v2 §11・§1-1 #18/#19): 印 noCompanion はテンプレ(managed)のとおりに付け直し、
+// 盤面の「この日だけ同席可」(noCompanionReleased)は印が残る間だけ保つ(applyTemplateNoCompanionMark)。上の補完の行は変えない。
 function mergeManagedStudentIdentity(student: StudentEntry, managedStudent: StudentEntry): StudentEntry {
-  return {
+  return applyTemplateNoCompanionMark({
     ...managedStudent,
     ...student,
     id: student.id || managedStudent.id,
     managedStudentId: student.managedStudentId ?? managedStudent.managedStudentId,
     birthDate: student.birthDate ?? managedStudent.birthDate,
-  }
+  }, managedStudent)
 }
 
 function mergeManagedDeskLesson(currentLesson: DeskLesson, managedLesson: DeskLesson, dateKey: string, isTemplateDriven: (student: StudentEntry, dateKey: string) => boolean = (student, key) => student.lessonType === 'regular' && !student.manualAdded && !isReturnedToOriginalDate(student, key)) {
   const nextLesson = cloneDeskLesson(managedLesson)
+  // テンプレの初期値のまま使う席(下のループが盤面の生徒で置き換えなかった席)を後で見分けるための参照。
+  const templateInitialSlots = [...nextLesson.studentSlots]
 
   currentLesson.studentSlots.forEach((student, slotIndex) => {
     if (!student) return
@@ -4672,7 +4680,18 @@ function mergeManagedDeskLesson(currentLesson: DeskLesson, managedLesson: DeskLe
     // 管理データの通常生徒で全スロットが埋まっている場合、
     // 盤面の非通常生徒（振替・手動追加等）が元のスロット位置の管理生徒を上書きする。
     // 盤面操作が管理データより優先される。
+    // ★同席不可(§11 D4): 上の emptySlotIndex の空いている席が同席不可で閉じた席でも、そこへ入れる(ここの上書きへ進めない)。
+    //   上書きすると手入力かテンプレの生徒のどちらかが消える。2 人同席で残し、警告「同席不可の机に同席の生徒がいます」の対象にする。
     nextLesson.studentSlots[slotIndex] = { ...student }
+  })
+
+  // 同席不可(§11 D3・§1-1 #19): テンプレの初期値のまま使った席(盤面ではその生徒が別の席に居て、上の同一性補完を通らなかった)にも、
+  // 盤面の「この日だけ同席可」を引き継ぐ。印がテンプレに無ければ applyTemplateNoCompanionMark が両方消す(テンプレの初期値に印は無い)。
+  templateInitialSlots.forEach((templateEntry, slotIndex) => {
+    if (!templateEntry || nextLesson.studentSlots[slotIndex] !== templateEntry) return
+    const boardStudent = currentLesson.studentSlots.find((student) => student?.noCompanionReleased === true && isSameManagedStudentEntry(student, templateEntry))
+    if (!boardStudent) return
+    nextLesson.studentSlots[slotIndex] = applyTemplateNoCompanionMark({ ...templateEntry, noCompanionReleased: true }, templateEntry)
   })
 
   return nextLesson
@@ -4852,7 +4871,10 @@ function overlayManualRegularAdditionsOnPlannedCells(scheduleCells: SlotCell[], 
           return
         }
 
-        const fallbackDesk = nextCell.desks.find((desk) => !desk.lesson || desk.lesson.studentSlots.some((student) => !student))
+        // 同席不可(spec-template-conflict-v2 §11): 回す先は同席不可で閉じていない空き席を先に使う。無ければ従来どおり(手入力を予定から落とさない・D4)。
+        const hasOpenSeat = (desk: DeskCell) => !desk.lesson || desk.lesson.studentSlots.some((student, seat) => !student && !isSeatClosedByNoCompanion(desk, seat))
+        const fallbackDesk = nextCell.desks.find(hasOpenSeat)
+          ?? nextCell.desks.find((desk) => !desk.lesson || desk.lesson.studentSlots.some((student) => !student))
         if (!fallbackDesk) return
         if (!fallbackDesk.lesson) {
           fallbackDesk.teacher = boardDesk.teacher
@@ -4862,7 +4884,8 @@ function overlayManualRegularAdditionsOnPlannedCells(scheduleCells: SlotCell[], 
             studentSlots: [null, null],
           }
         }
-        const emptySlotIndex = fallbackDesk.lesson.studentSlots.findIndex((student) => !student)
+        const openSlotIndex = fallbackDesk.lesson.studentSlots.findIndex((student, seat) => !student && !isSeatClosedByNoCompanion(fallbackDesk, seat))
+        const emptySlotIndex = openSlotIndex >= 0 ? openSlotIndex : fallbackDesk.lesson.studentSlots.findIndex((student) => !student)
         if (emptySlotIndex >= 0) {
           fallbackDesk.lesson.studentSlots[emptySlotIndex] = { ...boardStudent }
         }

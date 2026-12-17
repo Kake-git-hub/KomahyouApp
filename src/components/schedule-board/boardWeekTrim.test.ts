@@ -47,6 +47,13 @@ describe('weekHasManualBoardData', () => {
     expect(weekHasManualBoardData(week)).toBe(false)
   })
 
+  it('同席不可（§11）: 「この日だけ同席可」(noCompanionReleased) の生徒だけが居る週は手動と判定（間引きで消すと再生成で閉じた席に戻る）。印 noCompanion だけはテンプレ由来なので手動ではない', () => {
+    const released = makeStudent({ noCompanion: true, noCompanionReleased: true })
+    expect(weekHasManualBoardData(makeWeek('2026-06-01', [makeDesk({ teacher: '講師A', lesson: { id: 'l1', studentSlots: [released, null] } })]))).toBe(true)
+    const markedOnly = makeStudent({ noCompanion: true })
+    expect(weekHasManualBoardData(makeWeek('2026-06-01', [makeDesk({ teacher: '講師A', lesson: { id: 'l1', studentSlots: [markedOnly, null] } })]))).toBe(false)
+  })
+
   it('テンプレに寄せて外した QR 机の記録(scheduleRegistrationSupersededByTemplate)だけの週も手動と判定(間引きで消すと自己修復が置き直す・2026-10-15)', () => {
     expect(weekHasManualBoardData(makeWeek('2026-06-01', [makeDesk({ scheduleRegistrationSupersededByTemplate: { sessionId: 'ss1', teacherId: 't1' } })]))).toBe(true)
   })
