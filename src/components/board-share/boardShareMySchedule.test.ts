@@ -137,6 +137,30 @@ describe('buildBoardShareMySchedule: 選んだ講師のコマ', () => {
     expect(entries[0].students[0].lines.statusLabel).toBe('')
   })
 
+  it('出席にした席(attended の記録だけの机)は生徒がいる席として出し、名前の後ろの印は「(出」', () => {
+    const cells = [cell('2026-12-17', 1, [desk('d1', '講師A', [null, null], [status({ status: 'attended', name: '生徒C' }), null])])]
+    const entries = deskEntries(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY }))
+    expect(entries).toHaveLength(1)
+    expect(entries[0].students.map((entry) => entry.lines.name)).toEqual(['生徒C'])
+    expect(entries[0].students[0].lines.statusLabel).toBe('(出')
+  })
+
+  it('生徒 1 人＋出席の記録 1 人の机は 2 人並ぶ', () => {
+    const cells = [cell('2026-12-17', 1, [desk('d1', '講師A', [student(), null], [null, status({ status: 'attended', name: '生徒C' })])])]
+    const entries = deskEntries(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY }))
+    expect(entries[0].students.map((entry) => `${entry.lines.name}${entry.lines.statusLabel}`)).toEqual(['生徒A', '生徒C(出'])
+  })
+
+  it('出席以外の記録(休・振無休・移・休日)だけの机は出さない', () => {
+    const cells = [cell('2026-12-17', 1, [
+      desk('d1', '講師A', [null, null], [status({ status: 'absent' }), null]),
+      desk('d2', '講師A', [null, null], [status({ status: 'absent-no-makeup' }), null]),
+      desk('d3', '講師A', [null, null], [status({ status: 'moved' }), null]),
+      desk('d4', '講師A', [null, null], [status({ status: 'holiday' }), null]),
+    ])]
+    expect(buildBoardShareMySchedule({ teacherName: '講師A', cells, groupClassEntries: undefined, externalStudentIds: new Set(), today: TODAY })).toEqual([])
+  })
+
   it('今日より前は出さない・今日は出す', () => {
     const cells = [
       cell('2026-12-16', 5, [desk('d1', '講師A', [student({ name: '生徒Y' }), null])]),

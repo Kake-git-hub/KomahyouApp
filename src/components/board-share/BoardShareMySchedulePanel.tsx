@@ -45,6 +45,7 @@ export function BoardShareMySchedulePanel({ teacherNames, teacherName, onTeacher
                   <div className="board-share-my-student" key={student.key}>
                     <span className="board-share-my-student-name-row">
                       <span className="board-share-my-student-name">{student.lines.name}</span>
+                      {student.lines.statusLabel ? <span className="board-share-student-status-label">{student.lines.statusLabel}</span> : null}
                       {student.dateLabel ? <span className="board-share-origin-date">{student.dateLabel}</span> : null}
                     </span>
                     <span className="board-share-my-student-detail">

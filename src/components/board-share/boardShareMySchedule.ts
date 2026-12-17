@@ -155,9 +155,9 @@ export function buildBoardShareMySchedule({ teacherName, cells, groupClassEntrie
       for (let studentIndex = 0; studentIndex < 2; studentIndex += 1) {
         const student = desk.lesson?.studentSlots[studentIndex] ?? null
         const statusEntry = desk.statusSlots?.[studentIndex] ?? null
-        // 席の見え方は共有のコマ表と同じ規則で決め、生徒がいる席(記録を使わない席)だけ並べる。記録だけの席は出さない(§P)。
+        // 席の見え方は共有のコマ表と同じ規則で決める。生徒がいる席と「出席」の記録の席を並べる(当日に出席を付けてもコマが消えない)。休・振無休・移・休日など他の記録だけの席は出さない(§P)。
         const { visibleStudent, visibleStatus } = resolveBoardShareSeatView(student, statusEntry)
-        if (!visibleStudent || visibleStatus) continue
+        if (!visibleStudent || (visibleStatus && visibleStatus.status !== 'attended')) continue
         const isExternalStudent = isExternalBoardShareStudent(externalStudentIds, visibleStudent)
         const lines = resolveBoardShareSeatLines(visibleStudent, visibleStatus, { isExternalStudent })
         if (!lines) continue
