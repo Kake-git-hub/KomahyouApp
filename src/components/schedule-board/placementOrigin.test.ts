@@ -32,6 +32,7 @@ import {
   resolveMovedStudentOrigin,
   resolveStudentOrigin,
   stampPlacementOrigins,
+  shouldShowManualOriginColor,
 } from './placementOrigin'
 import { packSortCellDesks } from './deskSort'
 import { BoardGrid } from './BoardGrid'
@@ -266,5 +267,26 @@ describe('1-5: 手入力の生徒名・講師名・メモは盤面で青字（PD
     stripTemplatePendingLowerForPdf(container)
     expect(container.querySelectorAll(`.${MANUAL_ORIGIN_CLASS}`)).toHaveLength(0)
     expect(container.textContent).toContain('振替生徒')
+  })
+})
+
+// 2026-12-21 オーナー決定（日大前校の依頼・spec-template-conflict-v2 §5 の例外）: 出席不可（✖）のコマは赤が青（手入力）に勝つ
+describe('shouldShowManualOriginColor（✖ の赤を手入力の青より優先）', () => {
+  it('✖ の手入力は青にしない', () => {
+    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: true, unavailableWarning: true })).toBe(false)
+  })
+  it('✖ でない手入力は青', () => {
+    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: true, unavailableWarning: false })).toBe(true)
+  })
+  it('テンプレは青にしない', () => {
+    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: false, unavailableWarning: false })).toBe(false)
+  })
+  it('フラグ OFF は青にしない', () => {
+    expect(shouldShowManualOriginColor({ enabled: false, manualOrigin: true, unavailableWarning: false })).toBe(false)
+  })
+  it('BoardGrid の講師名・生徒名の 2 か所がこの関数を通る', () => {
+    const grid = readFileSync(path.resolve(__dirname, 'BoardGrid.tsx'), 'utf8')
+    expect(grid).toMatch(/shouldShowManualOriginColor\(\{ enabled: showManualOriginColor, manualOrigin: isManualOriginDeskTeacher\(desk\), unavailableWarning: teacherUnavailableWarning \}\)/)
+    expect(grid).toMatch(/studentName && shouldShowManualOriginColor\(\{ enabled: showManualOriginColor, manualOrigin, unavailableWarning: Boolean\(warningUnavailableHighlight && studentWarning\) \}\)/)
   })
 })

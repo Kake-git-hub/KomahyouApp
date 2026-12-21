@@ -8,7 +8,7 @@ import { normalizeRegularLessonNote } from '../basic-data/regularLessonModel'
 import { resolveDisplayedSubjectForGrade } from '../../utils/studentGradeSubject'
 import { formatDeskTeacherLabel } from '../../utils/deskTeacherLabel'
 import { buildTemplatePendingDeskKey, type TemplatePendingDesk, type TemplatePendingDeskMap } from './templatePendingDesks'
-import { isManualOriginDeskTeacher, isManualOriginStudent, MANUAL_ORIGIN_CLASS } from './placementOrigin'
+import { isManualOriginDeskTeacher, isManualOriginStudent, MANUAL_ORIGIN_CLASS, shouldShowManualOriginColor } from './placementOrigin'
 import { hasDeskTeacherRest, TEACHER_REST_CELL_CLASS, TEACHER_REST_LABEL_CLASS } from './teacherRest'
 import { canStartTeacherDrag } from './teacherDragSource'
 import { countTemplatePendingLowerSeatItems, hasTemplatePendingLowerSeatContent } from './templatePendingResolution'
@@ -518,7 +518,7 @@ function BoardGridComponent({
             <>
               <span className="sa-student-name-row">
                 <span
-                  className={`sa-student-name${hasNameWarning ? ' sa-student-name-warning' : ''}${hasStatus ? ' sa-student-name-absence' : ''}${showManualOriginColor && manualOrigin && studentName ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
+                  className={`sa-student-name${hasNameWarning ? ' sa-student-name-warning' : ''}${hasStatus ? ' sa-student-name-absence' : ''}${studentName && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin, unavailableWarning: Boolean(warningUnavailableHighlight && studentWarning) }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
                   data-testid={`student-name-${cell.id}-${deskIndex}-${studentIndex}`}
                   title={hoverText}
                 >
@@ -909,7 +909,7 @@ function BoardGridComponent({
                           data-testid={`teacher-cell-${cell.id}-${deskIndex}`}
                         >
                           <div
-                            className={`sa-teacher-name${teacherWarning ? ' sa-teacher-name-warning' : ''}${showManualOriginColor && cell.isOpenDay && isManualOriginDeskTeacher(desk) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
+                            className={`sa-teacher-name${teacherWarning ? ' sa-teacher-name-warning' : ''}${cell.isOpenDay && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin: isManualOriginDeskTeacher(desk), unavailableWarning: teacherUnavailableWarning }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
                             title={pendingEntry ? '保留（2 行）の机では講師を変更できません' : (teacherUnavailableWarning ? '出席不可コマに講師が配置されています' : (teacherManualWarning ? '手動追加のため注意' : teacherAssignmentHint))}
                           >
                             {/* 講師未割当などの埋め草は表示だけ空白にする(deskTeacherLabel.ts・オーナー指示 2026-10-22)。データは変えない。 */}

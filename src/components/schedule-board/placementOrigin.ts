@@ -130,3 +130,12 @@ export function resolveMovedStudentOrigin(student: Pick<StudentEntry, 'origin'>,
   if (sourceDateKey === targetDateKey) return student.origin
   return student.origin ? 'manual' : undefined
 }
+
+/**
+ * 手入力の青字（MANUAL_ORIGIN_CLASS）を付けるか（BoardGrid の講師名・生徒名が必ずここを通る）。
+ * 2026-12-21 オーナー決定（日大前校の依頼・docs/spec-template-conflict-v2.md §5 の例外）: 出席不可（✖）のコマに置いた
+ * 講師名・生徒名は、手入力でも青にしない＝✖ の赤（sa-*-name-warning）が見える。赤の条件は変えない（青を付けないだけ）。
+ */
+export function shouldShowManualOriginColor(params: { enabled: boolean; manualOrigin: boolean; unavailableWarning: boolean }): boolean {
+  return params.enabled && params.manualOrigin && !params.unavailableWarning
+}
