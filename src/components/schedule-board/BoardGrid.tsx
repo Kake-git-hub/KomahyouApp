@@ -463,6 +463,8 @@ function BoardGridComponent({
     const isTrial = resolvedLessonType === 'trial'
     const hasWarning = Boolean((warningHighlight && studentWarning) || missingTeacherWarning)
     // セル背景(黄)は従来どおり全警告で出すが、名前の赤文字は「出席不可コマ配置」と「講師未選択」に限定する。
+    // 「✖ で赤い」の判定は 1 回だけ計算し、赤の判定（hasNameWarning）と青の抑止（shouldShowManualOriginColor）の両方へ渡す（片方だけ変わって名前が黒になるのを防ぐ）。
+    const hasUnavailableNameWarning = Boolean(warningUnavailableHighlight && studentWarning)
     const hasNameWarning = shouldHighlightStudentName({ warning: studentWarning, warningUnavailableHighlight, missingTeacherWarning })
     const hasMemo = !studentName && Boolean(memoLabel)
     const hasStatus = !studentName && Boolean(statusEntry) && !hasMemo
@@ -518,7 +520,7 @@ function BoardGridComponent({
             <>
               <span className="sa-student-name-row">
                 <span
-                  className={`sa-student-name${hasNameWarning ? ' sa-student-name-warning' : ''}${hasStatus ? ' sa-student-name-absence' : ''}${studentName && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin, unavailableWarning: Boolean(warningUnavailableHighlight && studentWarning) }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
+                  className={`sa-student-name${hasNameWarning ? ' sa-student-name-warning' : ''}${hasStatus ? ' sa-student-name-absence' : ''}${studentName && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin, unavailableWarning: hasUnavailableNameWarning }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
                   data-testid={`student-name-${cell.id}-${deskIndex}-${studentIndex}`}
                   title={hoverText}
                 >

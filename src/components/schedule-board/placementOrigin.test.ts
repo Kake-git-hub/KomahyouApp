@@ -286,7 +286,69 @@ describe('shouldShowManualOriginColor（✖ の赤を手入力の青より優先
   })
   it('BoardGrid の講師名・生徒名の 2 か所がこの関数を通る', () => {
     const grid = readFileSync(path.resolve(__dirname, 'BoardGrid.tsx'), 'utf8')
-    expect(grid).toMatch(/shouldShowManualOriginColor\(\{ enabled: showManualOriginColor, manualOrigin: isManualOriginDeskTeacher\(desk\), unavailableWarning: teacherUnavailableWarning \}\)/)
-    expect(grid).toMatch(/studentName && shouldShowManualOriginColor\(\{ enabled: showManualOriginColor, manualOrigin, unavailableWarning: Boolean\(warningUnavailableHighlight && studentWarning\) \}\)/)
+    expect(grid.match(/shouldShowManualOriginColor\(/g)?.length).toBe(2)
+    expect(grid).toMatch(/unavailableWarning: teacherUnavailableWarning \}/)
+    expect(grid).toMatch(/unavailableWarning: hasUnavailableNameWarning \}/)
+  })
+})
+
+describe('✖ のコマに手で置いた名前は必ず赤か青のどちらかが付く（黒にならない・描画）', () => {
+  const warnText = '制約違反\n絶対事項: 出席可能コマのみ'
+  const mk = (desk: DeskCell): SlotCell => ({
+    id: CELL_ID, dateKey: DATE, dayLabel: '水', dateLabel: '10/7', slotLabel: '5限', slotNumber: 5, timeLabel: '', isOpenDay: true, desks: [desk],
+  })
+  const manualStudent = (o: Partial<StudentEntry> = {}) => base({ id: 'm', name: '振替生徒', managedStudentId: 'sM', lessonType: 'makeup', makeupSourceDate: '2026-09-30', ...o })
+  const renderCell = (cell: SlotCell) => {
+    const container = document.createElement('div')
+    container.innerHTML = renderToStaticMarkup(createElement(BoardGrid, {
+      cells: [cell], selectedStudentId: null, highlightedCell: null, highlightedHolidayDate: null, yearLabel: '2026', specialPeriods: [],
+      resolveStudentDisplayName: (name: string) => name, resolveStudentGradeLabel: (_name: string, grade: string) => grade,
+      resolveDisplayedLessonType: (_name: string, _subject: string, lessonType) => lessonType,
+      onDayHeaderClick: () => {}, onTeacherClick: () => {}, onStudentClick: () => {}, showManualOriginColor: true,
+    }))
+    return container
+  }
+  const cls = (el: Element | null) => (el ? [...el.classList] : [])
+  const teacherDesk = (o: Partial<DeskCell> = {}): DeskCell => ({ id: 'd1', teacher: '✖講師', manualTeacher: true, teacherAssignmentSource: 'manual', lesson: { id: 'l', studentSlots: [null, null] }, ...o } as DeskCell)
+  const studentDesk = (st: StudentEntry, teacher = '田中'): DeskCell => ({ id: 'd1', teacher, lesson: { id: 'l', studentSlots: [st, null] } } as DeskCell)
+
+  it('講師: ✖ の手置き講師は赤で青なし', () => {
+    const c = cls(renderCell(mk(teacherDesk({ teacherUnavailableWarning: true }))).querySelector('.sa-teacher-name'))
+    expect(c).toContain('sa-teacher-name-warning')
+    expect(c).not.toContain(MANUAL_ORIGIN_CLASS)
+  })
+  it('講師: ✖ でない手置き講師は青で赤なし', () => {
+    const c = cls(renderCell(mk(teacherDesk())).querySelector('.sa-teacher-name'))
+    expect(c).toContain(MANUAL_ORIGIN_CLASS)
+    expect(c).not.toContain('sa-teacher-name-warning')
+  })
+  it('生徒: ✖ の手入力の生徒は赤で青なし', () => {
+    const el = renderCell(mk(studentDesk(manualStudent({ warning: warnText, warningHighlight: true, warningUnavailableHighlight: true })))).querySelector('.sa-student-name')
+    expect(cls(el)).toContain('sa-student-name-warning')
+    expect(cls(el)).not.toContain(MANUAL_ORIGIN_CLASS)
+  })
+  it('生徒: 制約違反の警告だけ（✖ でない）の手入力の生徒は青で赤なし', () => {
+    const el = renderCell(mk(studentDesk(manualStudent({ warning: warnText, warningHighlight: true, warningUnavailableHighlight: false })))).querySelector('.sa-student-name')
+    expect(cls(el)).toContain(MANUAL_ORIGIN_CLASS)
+    expect(cls(el)).not.toContain('sa-student-name-warning')
+  })
+  it('生徒: 講師なしの机の手入力の生徒は赤と青の両方（講師なしの赤は青が勝つ・従来どおり）', () => {
+    const el = renderCell(mk(studentDesk(manualStudent(), ''))).querySelector('.sa-student-name')
+    expect(cls(el)).toContain('sa-student-name-warning')
+    expect(cls(el)).toContain(MANUAL_ORIGIN_CLASS)
+  })
+  it('どのケースでも手入力の名前は青か赤のどちらかが付く', () => {
+    const cases: Array<[SlotCell, string]> = [
+      [mk(teacherDesk({ teacherUnavailableWarning: true })), '.sa-teacher-name'],
+      [mk(teacherDesk()), '.sa-teacher-name'],
+      [mk(studentDesk(manualStudent({ warning: warnText, warningHighlight: true, warningUnavailableHighlight: true }))), '.sa-student-name'],
+      [mk(studentDesk(manualStudent({ warning: warnText, warningHighlight: true, warningUnavailableHighlight: false }))), '.sa-student-name'],
+      [mk(studentDesk(manualStudent(), '')), '.sa-student-name'],
+    ]
+    for (const [cell, sel] of cases) {
+      const c = cls(renderCell(cell).querySelector(sel))
+      const kind = sel.includes('teacher') ? 'sa-teacher-name-warning' : 'sa-student-name-warning'
+      expect(c.includes(MANUAL_ORIGIN_CLASS) || c.includes(kind)).toBe(true)
+    }
   })
 })
