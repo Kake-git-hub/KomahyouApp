@@ -271,28 +271,29 @@ describe('1-5: 手入力の生徒名・講師名・メモは盤面で青字（PD
 })
 
 // 2026-12-21 オーナー決定（日大前校の依頼・spec-template-conflict-v2 §5 の例外）: 出席不可（✖）のコマは赤が青（手入力）に勝つ
-describe('shouldShowManualOriginColor（✖ の赤を手入力の青より優先）', () => {
-  it('✖ の手入力は青にしない', () => {
-    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: true, unavailableWarning: true })).toBe(false)
+// 2026-12-22 追記: 講師のいない机の生徒名の赤も青に勝つ
+describe('shouldShowManualOriginColor（名前の赤の警告を手入力の青より優先）', () => {
+  it('赤の警告が出ている手入力は青にしない', () => {
+    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: true, nameWarning: true })).toBe(false)
   })
-  it('✖ でない手入力は青', () => {
-    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: true, unavailableWarning: false })).toBe(true)
+  it('赤の警告が出ていない手入力は青', () => {
+    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: true, nameWarning: false })).toBe(true)
   })
   it('テンプレは青にしない', () => {
-    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: false, unavailableWarning: false })).toBe(false)
+    expect(shouldShowManualOriginColor({ enabled: true, manualOrigin: false, nameWarning: false })).toBe(false)
   })
   it('フラグ OFF は青にしない', () => {
-    expect(shouldShowManualOriginColor({ enabled: false, manualOrigin: true, unavailableWarning: false })).toBe(false)
+    expect(shouldShowManualOriginColor({ enabled: false, manualOrigin: true, nameWarning: false })).toBe(false)
   })
   it('BoardGrid の講師名・生徒名の 2 か所がこの関数を通る', () => {
     const grid = readFileSync(path.resolve(__dirname, 'BoardGrid.tsx'), 'utf8')
     expect(grid.match(/shouldShowManualOriginColor\(/g)?.length).toBe(2)
-    expect(grid).toMatch(/unavailableWarning: teacherUnavailableWarning \}/)
-    expect(grid).toMatch(/unavailableWarning: hasUnavailableNameWarning \}/)
+    expect(grid).toMatch(/nameWarning: teacherUnavailableWarning \}/)
+    expect(grid).toMatch(/nameWarning: hasNameWarning \}/)
   })
 })
 
-describe('✖ のコマに手で置いた名前は必ず赤か青のどちらかが付く（黒にならない・描画）', () => {
+describe('✖ のコマ・講師のいない机に手で置いた名前は必ず赤か青のどちらかが付く（黒にならない・描画）', () => {
   const warnText = '制約違反\n絶対事項: 出席可能コマのみ'
   const mk = (desk: DeskCell): SlotCell => ({
     id: CELL_ID, dateKey: DATE, dayLabel: '水', dateLabel: '10/7', slotLabel: '5限', slotNumber: 5, timeLabel: '', isOpenDay: true, desks: [desk],
@@ -332,10 +333,10 @@ describe('✖ のコマに手で置いた名前は必ず赤か青のどちらか
     expect(cls(el)).toContain(MANUAL_ORIGIN_CLASS)
     expect(cls(el)).not.toContain('sa-student-name-warning')
   })
-  it('生徒: 講師なしの机の手入力の生徒は赤と青の両方（講師なしの赤は青が勝つ・従来どおり）', () => {
+  it('生徒: 講師なしの机の手入力の生徒は赤で青なし（2026-12-22）', () => {
     const el = renderCell(mk(studentDesk(manualStudent(), ''))).querySelector('.sa-student-name')
     expect(cls(el)).toContain('sa-student-name-warning')
-    expect(cls(el)).toContain(MANUAL_ORIGIN_CLASS)
+    expect(cls(el)).not.toContain(MANUAL_ORIGIN_CLASS)
   })
   it('どのケースでも手入力の名前は青か赤のどちらかが付く', () => {
     const cases: Array<[SlotCell, string]> = [

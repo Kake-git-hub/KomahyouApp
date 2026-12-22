@@ -463,8 +463,7 @@ function BoardGridComponent({
     const isTrial = resolvedLessonType === 'trial'
     const hasWarning = Boolean((warningHighlight && studentWarning) || missingTeacherWarning)
     // セル背景(黄)は従来どおり全警告で出すが、名前の赤文字は「出席不可コマ配置」と「講師未選択」に限定する。
-    // 「✖ で赤い」の判定は 1 回だけ計算し、赤の判定（hasNameWarning）と青の抑止（shouldShowManualOriginColor）の両方へ渡す（片方だけ変わって名前が黒になるのを防ぐ）。
-    const hasUnavailableNameWarning = Boolean(warningUnavailableHighlight && studentWarning)
+    // 赤の判定（hasNameWarning）をそのまま青の抑止（shouldShowManualOriginColor）に渡す＝赤の条件と青の抑止が食い違って名前が黒になることが無い。
     const hasNameWarning = shouldHighlightStudentName({ warning: studentWarning, warningUnavailableHighlight, missingTeacherWarning })
     const hasMemo = !studentName && Boolean(memoLabel)
     const hasStatus = !studentName && Boolean(statusEntry) && !hasMemo
@@ -520,7 +519,7 @@ function BoardGridComponent({
             <>
               <span className="sa-student-name-row">
                 <span
-                  className={`sa-student-name${hasNameWarning ? ' sa-student-name-warning' : ''}${hasStatus ? ' sa-student-name-absence' : ''}${studentName && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin, unavailableWarning: hasUnavailableNameWarning }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
+                  className={`sa-student-name${hasNameWarning ? ' sa-student-name-warning' : ''}${hasStatus ? ' sa-student-name-absence' : ''}${studentName && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin, nameWarning: hasNameWarning }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
                   data-testid={`student-name-${cell.id}-${deskIndex}-${studentIndex}`}
                   title={hoverText}
                 >
@@ -911,7 +910,7 @@ function BoardGridComponent({
                           data-testid={`teacher-cell-${cell.id}-${deskIndex}`}
                         >
                           <div
-                            className={`sa-teacher-name${teacherWarning ? ' sa-teacher-name-warning' : ''}${cell.isOpenDay && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin: isManualOriginDeskTeacher(desk), unavailableWarning: teacherUnavailableWarning }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
+                            className={`sa-teacher-name${teacherWarning ? ' sa-teacher-name-warning' : ''}${cell.isOpenDay && shouldShowManualOriginColor({ enabled: showManualOriginColor, manualOrigin: isManualOriginDeskTeacher(desk), nameWarning: teacherUnavailableWarning }) ? ` ${MANUAL_ORIGIN_CLASS}` : ''}`}
                             title={pendingEntry ? '保留（2 行）の机では講師を変更できません' : (teacherUnavailableWarning ? '出席不可コマに講師が配置されています' : (teacherManualWarning ? '手動追加のため注意' : teacherAssignmentHint))}
                           >
                             {/* 講師未割当などの埋め草は表示だけ空白にする(deskTeacherLabel.ts・オーナー指示 2026-10-22)。データは変えない。 */}
