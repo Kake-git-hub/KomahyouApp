@@ -37,6 +37,7 @@ import {
 import { packSortCellDesks } from './deskSort'
 import { BoardGrid } from './BoardGrid'
 import { stripTemplatePendingLowerForPdf } from '../../utils/pdf'
+import { DESK_TEACHER_PLACEHOLDER_LABELS } from '../../utils/deskTeacherLabel'
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 vi.mock('jspdf', () => ({ default: class {} }))
@@ -337,6 +338,25 @@ describe('✖ のコマ・講師のいない机に手で置いた名前は必ず
     const el = renderCell(mk(studentDesk(manualStudent(), ''))).querySelector('.sa-student-name')
     expect(cls(el)).toContain('sa-student-name-warning')
     expect(cls(el)).not.toContain(MANUAL_ORIGIN_CLASS)
+  })
+  it('生徒: 講師の休みの机の手入力の生徒は赤で青なし', () => {
+    const desk: DeskCell = { ...studentDesk(manualStudent(), ''), teacherRest: { teacher: '田中' } }
+    const el = renderCell(mk(desk)).querySelector('.sa-student-name')
+    expect(cls(el)).toContain('sa-student-name-warning')
+    expect(cls(el)).not.toContain(MANUAL_ORIGIN_CLASS)
+  })
+  it('生徒: ✖ と講師なしが重なった手入力の生徒は赤で青なし', () => {
+    const el = renderCell(mk(studentDesk(manualStudent({ warning: warnText, warningHighlight: true, warningUnavailableHighlight: true }), ''))).querySelector('.sa-student-name')
+    expect(cls(el)).toContain('sa-student-name-warning')
+    expect(cls(el)).not.toContain(MANUAL_ORIGIN_CLASS)
+  })
+  // 2026-12-22 範囲外の決定・本番 2 校とも該当 0 件: 埋め草の講師欄の机は講師ありの扱いのまま（赤にしない）。
+  it('生徒: 講師欄が埋め草の机の手入力の生徒は青で赤なし', () => {
+    for (const placeholder of DESK_TEACHER_PLACEHOLDER_LABELS) {
+      const el = renderCell(mk(studentDesk(manualStudent(), placeholder))).querySelector('.sa-student-name')
+      expect(cls(el)).toContain(MANUAL_ORIGIN_CLASS)
+      expect(cls(el)).not.toContain('sa-student-name-warning')
+    }
   })
   it('どのケースでも手入力の名前は青か赤のどちらかが付く', () => {
     const cases: Array<[SlotCell, string]> = [

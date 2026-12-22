@@ -14,7 +14,8 @@
 
 ## 未リリース
 
-- fix: 盤面で、講師のいない机に手で置いた生徒名が手入力の青字に隠れて「講師なし」の赤にならなかったのを、赤が勝つように直した（日大前校の依頼・2026-12-22・v1.5.769 の ✖ の赤の続き）。本番 12/21 時点で日大前の今日以降に 2 件（緑が丘 0 件）。表示だけの変更でデータは不変。INV 該当なし（INV-09 の判定は不変・表示の優先だけ）（placementOrigin.ts の shouldShowManualOriginColor の引数を nameWarning に・BoardGrid.tsx・spec-template-conflict-v2 §5・確認リスト ur-2）。
+## v1.5.770 (2026-12-22)
+- fix: 盤面で、講師のいない机に手で置いた生徒名が手入力の青字に隠れて「講師なし」の赤にならなかったのを、赤が勝つように直した（日大前校の依頼・2026-12-22・v1.5.769 の ✖ の赤の続き）。本番 12/21 時点で日大前の今日以降に 2 件（緑が丘 0 件）。講師の休みの机の生徒も同じく赤。表示だけの変更でデータは不変。INV 該当なし（INV-09 の判定は不変・表示の優先だけ）（placementOrigin.ts の shouldShowManualOriginColor の引数を nameWarning に・BoardGrid.tsx・spec-template-conflict-v2 §5・確認リスト ur-2）。
 
 ## v1.5.769 (2026-12-21)
 - fix: 盤面で、講師・生徒が ✖ にしたコマに手で置いた講師名・生徒名が手入力の青字に隠れて赤にならなかったのを、✖ の赤が勝つように直した（日大前校の依頼・2026-12-21）。本番 12/21 時点で日大前は ✖ のコマに講師が入った机 85 件中 83 件が青で隠れていた。表示だけの変更でデータは不変。INV 該当なし（INV-09 の判定は不変・表示の優先だけ）（placementOrigin.ts の shouldShowManualOriginColor・BoardGrid.tsx・spec-template-conflict-v2 §5・確認リスト ur-1）。

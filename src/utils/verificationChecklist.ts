@@ -1045,7 +1045,7 @@ export const VERIFICATION_CHECKLIST: VerificationChecklistDefinition = {
       area: '盤面',
       title: '講師のいない机に手で置いた生徒の名前が赤になる',
       steps: ['コマ表で講師のいない机に、生徒を手で置く'],
-      check: ['生徒名が青ではなく赤', '講師のいる机に手で置いた生徒は今までどおり青'],
+      check: ['生徒名が青ではなく赤', '講師が休みのグレーの机に手で置いた生徒も赤', '講師のいる机に手で置いた生徒は今までどおり青'],
       introducedIn: 'v1.5.770',
     },
   ],
