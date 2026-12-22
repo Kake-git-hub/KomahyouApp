@@ -12,6 +12,7 @@
 - 純関数 `shouldShowManualOriginColor` を `placementOrigin.ts` に置き、`BoardGrid.tsx` の講師名・生徒名の 2 か所から呼ぶ（判定の分散を防ぐ）。
   - 有効（フラグ）かつ手入力のときだけ青。ただし ✖ の警告（講師＝`teacherUnavailableWarning`、生徒＝`warningUnavailableHighlight && warning`）が出ているときは青を付けない。
   - 「講師なし」の赤・メモの警告は従来どおり（青が勝つ）。範囲を広げない。
+    - （2026-12-22 改定: 日大前校の追加依頼で「講師なし」の生徒名も赤が勝つように広げた。生徒名は赤の判定 hasNameWarning をそのまま青の抑止に渡す。正本は spec §5）
 - CSS は触らない（コメントの「青が勝つ」に例外を一言足すだけ）。
 
 ## 作業
