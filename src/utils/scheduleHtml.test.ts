@@ -5974,6 +5974,72 @@ describe('学年ごとの講習期間', () => {
       expect(view.lastRangeUpdate()).toMatchObject({ endDate: '2027-04-14', personId: 's_m3' })
     })
 
+    const m2Payload = () => readPayload(renderStudentScheduleHtml([makeSpringSession()], 's_m2', [], { endDate: '2027-04-07', cellEndDate: '2027-04-11', periodValue: PERIOD_VALUE }))
+    const m3Payload = () => readPayload(renderStudentScheduleHtml([makeSpringSession()], 's_m3', [], { periodValue: PERIOD_VALUE }))
+
+    it('日付を手で変えて「最新表示」を押す前に payload が届いても、手入力の期間のまま(適用済みの講習へ戻さない)', async () => {
+      for (const sessions of [[makeSpringSession()], [makePlainSession()]]) {
+        const view = await openWithControls(sessions, 's_m2')
+        view.choosePeriod()
+        view.choosePerson('s_m2')
+        view.apply()
+        view.setEnd('2027-04-12')
+        const endDate = view.lastRangeUpdate()?.endDate as string
+        await view.receive(readPayload(renderStudentScheduleHtml(sessions, 's_m2', [], { endDate, periodValue: PERIOD_VALUE })))
+        expect(view.range()).toEqual(['2027-03-20', '2027-04-12'])
+        expect(view.period.value).toBe('')
+        view.apply()
+        expect(view.range()).toEqual(['2027-03-20', '2027-04-12'])
+      }
+    })
+
+    it('日付欄を値を変えずに離れてもセレクトは同じ講習のまま・次の中3 で 4/14 まで広がる(値を変えたときは外れる)', async () => {
+      for (const [sessions, m2End] of [[[makeSpringSession()], '2027-04-07'], [[makePlainSession()], '2027-04-14']] as const) {
+        const view = await openWithControls([...sessions], 's_m2')
+        view.choosePeriod()
+        view.choosePerson('s_m2')
+        view.apply()
+        for (const input of [view.start, view.end]) input.dispatchEvent(new view.dom.window.Event('blur'))
+        expect(view.period.value).toBe(PERIOD_VALUE)
+        expect(view.range()).toEqual(['2027-03-20', m2End])
+        view.choosePerson('s_m3')
+        view.apply()
+        expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+        // input が来ないブラウザでも、値が変わっていれば blur で外れる
+        view.end.value = '2027-04-12'
+        view.end.dispatchEvent(new view.dom.window.Event('blur'))
+        expect(view.period.value).toBe('')
+      }
+    })
+
+    it('中3 の payload の直後(同じフレーム)に遅れた中2 の payload が届いても、中3 の分が反映され同期中の表示は消える', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m3')
+      view.choosePeriod()
+      view.choosePerson('s_m2')
+      view.apply()
+      view.choosePerson('s_m3')
+      view.apply()
+      const latest = { ...m3Payload(), classroomName: '中3 の最新' }
+      const win = view.dom.window as unknown as { __applySchedulePayload: (payload: unknown) => void; __showScheduleSyncing: () => void }
+      const overlayHidden = () => (view.document.getElementById('schedule-sync-overlay') as HTMLElement).hidden
+      win.__showScheduleSyncing()
+      expect(overlayHidden()).toBe(false)
+      win.__applySchedulePayload(latest)
+      win.__applySchedulePayload(m2Payload())
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(view.document.title).toContain('中3 の最新')
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+      expect(overlayHidden()).toBe(true)
+
+      // 捨てる payload だけが届いたときも同期中の表示は残らない
+      win.__showScheduleSyncing()
+      expect(overlayHidden()).toBe(false)
+      win.__applySchedulePayload(m2Payload())
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(overlayHidden()).toBe(true)
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+    })
+
     it('中2 の期間を表示していても、全員の印刷と講習集計結果は講習の全体の期間で開く', async () => {
       const view = await openWithControls([makeSpringSession()], 's_m2', { students: [middle3, middle2, lateMiddle2] })
       view.choosePeriod()

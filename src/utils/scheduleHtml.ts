@@ -3140,6 +3140,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
       let appliedEndDate = '';
       let appliedPeriodValue = '';
       let appliedPersonId = '';
+      // 日付欄の、最後に反映した値。blur だけ(値はそのまま)で講習の選択を外さないための比較用。
+      let knownDateInputValues = '';
       let personSelectionLocked = false;
       const pendingUnavailableKeys = new Set();
       const pendingUnavailableTimers = new Map();
@@ -3235,6 +3237,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             input.valueAsDate = parsed;
           }
         }
+        knownDateInputValues = startInput.value + '|' + endInput.value;
       }
 
       function getSharedStorage() {
@@ -6866,6 +6869,13 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         applySalaryOverflowPaging();
       }
 
+      // 学年ごとの期間がある講習では生徒を替えるたびに期間が変わる。前の生徒の(短い)期間で作られた payload が、
+      // 次の生徒へ切り替えたあとに遅れて届いたら捨てる(getPreferredRange で今の生徒の期間が縮むのを防ぐ・今の生徒の分は別に届く)。
+      function isStaleGradePeriodPayload(nextPayload) {
+        return Boolean(findGradePeriodBand(appliedPeriodValue)) && nextPayload.defaultPersonId !== appliedPersonId
+          && (appliedStartDate < nextPayload.availableStartDate || appliedEndDate > nextPayload.availableEndDate);
+      }
+
       function applyIncomingPayload(nextPayload) {
         mergeCachedQrSvg(nextPayload);
         const nextFingerprint = buildPayloadFingerprint(nextPayload);
@@ -6873,6 +6883,9 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         const draftEndDate = endInput.value;
         const draftPeriodValue = periodSelect.value;
         const draftPersonId = personSelect.value;
+        // 日付を手で変えて講習の選択が外れている間(「最新表示」を押す前)は、適用済みの講習へ戻さない(手入力の期間を上書きしない)。
+        const hasManualDateDraft = draftStartDate !== appliedStartDate || draftEndDate !== appliedEndDate;
+        const restoredPeriodValue = draftPeriodValue || (hasManualDateDraft ? '' : appliedPeriodValue);
 
         if (nextFingerprint === payloadFingerprint) {
           DATA = nextPayload;
@@ -6880,10 +6893,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           return;
         }
 
-        // 学年ごとの期間がある講習では生徒を替えるたびに期間が変わる。前の生徒の(短い)期間で作られた payload が、
-        // 次の生徒へ切り替えたあとに遅れて届いたら捨てる(下の getPreferredRange で今の生徒の期間が縮むのを防ぐ・今の生徒の分は別に届く)。
-        if (findGradePeriodBand(appliedPeriodValue) && nextPayload.defaultPersonId !== appliedPersonId
-          && (appliedStartDate < nextPayload.availableStartDate || appliedEndDate > nextPayload.availableEndDate)) return;
+        if (isStaleGradePeriodPayload(nextPayload)) return;
 
         // Auto-switch until the user explicitly applies a person selection.
         var highlightPersonId = nextPayload.highlightedStudentSlot && nextPayload.highlightedStudentSlot.studentId;
@@ -6899,7 +6909,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           DATA = nextPayload;
           payloadFingerprint = nextFingerprint;
           skipNextEquivalentPayload = false;
-          syncPeriodSelectOptions(draftPeriodValue || appliedPeriodValue);
+          syncPeriodSelectOptions(restoredPeriodValue);
           if (draftStartDate) setDateInputValue(startInput, draftStartDate);
           if (draftEndDate) setDateInputValue(endInput, draftEndDate);
           syncPersonSelectOptions(appliedPersonId);
@@ -6920,7 +6930,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         skipNextEquivalentPayload = false;
         DATA = nextPayload;
         payloadFingerprint = nextFingerprint;
-        syncPeriodSelectOptions(draftPeriodValue || appliedPeriodValue);
+        syncPeriodSelectOptions(restoredPeriodValue);
         if (draftStartDate) setDateInputValue(startInput, draftStartDate);
         if (draftEndDate) setDateInputValue(endInput, draftEndDate);
         syncPersonSelectOptions(appliedPersonId);
@@ -6952,6 +6962,11 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
       }
 
       function scheduleIncomingPayload(nextPayload) {
+        // 待ち行列は最後の 1 件だけ残すので、捨てる payload で今の生徒の分を上書きしない(適用時にも判定する)。
+        if (isStaleGradePeriodPayload(nextPayload)) {
+          if (!incomingPayloadJobId) hideScheduleSyncingOverlay();
+          return;
+        }
         pendingIncomingPayload = nextPayload;
         if (incomingPayloadJobId) return;
         if (typeof window.requestAnimationFrame === 'function') {
@@ -7672,7 +7687,12 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
       }
 
       function handleDateInputChange() {
-        syncPeriodSelectOptions('');
+        // 値が実際に変わったときだけ講習の選択を外す(日付欄に触れて離れただけでは外さない)。
+        const dateInputValues = startInput.value + '|' + endInput.value;
+        if (dateInputValues !== knownDateInputValues) {
+          knownDateInputValues = dateInputValues;
+          syncPeriodSelectOptions('');
+        }
         syncPersonSelectOptions(personSelect.value || appliedPersonId);
       }
 
