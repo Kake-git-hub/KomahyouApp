@@ -42,6 +42,15 @@ describe('配布情報の後追い反映(App.tsx → lectureSubmission.ts)', () 
     expect(APP).toContain('students.filter((s) => isStudentEnrolledForLecturePeriod(session, s))')
   })
 
+  it('後追い反映の生徒と講師の両方の項目に、定休日と強制開校日を渡す(提出ページの休校日判定)', () => {
+    expect(APP).toContain('const tokenClosedWeekdays = [...classroomSettings.closedWeekdays]')
+    expect(APP).toContain('const tokenForceOpenDates = [...classroomSettings.forceOpenDates]')
+    const passed = 'holidayDates: tokenHolidayDates, closedWeekdays: tokenClosedWeekdays, forceOpenDates: tokenForceOpenDates,'
+    const pushes = APP.split('\n').filter((line) => line.includes('existingTokenEntries.push({'))
+    expect(pushes).toHaveLength(2)
+    for (const line of pushes) expect(line).toContain(passed)
+  })
+
   it('期間が変わった講習は日程公開の切り替えと同じ所で、その講習の期間で書き直す(updateSubmissionOccupiedSlots 経由・操作中の教室 ID つき)', () => {
     // 2026-12-04 レビュー指摘(INV-08): 前回の記録は開いている教室ごと(教室を切り替えただけでは書き直さない・lecturePeriodChange.test.ts)。
     const call = 'selectLectureSubmissionRewriteSessionIds(previousLectureSubmissionRewriteRef.current, actingClassroomId, specialSessions)'
