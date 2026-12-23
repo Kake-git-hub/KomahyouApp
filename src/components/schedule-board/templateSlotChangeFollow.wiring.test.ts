@@ -2,12 +2,11 @@
 // 時限の追従は computeTemplateDiffApplyForBoard に「保存前のテンプレの行」を渡したときだけ動く（省略すると v1.5.642 までと同じ）。
 // 盤面の保存（試し実行と保存本体が共有する buildTemplateDiffSavePlan）が必ず渡していることを字面で固定する（渡し忘れると黙って追従しない）。
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import type { RegularLessonRow } from '../basic-data/regularLessonModel'
 import { resolveTemplateSlotChange } from './templateTransferFollow'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 describe('時限の追従の配線（決定記録 46）', () => {
   it('盤面のテンプレ保存は保存前のテンプレの行（regularLessons）を previousRegularLessons として渡す', () => {

@@ -192,7 +192,7 @@ function teacherRowId(row) {
 /**
  * 盤面から件数を集める(振替・出自の印・保留・組・同じコマの 2 か所)。
  * ★同じコマの 2 か所の判定は、アプリ側の権威関数 `findDuplicateStudentInCellByKey`
- *   (src/components/schedule-board/ScheduleBoardScreen.tsx・INV-12)の簡略な写し。権威側の判定が変わったら追随する。
+ *   (src/components/schedule-board/boardFoundation.ts・INV-12)の簡略な写し。権威側の判定が変わったら追随する。
  * ★保留(templatePendingDesks)の下段と別の机の上段の重複(docs/spec-template-conflict-v2.md §2-2)は数えない(対象外)。
  *   ここで見るのは盤面の机に置かれた生徒(lesson.studentSlots)同士だけ。
  */

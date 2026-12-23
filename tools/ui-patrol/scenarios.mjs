@@ -764,7 +764,7 @@ export async function attemptStudentMove({ session, driver, app, before, candida
 
 /**
  * 生徒の移動の候補がある最初の週を探す(来週＋3 週先まで)。週ごとに「その週を開く → 読む → その週の事実で候補を選ぶ」。
- * ★アプリは週を開いたときに初めてその週を作る(ScheduleBoardScreen.tsx の週の移動・createBoardWeek)。開く前のデータで選ぶと、
+ * ★アプリは週を開いたときに初めてその週を作る(ScheduleBoardScreen.tsx の週の移動・boardManagedWeek.ts の createBoardWeek)。開く前のデータで選ぶと、
  *   保存済みのデータに来週以降の週が無い教室では候補が 0 になり、開いたときに作り直された席を選ぶこともある(作業 5 修正 2)。
  * 週へ移るだけ(室長の操作だが盤面は変えない)なので操作に数えない。base は最後に開いた週で読んだ状態。
  */

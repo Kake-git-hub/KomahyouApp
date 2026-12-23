@@ -2,19 +2,18 @@
 // 描画は react-dom/server の静的レンダリングで確認し、盤面への配線(PDF 出力の開始/終了で対に更新)は
 // ScheduleBoardScreen.tsx の字面で固定する(描画テスト環境が無いのでソース走査・作法は VerificationChecklistPanel.wiring.test.ts と同じ)。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 import { BusyOverlay } from './BusyOverlay'
+import { readBoardSource } from '../schedule-board/boardSource.fixture'
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 vi.mock('jspdf', () => ({ default: class {} }))
 const { resolveTemplateOverwriteReportLabels } = await import('../../utils/pdf')
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('../schedule-board/ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 describe('BusyOverlay', () => {
   it('message があればスピナーと文言を role=status で描画する', () => {

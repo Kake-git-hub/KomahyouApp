@@ -10,7 +10,7 @@
 //
 // ★組の置き場: 専用の保存項目を足さず、`suppressedRegularLessonOccurrences` に相乗りする（`TEMPLATE_TEACHER__DAY__` と同じ作法）。
 //   この配列は 保存/復元・weekly-parts・Undo/Redo・publish 3 経路・App のダーティ署名・overlay への受け渡しが**既に全経路で通っている**
-//   （新しい項目は約 40 か所の配線が要り、1 つ漏れると組が黙って消える＝ScheduleBoardScreen の buildTemplateTeacherSuppressionKey の注記）。
+//   （新しい項目は約 40 か所の配線が要り、1 つ漏れると組が黙って消える＝boardFoundation.ts の buildTemplateTeacherSuppressionKey の注記）。
 //   第 2 版のテンプレ保存（差分反映）は抑止キーを日付で消さない（消すのは個別に特定したキーだけ）ので、テンプレを反映しても組は残る（4-2）。
 //   休日設定も抑止キーを消さない。キーの形は `WHOLE_DAY_PAIR__<D>__<D'>__0`（4 分割・生徒キーとは形式上一致しない）。
 //

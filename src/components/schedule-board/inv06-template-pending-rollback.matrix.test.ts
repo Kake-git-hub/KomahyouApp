@@ -13,8 +13,6 @@
 //   B: そのテンプレ保存の前後で下段の講習の在庫（台帳＋盤面＋下段の配置）が変わらない。フラグだけで判定する旧経路なら −1。
 //   C: 保留を解消して 0 件になった後は旧経路に戻り、その再マージで席・記録・在庫が変わらない。
 // ============================================================================
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { LectureStockCountMap } from '../../types/appState'
 import type { SlotCell, StudentEntry } from './types'
@@ -31,8 +29,9 @@ import {
 } from './templatePendingDesks'
 import { resolveTemplateReportMode } from './templateDiffApply'
 import * as FX from './templateTransferFollow.fixture'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 const SESSION_ID = 'session-winter'
 /** 下段の講習（講習の未消化から置いた 1 コマ）。生徒 C（fixture の sC）・数学。 */

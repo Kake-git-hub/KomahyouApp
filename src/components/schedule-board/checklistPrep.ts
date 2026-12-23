@@ -522,7 +522,7 @@ type PackedTemplateSlot = {
  * 盤面はテンプレの中身のある机を机番号の順に**詰めて**置く（buildManagedScheduleCellsForRange）。そのため中身のある机の**後ろ**の空き机へ登録すれば、
  * 保存後にその机は盤面の「中身のある机の数」番目（0 始まり）に入り、ほかのテンプレの机の位置は動かない（途中の空き机へ登録すると後ろの机が 1 つずれる）。
  * 盤面のテンプレの机がその並びのとき（並び替えていない・講師を替えていない）だけ使う。並び替えた週の机は差分反映の直前に戻されて手入力の机が動くので使わない。
- * ★この数え方は ScheduleBoardScreen の buildManagedScheduleCellsForRange（テンプレの行を机番号の順に最初の空き机へ詰める）の写し
+ * ★この数え方は boardManagedWeek.ts の buildManagedScheduleCellsForRange（テンプレの行を机番号の順に最初の空き机へ詰める）の写し
  *   （regression-reviewer S-3）。向こうの詰め方を変えたら、ここも直す。食い違いは checklistPrepStage3.test.ts の
  *   「準備 → 実際のテンプレ保存（computeTemplateDiffApplyForBoard）→ 形」のテストが落ちて知らせる（途中の空き机・並び替えた盤面の形も固定）。
  */

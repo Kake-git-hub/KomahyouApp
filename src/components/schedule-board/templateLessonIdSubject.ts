@@ -1,13 +1,13 @@
-// 授業 ID（ScheduleBoardScreen の createManagedStudentEntry が作る `生徒ID_日付_科目`）からテンプレの科目を読む純関数（型以外の依存なし）。
+// 授業 ID（boardManagedWeek.ts の createManagedStudentEntry が作る `生徒ID_日付_科目`）からテンプレの科目を読む純関数（型以外の依存なし）。
 // 2026-11-07: templateDiffApply.ts から移した（wholeDayTransferPair.ts → templateDiffApply.ts → templateConflictRules.ts → makeupStock.ts → wholeDayTransferPair.ts の
 // 循環参照を解消・挙動不変）。templateDiffApply.ts からも再輸出している。
 import type { StudentEntry } from './types'
 
 /**
- * テンプレの通常授業の「テンプレ上の科目」を授業 ID から読む（ScheduleBoardScreen の createManagedStudentEntry が作る `生徒ID_日付_科目`）。
+ * テンプレの通常授業の「テンプレ上の科目」を授業 ID から読む（boardManagedWeek.ts の createManagedStudentEntry が作る `生徒ID_日付_科目`）。
  * 「編集」で科目だけ変えた通常授業（通常 → 通常）は subject が変わっても ID はテンプレのまま残るので、印の無い既存の保存データでも元の科目が読める。
  * 手動追加・ID がテンプレの形でない・ID の日付が違う（その日のテンプレの授業でない）ときは null。
- * 抑止キーの権威関数 resolveSuppressedRegularLessonOccurrenceKeys（ScheduleBoardScreen）と写しのキー外し（templateDiffApply.ts の resolveSameDayMoveCopyKeysToRemove）が共有する（2026-11-07・INV-12）。
+ * 抑止キーの権威関数 resolveSuppressedRegularLessonOccurrenceKeys（boardFoundation.ts）と写しのキー外し（templateDiffApply.ts の resolveSameDayMoveCopyKeysToRemove）が共有する（2026-11-07・INV-12）。
  */
 export function resolveTemplateLessonSubjectFromId(student: Pick<StudentEntry, 'id' | 'managedStudentId' | 'lessonType' | 'manualAdded'>, dateKey: string): string | null {
   if (student.lessonType !== 'regular') return null

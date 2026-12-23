@@ -13,6 +13,7 @@
 ---
 
 ## 未リリース
+- refactor: コマ表ファイルの計算部分の引っ越し 1 段目（土台・作業 7）。週やコマの複製・鍵作り・在庫台帳の足し引き・席の状態などを `boardFoundation.ts`、管理データの週の生成と再マージを `boardManagedWeek.ts` へ、本文を変えずに移した（宣言 157 個・`ScheduleBoardScreen.tsx` は 19360 行 → 16156 行）。元のファイルの export 名は再 export で不変。ソースを読む配線テストは移した先も合わせて読む（`boardSource.fixture.ts`・層の向きは `boardSource.wiring.test.ts` で固定・期待値は変えていない）。挙動は不変（INV-01 / INV-02 / INV-06 / INV-12）
 - chore: コマ表の画面を実際に押すテストに 7 本を追加（生徒の追加・編集・未消化へ戻す・別の週への移動・講師の設定と休み・休日設定と解除・丸ごと振替と解除）。コマ表ファイルの計算部分を別ファイルへ移す前の安全網。アプリのコードは不変（`ScheduleBoardScreen.interaction.test.tsx`・INV-02 / INV-06）。
 
 ## v1.5.773 (2026-12-23)

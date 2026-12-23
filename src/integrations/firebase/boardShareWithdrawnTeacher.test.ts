@@ -5,6 +5,7 @@ import type { SlotCell } from '../../components/schedule-board/types'
 import { isDeskTeacherWithdrawnOnDate, type TeacherRow } from '../../components/basic-data/basicDataModel'
 import { listBoardShareTeacherNames } from '../../components/board-share/boardShareMySchedule'
 import { buildBoardShareTeacherRosterKey, compactBoardSharePayload } from './boardShare'
+import { readBoardSource } from '../../components/schedule-board/boardSource.fixture'
 
 // 講師日程共有(配布用盤面)は退塾日の翌日以降の机の講師名を出さない(docs/spec-schedule-pdf.md §P-9・2026-12-17 オーナー承認「退塾日後は隠す」)。
 // 盤面(ScheduleBoardScreen の displayCells)は以前から表示だけ空にしていたが、共有は盤面の生データから公開していたため
@@ -192,7 +193,7 @@ describe('講師日程共有: 退塾で隠す処理の配線(App・盤面)', () 
   })
 
   it('盤面も同じ関数で講師名を隠す(規則を 2 か所に書かない)', () => {
-    const boardSource = readFileSync(resolve(__dirname, '../../components/schedule-board/ScheduleBoardScreen.tsx'), 'utf8')
+    const boardSource = readBoardSource()
     expect(boardSource).toMatch(/isDeskTeacherWithdrawnOnDate\(teachers, teacherId, teacherName, dateKey\)/)
   })
 

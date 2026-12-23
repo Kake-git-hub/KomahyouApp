@@ -16,6 +16,7 @@ import { buildDeskPickerDesks } from '../schedule-view/scheduleViewMove'
 import { featureRolloutRegistry, isFeatureEnabledForClassroom } from '../../utils/featureRollout'
 import type { StudentRow } from '../basic-data/basicDataModel'
 import type { DeskCell, SlotCell, StudentStatusEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
 describe('featureRollout: transferSourceRestDisplay（振替元「休)」表示）', () => {
   it('全教室で有効（開発用教室で先行 → オーナー指示 2026-10-13 で全教室へ昇格）', () => {
@@ -184,7 +185,7 @@ describe('未消化 origin の射影(toOutstandingMakeupOriginEntries)と在庫�
 
 // 字面ガード(描画テスト環境が無いので wiring テストの作法に合わせる)。
 describe('別タブ日程表の同期は 2 経路とも未消化 origin を渡す(兄弟監査)', () => {
-  const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+  const BOARD_TSX = readBoardSource()
   const APP_TSX = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8')
 
   it('盤面画面は権威関数の射影をそのまま渡す(自前で組み直さない)', () => {

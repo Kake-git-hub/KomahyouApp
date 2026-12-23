@@ -12,8 +12,6 @@
 //   mn-1・tp-66: tp-64 と同じ置き方（(1) の机が講師欄も席も緑 2 行）。
 // あわせて、ほかの生徒の授業・未消化が動かない（INV-06）、後片づけで準備の印の付いたテンプレの講師だけが外れる（INV-02）、
 // 2 回押すと別の机・別の確認用の生徒を使う（INV-12）を固定する。
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
@@ -40,6 +38,7 @@ import { buildTeacherAliasResolver, buildTemplateDiffConfirmDetail } from './tem
 import { VERIFICATION_CHECKLIST, listChecklistPrepFactTokenKeys } from '../../utils/verificationChecklist'
 import { buildTemplatePendingDeskKey, type TemplatePendingDeskMap } from './templatePendingDesks'
 import type { DeskCell, SlotCell, StudentEntry, StudentStatusEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
 // 木曜 2026-10-08 の 5 限（反映開始日 10/7 の翌日）。机 6 つ。テンプレは 机 1=田中＋青木・机 2=鈴木＋馬場・机 3=佐藤だけ・机 4〜6 は空。
 const WEEK_START = '2026-10-05'
@@ -555,7 +554,7 @@ describe('後片づけ: 室長が手を入れたテンプレの準備の机（re
   })
 
   it('テンプレ作成の講師メニュー（変更・削除）は setTemplateEditorDeskTeacher を通す（印を残したまま講師名だけ替えない）', () => {
-    const source = readFileSync(path.resolve(process.cwd(), 'src/components/schedule-board/ScheduleBoardScreen.tsx'), 'utf8')
+    const source = readBoardSource()
     for (const name of ['handleTemplateConfirmTeacher', 'handleTemplateDeleteTeacher']) {
       const start = source.indexOf(`const ${name} = () => {`)
       const body = source.slice(start, source.indexOf('\n  }\n', start))

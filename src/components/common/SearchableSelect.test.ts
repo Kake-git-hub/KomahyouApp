@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import { SearchableSelect } from './SearchableSelect'
+import { readBoardSource } from '../schedule-board/boardSource.fixture'
 
 const readSource = (relativePath: string) => readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8')
 
@@ -49,7 +50,7 @@ describe('SearchableSelect', () => {
 })
 
 describe('生徒・講師を選ぶ画面への配線(すべて虫眼鏡つき)', () => {
-  const board = readSource('../schedule-board/ScheduleBoardScreen.tsx')
+  const board = readBoardSource()
   const groupAttendance = readSource('../schedule-board/GroupAttendanceModal.tsx')
   const backupRestore = readSource('../backup-restore/BackupRestoreScreen.tsx')
   const autoAssign = readSource('../auto-assign-rules/AutoAssignRuleScreen.tsx')

@@ -11,8 +11,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 const SCHEDULE_HTML_TS = readFileSync(fileURLToPath(new URL('../../utils/scheduleHtml.ts', import.meta.url)), 'utf8')
 const APP_TSX = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8')
 

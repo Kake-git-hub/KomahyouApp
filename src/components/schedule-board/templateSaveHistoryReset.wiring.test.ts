@@ -5,11 +5,10 @@
 //   手で置いた講習とテンプレで足した生徒が 1 回の「元に戻す」で一度に消えた)。テンプレ保存はテンプレ定義も変えるので盤面だけ戻すと再マージで
 //   食い違う。保存後は履歴を空にし、戻したいときはテンプレを直して保存し直す運用にする。
 // このテストは ScheduleBoardScreen.tsx の 2 つの保存経路(差分反映／旧方式)の盤面更新の直前で履歴を空にしている配線を固定する。
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from './boardSource.fixture'
 
-const source = readFileSync(resolve(__dirname, 'ScheduleBoardScreen.tsx'), 'utf8')
+const source = readBoardSource()
 
 function sliceBody(start: string, end: string) {
   const startIndex = source.indexOf(start)

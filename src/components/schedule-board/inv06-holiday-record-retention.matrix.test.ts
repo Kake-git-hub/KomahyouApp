@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { StudentRow } from '../basic-data/basicDataModel'
 import type { DeskCell, SlotCell, StudentEntry, StudentStatusEntry } from './types'
@@ -37,6 +35,7 @@ import { buildTemplatePendingDeskKey } from './templatePendingDesks'
 import { settleTemplatePendingDesksAfterCommit } from './templatePendingResolution'
 import * as FX from './templateTransferFollow.fixture'
 import * as pairFx from './wholeDayTransferPair.fixture'
+import { readBoardSource } from './boardSource.fixture'
 
 // ============================================================================
 // INV-06 操作マトリクス（休日設定の「記録保持」・D5 オーナー確定 2026-09-16）
@@ -2084,7 +2083,7 @@ describe('休日設定 × 科目だけ編集したテンプレの授業（2026-1
     }
 
     it('配線: 盤面の休日設定は机の返却の前に collectHolidayTemplateSubjectSuppressions を通し、その抑止で確定する（handleToggleHolidayDate）', () => {
-      const source = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+      const source = readBoardSource()
       const start = source.indexOf('const handleToggleHolidayDate = ')
       const handler = source.slice(start, source.indexOf('\n  const handle', start + 10))
       expect(handler).toMatch(/nextSuppressedMakeupOrigins = collectHolidayTemplateSubjectSuppressions\(\{ cell, suppressedMakeupOrigins: nextSuppressedMakeupOrigins/)

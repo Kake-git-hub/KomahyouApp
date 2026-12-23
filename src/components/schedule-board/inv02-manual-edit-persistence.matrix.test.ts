@@ -51,6 +51,7 @@ import { cleanupChecklistPrepBoard, planChecklistPrepCleanup } from './checklist
 import { buildRegularLessonsFromTemplate, buildTemplateBoardCells, convertTemplateCellsToTemplate, setTemplateEditorDeskTeacher, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
 import { resolveManualTeacherAssignmentSource, setManualTeacherAssignment } from './deskTeacherAssignment'
 import { computeToggleDeskTeacherRest } from './teacherRest'
+import { readBoardSource } from './boardSource.fixture'
 
 // ============================================================================
 // INV-02 操作マトリクステスト（保証: 盤面への手動編集は自動処理で巻き戻らない）
@@ -854,7 +855,7 @@ describe('INV-02 手動編集の永続化マトリクス（自動処理で巻き
   //     別経路（onReplaceRegularLessons）に流れ、盤面の clean 署名経路を通らない。**対象外**。
   // ==========================================================================
   describe('戻す/やり直し/一段スナップショット復元 × 保存済み扱い（U-0・publish の userInitiated 経路）', () => {
-    const boardSource = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+    const boardSource = readBoardSource()
     const appSource = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8')
 
     function sliceFunctionBody(source: string, startMarker: string, endMarker: string): string {
@@ -3473,7 +3474,7 @@ describe('INV-02 × 休日のコマへの配置: 再マージで残れない配�
   })
 
   describe('配線（ScheduleBoardScreen の 5 経路が commit より前にガードを通る）', () => {
-    const boardSource = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+    const boardSource = readBoardSource()
     const bodyOf = (start: string) => {
       const startIndex = boardSource.indexOf(start)
       expect(startIndex, start).toBeGreaterThanOrEqual(0)

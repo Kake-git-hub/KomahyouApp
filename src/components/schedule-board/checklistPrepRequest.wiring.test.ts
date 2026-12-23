@@ -5,12 +5,11 @@
 // - 検証用教室・テンプレ編集中の判断を純関数へ渡す(断る分岐を effect に持たない)。
 // - 置くのは室長の操作と同じ commitWeeks を 1 回(既定引数のまま)。保存は自動でしない。
 // - 保護者連絡(parentAbsenceRequest)とは別の state・別の ref。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 function effectBody(): string {
   const start = BOARD_TSX.indexOf('if (!shouldProcessChecklistPrepRequest(checklistPrepRequest, processedChecklistPrepRequestIdRef.current, {')

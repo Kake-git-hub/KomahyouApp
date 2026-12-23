@@ -4,8 +4,6 @@
 // （描画テスト環境が無い・作法は boardAbsentAndStockPlacement.test.ts と同じ）。
 // INV-02（手入力を消さない・動かさない）／INV-12（配置の一意性・置き方の経路の網羅）。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   buildStudentStatusEntry,
@@ -36,8 +34,9 @@ import { applyChecklistPrepOps, isSeatEmpty } from './checklistPrep'
 import { buildDeskPickerDesks, resolveScheduleViewTargetSeat } from '../schedule-view/scheduleViewMove'
 import * as pairFx from './wholeDayTransferPair.fixture'
 import type { DeskCell, SlotCell, StudentEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 const handlerBody = (name: string) => {
   const start = BOARD_TSX.indexOf(`const ${name} = (`)
   expect(start, name).toBeGreaterThan(0)

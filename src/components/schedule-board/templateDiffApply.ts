@@ -49,12 +49,12 @@ export function resolveTemplateReportMode(active: boolean): 'diff' | 'overwrite'
   return active ? 'diff' : 'overwrite'
 }
 
-// ScheduleBoardScreen の isManagedLesson と同じ判定（parity テストで固定）。
+// boardFoundation.ts の isManagedLesson と同じ判定（parity テストで固定）。
 export function isTemplateManagedLesson(lesson?: DeskLesson) {
   return Boolean(lesson && (lesson.note === '管理データ反映' || lesson.id.startsWith('managed_')))
 }
 
-// ScheduleBoardScreen の buildManagedOccurrenceKey と同じ鍵の形（parity テストで固定）。形を変えるときは両方直す。
+// boardFoundation.ts の buildManagedOccurrenceKey と同じ鍵の形（parity テストで固定）。形を変えるときは両方直す。
 export function buildTemplateOccurrenceKey(student: Pick<StudentEntry, 'managedStudentId' | 'name' | 'subject'>, dateKey: string, slotNumber: number) {
   return `${student.managedStudentId ?? student.name}__${student.subject}__${dateKey}__${slotNumber}`
 }
@@ -166,7 +166,7 @@ export function isSeatReservingStatus(status: StudentStatusKind) {
 
 // 講師の削除記録（tombstone: teacher='' かつ teacherAssignmentSource='deleted'。講習 ID つきも同じ）。Q21-9 例外 2・Q22。
 // ★意味の区別（regression-reviewer N-4）: これは「**講師欄の**削除記録」＝机に生徒が居ても講師欄を削除のまま保ち、印に数える判定。
-//   ScheduleBoardScreen の isDeletedTeacherTombstone（授業なし∧manualTeacher∧deleted）は「**空き机としての** tombstone」＝
+//   boardFoundation.ts の isDeletedTeacherTombstone（授業なし∧manualTeacher∧deleted）は「**空き机としての** tombstone」＝
 //   詰め直し・講習の講師自動割当が空き机とみなさないための判定で、目的が違う。正規の tombstone の授業の無い机では両者が一致する
 //   （templateDiffApply.test.ts で固定）。片方で他方を書くと非正規形の机で挙動が変わるので統一しない。
 export function isTemplateDiffTeacherTombstone(desk: Pick<DeskCell, 'teacher' | 'teacherAssignmentSource'>) {
@@ -699,7 +699,7 @@ function pickSeat(occupancy: SeatOccupancy, preferredIndex: number) {
  * 通常授業（印なし・元の日付へ戻したもの以外）は「管理データが配置を決める」ので落ちる＝管理授業に同居させない。
  * mergeManagedDeskLesson の保持条件（lessonType !== 'regular' || manualAdded || isReturnedToOriginalDate）と同じ判定。
  * dateKey が無いときは、元の日付へ戻したかを判定できないので、印なし・手動追加でない通常授業はすべて落ちる側に倒す（保守的）。
- * ★同じ条件の写しが ScheduleBoardScreen の mergeManagedDeskLesson／mergeManagedWeek（carryover・fallback）にある。
+ * ★同じ条件の写しが boardManagedWeek.ts の mergeManagedDeskLesson／mergeManagedWeek（carryover・fallback）にある。
  *   templateDiffApply.test.ts の parity テストで「管理授業の空いた席に置いて再マージした結果」と突き合わせて固定している。
  */
 export function shouldSeatSurviveRemerge(student: StudentEntry, dateKey?: string) {
@@ -1528,7 +1528,7 @@ function buildDateSlotKey(cell: Pick<SlotCell, 'dateKey' | 'slotNumber'>) {
 
 /**
  * 管理授業の生徒が全員抑止された机の形（講師名は残し、授業と講師の割り当て情報を外す）。
- * 再マージの suppressManagedStudentsInCell（ScheduleBoardScreen.tsx）と差分反映の Q21-11（filterTemplateDeskStudents）の
+ * 再マージの suppressManagedStudentsInCell（boardManagedWeek.ts）と差分反映の Q21-11（filterTemplateDeskStudents）の
  * 両方がこれを呼ぶ。片方だけ形を変えると保存結果が再マージの不動点でなくなる（regression-reviewer L-7・INV-02 / INV-03）。
  */
 export function buildFullySuppressedManagedDesk(desk: DeskCell): DeskCell {
@@ -1545,7 +1545,7 @@ export function buildFullySuppressedManagedDesk(desk: DeskCell): DeskCell {
 
 /**
  * 丸ごと振替の日の「生徒のいない机の講師（テンプレ足場講師）」を落とした形（授業のある机はそのまま）。
- * 再マージの stripTemplateScaffoldTeachers（ScheduleBoardScreen.tsx）と差分反映の Q21-11 の両方がこれを呼ぶ。
+ * 再マージの stripTemplateScaffoldTeachers（boardManagedWeek.ts）と差分反映の Q21-11 の両方がこれを呼ぶ。
  * 再マージは「抑止 → strip」の順なので、Q21-11 で生徒を全員外した机にも strip を当てないと、丸ごと振替の日に
  * 保存結果の講師名が再マージで消える（regression-reviewer L-7 兄弟 1・INV-02 / INV-03）。
  */

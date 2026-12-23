@@ -3,13 +3,12 @@
 // 「その日付に効いていた保存前のテンプレ」を作る。盤面の保存（試し実行と保存本体が共有する buildTemplateDiffSavePlan）が保存前の履歴を渡していることを
 // 字面で固定する（渡し忘れると黙って保存前の行だけになり、保存済みのテンプレが未来の反映日の版だと手入力が講師の机から離れる）。
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
 import { buildRegularLessonsFromTemplate, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
 import { resolveTemplateDiffPreviousRows, selectTemplateDiffPreviousRowsOnDate } from './ScheduleBoardScreen'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 describe('保存前のテンプレの履歴の配線（2026-11-10・INV-02）', () => {
   it('盤面のテンプレ保存は保存**前**の履歴とテンプレ適用前の通常授業を渡す（保存後の nextClassroomSettings ではない）', () => {

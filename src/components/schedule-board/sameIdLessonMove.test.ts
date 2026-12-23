@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { SlotCell, StudentEntry } from './types'
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
@@ -14,6 +12,7 @@ import {
 import { findScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { CLOSED_DAY_STUDENT_SWAP_MESSAGE, resolveStudentMoveClosedDayBlock } from './closedDayPlacementGuard'
 import { findStudentMoveSource, isBoardStudentSeatSelected } from './studentMoveSource'
+import { readBoardSource } from './boardSource.fixture'
 
 // ============================================================================
 // 同じ日・同じ科目のテンプレの授業が 2 コマある生徒（授業の id が同じになる）の移動（INV-02 / INV-11）。
@@ -277,7 +276,7 @@ describe('盤面の選択枠（isBoardStudentSeatSelected）は動かす授業�
 
 // 配線: 盤面の画面関数は React の中なので、選んだ席が移動の各判定へ渡っていることをソースで固定する（templateSlotChangeFollow.wiring.test.ts の作法）。
 describe('配線: 選んだ席を移動の判定へ渡す（同じ id の授業の取り違え防止）', () => {
-  const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+  const BOARD_TSX = readBoardSource()
   const sliceFn = (start: string, end: string) => {
     const from = BOARD_TSX.indexOf(start)
     const to = BOARD_TSX.indexOf(end, from + start.length)

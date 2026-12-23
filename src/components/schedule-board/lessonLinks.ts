@@ -107,7 +107,7 @@ function resolvePlacedLessonLinkKeys(student: LessonLinkStudentEntry, cell: Less
 // 記録が指す元コマのキー(resolveStatusLinkKeys)を、手掛かりの強さごとに分ける(Issue #95)。
 // - slotKeys     … 時限つき(記録の元コマの時限 = 振替コマの makeupSourceLabel の時限)
 // - sameDayKeys  … 同じ日の中で動かした授業の元の時限(sameDayMoveSourceLabel)。振替コマの makeupSourceLabel は動かす前の時限を持つ
-//                  (ScheduleBoardScreen の振替元の時限の決め方)ので、動かした先の時限に載る記録はこちらで当たる。
+//                  (boardFoundation.ts の振替元の時限の決め方)ので、動かした先の時限に載る記録はこちらで当たる。
 // - anyKeys      … 時限なし(従来の拾い直し)
 // - legacyKeys   … 従来の照合順(時限つき → 時限なし)。行き先が決まらない記録を従来どおりに戻すときに使う。
 function resolveStatusLinkKeyTiers(statusEntry: LessonLinkStatusEntry, cell: LessonLinkSlotCell) {

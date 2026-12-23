@@ -50,6 +50,7 @@ import {
   resolveVerificationChecklistItemSendState,
 } from './verificationChecklist'
 import { featureRolloutRegistry, resolveExpectedFeatureScope } from './featureRollout'
+import { readBoardSource } from '../components/schedule-board/boardSource.fixture'
 
 // 書式・進捗のテストは版ごとに変わる実項目に依存させない(第4版で項目が p-2/p-3 だけになり壊れたため固定の項目一覧を使う)。
 const FIXTURE_ITEMS: VerificationChecklistItem[] = [
@@ -1018,7 +1019,7 @@ describe('第111版(2026-11-05・v1.5.691): 11/5 深夜の送信(受付 20261105
   it('v2-1(並び替え・案 A)は第113版で OK(受付 20261105-234131521-0222eafb)として外した。案 A の配線はコードに残る', () => {
     expect(byId.has('v2-1')).toBe(false)
     expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).not.toContain('v2-1')
-    const source = readFileSync(path.resolve(process.cwd(), 'src/components/schedule-board/ScheduleBoardScreen.tsx'), 'utf8')
+    const source = readBoardSource()
     // 案 A の配線: 並び替えはテンプレ由来の机を固定せず(collectTemplateOriginDeskIds は廃止)、差分反映の直前に並びを戻す
     expect(source).not.toContain('collectTemplateOriginDeskIds(cell)')
     expect(source).toContain('restoreTemplateDeskOrderForDiff')

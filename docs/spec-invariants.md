@@ -227,7 +227,7 @@ UX に影響するバグを直したら、以下 4 点を満たして初めて�
   手入力の生徒 S が居て、テンプレでは S が同じコマの別の講師 Y の担当だと、テンプレ保存（何も変えない保存でも）で机の講師 X の名前は残るのに講師の ID が消え、講師日程表の書き出しが
   基本データ行の担当講師（`regularTeacherIds`）と机の講師名の両方へ S を載せ、S が X と Y の 2 人に出ていた。真因は 3 か所（どれか 1 つでも残ると落ちる・再マージで戻る＝INV-03）:
   差分反映でテンプレの生徒が全員置かれない机のテンプレの机は `buildFullySuppressedManagedDesk` で ID を外した講師だけの机になり、その講師を置くと ID なし（`templateConflictRules.ts`）／
-  `alignTeacherIdentityWithRemerge`（`templateDiffApply.ts`）と再マージ `mergeManagedWeek` の「管理授業でない机」の枝（`ScheduleBoardScreen.tsx`・2026-03 由来）が非 manual の講師の ID を外していた。
+  `alignTeacherIdentityWithRemerge`（`templateDiffApply.ts`）と再マージ `mergeManagedWeek` の「管理授業でない机」の枝（`boardManagedWeek.ts`・2026-03 由来）が非 manual の講師の ID を外していた。
   修正: 授業か記録が残る講師名のある机は ID を外さない（再マージ・揃え）。差分反映は同じ講師の ID を元の机（無ければ抑止前のテンプレの同じ机）から写す（`keepTemplateTeacherIdOnKeptDesk`・
   既に ID のある机・別の講師・講師だけの机〔足場〕は変えない）。どの机に誰を置くか・保留・知らせは変えない（本番 2 校の形でテンプレ保存を試算し、差は ID の有無だけと確認）。
   v1.5.388（移動生徒の除外）・v1.5.436（講師名から ID を補う）のガードはそのまま。書き出しの側の守り（講師名から講師が引けるときは `regularTeacherIds` を足さない）は入れていない。
@@ -812,7 +812,7 @@ UX に影響するバグを直したら、以下 4 点を満たして初めて�
     `studentLessonLedger.ts`（台帳に載せない）／`parentSchedule.ts` ＋ `functions/src/generated/` の複製
     （行に出さない・parity テストが門番）／`scheduleHtml.ts`・`scheduleViewData.ts`（回数表・講師日程表・
     給与／交通費・「出欠済み」判定から除外）／`pdf.ts`／`BoardGrid`・`BoardShareScreen`
-    （表示ラベルのみ）／`ScheduleBoardScreen.tsx` の `HOLIDAY_STOCK_RETURNABLE_STATUSES`（**入れない**）・
+    （表示ラベルのみ）／`boardFoundation.ts` の `HOLIDAY_STOCK_RETURNABLE_STATUSES`（**入れない**）・
     `resolveMakeupStatusOriginToMaterialize`（確定対象外）・`materializeDisplacedStatusEntryIntoLedgers`
     （触らない）・`handleClearStudentStatus`（記録を消すだけで台帳を触らない）・
     `computeOutstandingAbsenceOrigins`（数えない）・`collectClearedDayMakeupSuppressions`（抑制を積まない）・

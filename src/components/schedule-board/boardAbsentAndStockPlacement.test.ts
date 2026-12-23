@@ -3,16 +3,15 @@
 //   computeStudentAbsentMark … markStudentAbsentAt（メニューの「休み」・保護者連絡の自動処理）の本体。
 //   computeMakeupStockPlacement … handlePlaceMakeupFromStock（未消化振替の一覧から席へ置く）の本体。
 // あわせて、コマ表の 2 つの経路がこの純関数を通すこと（別実装を持たない）を字面で固定する。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import type { StudentRow } from '../basic-data/basicDataModel'
 import { buildManagedStudentByAnyNameMap, computeMakeupStockPlacement, computeStudentAbsentMark } from './ScheduleBoardScreen'
 import type { MakeupStockEntry } from './makeupStock'
 import type { DeskCell, SlotCell, StudentEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 const students: StudentRow[] = [
   { id: 's1', name: '青木', displayName: '青木', email: '', entryDate: '2025-04-01', withdrawDate: '未定', birthDate: '2012-05-01' },

@@ -2,15 +2,14 @@
 // 描画テスト環境が無いので字面で固定する(作法は ScheduleBoardScreen.featureFlags.wiring.test.ts と同じ)。
 // 判定の中身は lectureCrossSessionAssign.test.ts(純関数)が持つ。ここは「盤面がその 1 本を通しているか」だけを見る(INV-09)。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
 import { featureRolloutRegistry, isFeatureEnabledForClassroom } from '../../utils/featureRollout'
 import { DEVELOPMENT_STATUS_LEDGER } from '../../utils/developmentStatusLedger'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 describe('ほかの講習期間への割振: 盤面の配線', () => {
   it('自動割振の候補の期間は isDateAssignableForLectureItem(extraRanges つき)で絞る', () => {

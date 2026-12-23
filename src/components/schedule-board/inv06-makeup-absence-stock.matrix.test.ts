@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
 import type { RegularLessonRow } from '../basic-data/regularLessonModel'
@@ -18,6 +16,7 @@ import {
 import { applyStudentEdit, applyStudentEditDraft, buildManagedOccurrenceKey, buildStudentEntryFromStatus, buildStudentStatusEntry, prepareStudentForMove, buildManagedScheduleCellsForRange, clearMakeupOrigins, collectClearedDayMakeupSuppressions, computeMakeupStockPlacement, computePendingDeskResolution, computeStudentAbsentMark, computeStudentMove, computeStudentWithdrawSweep, computeTemplateDiffApplyForBoard, reconcileHolidayDeskStockReturns, removeMakeupOrigin, resolveLessonMakeupOriginSlotNumber, resolveSelectedMakeupOrigin, shouldReturnLectureStockOnAbsence, type TemplatePendingResolutionLedgers } from './ScheduleBoardScreen'
 import { buildTemplatePendingDeskKey, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { settleTemplatePendingDesksAfterCommit } from './templatePendingResolution'
+import { readBoardSource } from './boardSource.fixture'
 
 // ============================================================================
 // INV-06 操作マトリクス（生徒を「休み」にしたときの未消化振替の実態一致）
@@ -1962,7 +1961,7 @@ describe('INV-06 経路: 同じ日に同じ科目 2 コマを両方「休み」�
 //          休みが時限ごとに別の振替元になった今、振替を 1 コマ置いて × で消すと、もう 1 コマの休みまで消えてしまう。
 // ============================================================================
 describe('INV-06 兄弟: 格納・単発削除も同じ時限で台帳と抑制を扱う（2026-11-07）', () => {
-  const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+  const BOARD_TSX = readBoardSource()
   const sliceHandler = (name: string) => {
     const start = BOARD_TSX.indexOf(`const ${name} = `)
     expect(start, name).toBeGreaterThan(0)

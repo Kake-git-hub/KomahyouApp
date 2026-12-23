@@ -4,8 +4,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { readBoardSource } from '../components/schedule-board/boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('../components/schedule-board/ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 const SEED_TS = readFileSync(fileURLToPath(new URL('./demoClassroomSeed.ts', import.meta.url)), 'utf8')
 const BASIC_DATA_TSX = readFileSync(fileURLToPath(new URL('../components/basic-data/BasicDataScreen.tsx', import.meta.url)), 'utf8')
 

@@ -2,8 +2,6 @@
 // INV-01（講師帰属の一意）・INV-02（休みの記録は反映で消えない）・INV-03（同じ保存 2 回・再マージ 2 回で不変）。
 // 機能フラグ templateDiffApply が ON の教室の再マージ（templateOriginRules を渡す）と差分反映（computeTemplateDiffApplyForBoard）の両方を通す。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { computePendingTeacherChoice } from './templatePendingResolution'
 import type { TemplatePendingDeskMap } from './templatePendingDesks'
@@ -44,6 +42,7 @@ import { buildTeacherSheetViewModel } from '../../utils/scheduleViewData'
 import { buildParentScheduleView } from '../../utils/parentSchedule'
 import { cloneParentScheduleFixturePayload, PARENT_SCHEDULE_FIXTURE_DEFAULT_RANGE } from '../../utils/parentSchedule.fixture'
 import type { AppSnapshotPayload } from '../../types/appState'
+import { readBoardSource } from './boardSource.fixture'
 
 const WEEK_START = '2026-10-05'
 const WEEK_END = '2026-10-11'
@@ -384,7 +383,7 @@ describe('§9-19 × 保留の講師の採用: 休んだ講師本人を採用し�
     expect(withoutAliases.nextWeeks[0][0].desks[0].teacherRest).toEqual({ teacher: '田中 一郎', teacherId: 't1' })
   })
   it('配線: 盤面の保留の解決は呼び名の対応表を渡す', () => {
-    const board = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+    const board = readBoardSource()
     expect(board).toContain('teacherAliases: params.teacherAliases })')
     expect(board).toContain('      teacherAliases: buildTeacherAliasResolver(teachers),\n    })')
   })

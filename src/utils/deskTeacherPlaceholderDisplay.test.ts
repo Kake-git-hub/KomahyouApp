@@ -14,6 +14,7 @@ import { buildTemplatePendingTeacherChoiceConfirm } from '../components/schedule
 import { buildStudentAssignments, collectStudentAbsenceNotes } from './scheduleViewData'
 import type { SerializedCell } from './scheduleHtml'
 import { buildTemplateDiffStudentNoteLines } from '../components/schedule-board/templateDiffApply'
+import { readBoardSource } from '../components/schedule-board/boardSource.fixture'
 
 const PLACEHOLDERS = [...DESK_TEACHER_PLACEHOLDER_LABELS]
 
@@ -96,7 +97,7 @@ describe('配線（ソースの形で固定する表示箇所）', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
   it('コマ表の操作メッセージの机の呼び名（resolveDeskLabel）と保留メニューの見出しは formatDeskTeacherLabel を通す', () => {
-    const screen = read('../components/schedule-board/ScheduleBoardScreen.tsx')
+    const screen = readBoardSource()
     expect(screen).toContain("return formatDeskTeacherLabel(desk.teacher).trim() || `${deskIndex + 1}机目`")
     expect(screen).toContain("テンプレ ${formatDeskTeacherLabel(templatePendingDeskMenuContext.desk.teacher).trim() || 'なし'}")
   })

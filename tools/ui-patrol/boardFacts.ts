@@ -42,7 +42,7 @@ export type DeskFact = {
    * 室長が講師を消した記録のある机(講師欄が空 ∧ teacherAssignmentSource='deleted')。講習 ID つきも同じ。
    * ★権威は templateDiffApply.ts の isTemplateDiffTeacherTombstone(「講師欄の」削除記録＝机に生徒が居ても講師欄を削除のまま保つ判定。
    *   テンプレ保存〔差分反映〕が「講師を消した机には講師を置かない・テンプレの生徒は置く」を決めるのもこの判定)。
-   *   ScheduleBoardScreen.tsx の isDeletedTeacherTombstone は「授業なし ∧ manualTeacher ∧ deleted」＝空き机としての判定(詰め直し・
+   *   boardFoundation.ts の isDeletedTeacherTombstone は「授業なし ∧ manualTeacher ∧ deleted」＝空き机としての判定(詰め直し・
    *   講習の自動割当用)で、生徒が居る机では偽になるので使わない(両者は別の目的で、templateDiffApply.ts のコメントも統一を禁じている)。
    * ★署名(signature)・changedFields には入れない: 比べる中身を変えない。この印は点検が「なぜ講師がいないか」を読むための注釈で、
    *   保存→読み込み直しで付け直されうる内部の印(teacherAssignmentSource)を比べると「変わった」と誤報するため(origin と同じ考え)。

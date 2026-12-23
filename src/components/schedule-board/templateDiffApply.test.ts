@@ -63,6 +63,7 @@ import { resolveStudentOrigin } from './placementOrigin'
 import { packSortCellDesks, seatSortCells } from './deskSort'
 import * as wd from './wholeDayTransferPair.fixture'
 import { buildWholeDayTransferPairKey } from './wholeDayTransferPair'
+import { readBoardSource } from './boardSource.fixture'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // フィクスチャ（水曜 5 限・机 3 つ。反映日は水曜 2026-10-07。同じ週の月・火は反映日より前）
@@ -1172,7 +1173,7 @@ describe('buildTemplateDiffTemplateCells と再マージの管理セル準備が
   })
 
   it('配線: 差分反映と再マージは共通関数を呼び、抑止・strip を手で写さない', () => {
-    const board = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+    const board = readBoardSource()
     const slice = (start: string, length: number) => {
       const index = board.indexOf(start)
       expect(index).toBeGreaterThanOrEqual(0)
@@ -1197,7 +1198,7 @@ describe('buildTemplateDiffTemplateCells と再マージの管理セル準備が
       expect(index).toBeGreaterThanOrEqual(0)
       return source.slice(index, index + length)
     }
-    const suppressFn = sliceOf(read('./ScheduleBoardScreen.tsx'), 'function suppressManagedStudentsInCell(', 1000)
+    const suppressFn = sliceOf(readBoardSource(), 'function suppressManagedStudentsInCell(', 1000)
     expect(suppressFn).toContain('return buildFullySuppressedManagedDesk(desk)')
     expect(suppressFn).not.toContain('teacherAssignmentTeacherId: undefined')
     const filterFn = sliceOf(read('./templateDiffApply.ts'), 'function filterTemplateDeskStudents(', 1400)
@@ -1205,7 +1206,7 @@ describe('buildTemplateDiffTemplateCells と再マージの管理セル準備が
     expect(filterFn).not.toContain('teacherAssignmentTeacherId: undefined')
     // 兄弟 1: 丸ごと振替の日の足場講師 strip も机 1 つ分の形を共有し、Q21-11 は再マージと同じ順（抑止 → strip）で当てる。
     expect(filterFn).toContain('stripTemplateScaffoldTeacherDesk(suppressed)')
-    const stripFn = sliceOf(read('./ScheduleBoardScreen.tsx'), 'function stripTemplateScaffoldTeachers(', 400)
+    const stripFn = sliceOf(readBoardSource(), 'function stripTemplateScaffoldTeachers(', 400)
     expect(stripFn).toContain('cell.desks.map(stripTemplateScaffoldTeacherDesk)')
     expect(stripFn).not.toContain("teacher: ''")
   })

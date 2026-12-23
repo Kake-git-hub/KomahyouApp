@@ -38,6 +38,7 @@ import { packSortCellDesks } from './deskSort'
 import { BoardGrid } from './BoardGrid'
 import { stripTemplatePendingLowerForPdf } from '../../utils/pdf'
 import { DESK_TEACHER_PLACEHOLDER_LABELS } from '../../utils/deskTeacherLabel'
+import { readBoardSource } from './boardSource.fixture'
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 vi.mock('jspdf', () => ({ default: class {} }))
@@ -154,7 +155,7 @@ describe('1-1・1-2: 置く経路の印', () => {
   })
 
   it('1-1 配線: コマ表の確定（commitWeeks）はフラグ ON の教室だけ印を付け、読み込みも同じ（OFF は保存の形を変えない）', () => {
-    const source = readFileSync(path.resolve(process.cwd(), 'src/components/schedule-board/ScheduleBoardScreen.tsx'), 'utf8')
+    const source = readBoardSource()
     const commit = source.slice(source.indexOf('  const commitWeeks = ('), source.indexOf('    // 操作痕跡(2026-09-04)'))
     expect(commit).toContain('if (templateDiffApplyEnabled) {\n      const stamped = stampPlacementOrigins(nextWeeks, nextTemplatePendingDesks)')
     // N-1(2026-11-08): 読み込みは保留マップの state より前なので、読み込んだ盤面の保留マップで盤面と同じ判定（resolveTemplateDiffApplyActive）をする。
@@ -203,7 +204,7 @@ describe('1-6(改・§9-22 案 A・オーナー決定 2026-11-06): コマ表の�
     expect(sorted[0].lesson?.id).toBe('hand')
     expect(sorted[1].lesson?.id).toBe('managed_a')
   })
-  const source = () => readFileSync(path.resolve(process.cwd(), 'src/components/schedule-board/ScheduleBoardScreen.tsx'), 'utf8')
+  const source = () => readBoardSource()
   it('配線: 盤面の並び替え（handleBoardSort）が固定するのは保留の机だけ（テンプレ由来の机は固定しない・フラグ ON/OFF とも同じ）', () => {
     const text = source()
     const sort = text.slice(text.indexOf('  const handleBoardSort = (mode: BoardSortMode) => {'), text.indexOf('  const handleApplySortMode = (mode: BoardSortMode) => {'))

@@ -297,7 +297,7 @@ export async function runRandomOps({ ctx, io, options, today, weekStart, nextMon
   const pickMenuTeacher = makeMenuTeacherPicker(createSeededRandom((seed + MENU_STREAM) >>> 0), () => io.current.facts)
   const weekDateKeys = weekDateKeysFrom(weekStart)
   const candidateOptions = () => ({ weekDateKeys, todayKey: today, random: pickRandom })
-  // 元に戻すの履歴はアプリと同じ上限まで(ScheduleBoardScreen.tsx の MAX_HISTORY_DEPTH・古いものから捨てる)。束ねた app から読む。
+  // 元に戻すの履歴はアプリと同じ上限まで(boardFoundation.ts の MAX_HISTORY_DEPTH・古いものから捨てる)。束ねた app から読む。
   // 読めなければ流さない(予備の値で流すと、アプリの上限が変わったときに黙って食い違う・手直し 1 Minor-4)。
   const maxUndo = Number(app.MAX_HISTORY_DEPTH)
   if (!Number.isInteger(maxUndo) || maxUndo <= 0) throw new Error('でたらめ操作: 元に戻すの履歴の上限(MAX_HISTORY_DEPTH)を束ねた app から読めません(tools/ui-patrol/entry.ts の再輸出を確かめる)。')

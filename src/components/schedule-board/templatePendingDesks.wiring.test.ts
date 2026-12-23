@@ -27,8 +27,9 @@ import {
   templatePendingDesksForSignature,
   type TemplatePendingDeskMap,
 } from './templatePendingDesks'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 const APP_TSX = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8')
 const WORKSPACE_STORE_TS = readFileSync(fileURLToPath(new URL('../../integrations/firebase/workspaceStore.ts', import.meta.url)), 'utf8')
 const LEDGER_TS = readFileSync(fileURLToPath(new URL('../../utils/studentLessonLedger.ts', import.meta.url)), 'utf8')

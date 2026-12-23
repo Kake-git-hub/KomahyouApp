@@ -9,8 +9,6 @@
 //   tp-72: 動かした A の席に C をテンプレで登録して保存 → C の 1 行・A は元の机。
 //   tp-75: A の振替を手で置いたコマに A をテンプレで登録して保存 → 振替の 1 行のまま・テンプレの机に A は入らない・「詳細」に理由。
 //   v2-6: 振替先 B に C の振替（手入力）・振替元 A に体験 → 丸ごと振替で A の C は休み（+1）・体験は B へ・解除で元どおり。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
@@ -48,8 +46,9 @@ import { VERIFICATION_CHECKLIST, listChecklistPrepFactTokenKeys } from '../../ut
 import { buildTemplatePendingDeskKey, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { settleTemplatePendingDesksAfterCommit } from './templatePendingResolution'
 import type { DeskCell, SlotCell, StudentEntry, StudentStatusEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 // 2 週（10/5〜10/11・10/12〜10/18）。反映開始日 10/7（水）＝準備に使える最初の日は 10/8（木）。
 const WEEKS: Array<[string, string]> = [['2026-10-05', '2026-10-11'], ['2026-10-12', '2026-10-18']]

@@ -5,8 +5,6 @@
 // - 出席にした同席不可の生徒の隣は閉じたまま（出席＝その場に居る・D5 で開くのは休み・振無休・別日へ移動だけ）。
 // INV-09（警告と自動割当の対象の判定を食い違わせない）／INV-06（出席・出席解除の会計の項目は変えない）。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   buildStudentStatusEntry,
@@ -32,8 +30,9 @@ import {
   wouldPlacementBreakNoCompanion,
 } from './noCompanion'
 import type { DeskCell, SlotCell, StudentEntry, StudentStatusKind } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 type Slots = [StudentEntry | null, StudentEntry | null]
 const mk = (id: string, extra: Partial<StudentEntry> = {}): StudentEntry => ({

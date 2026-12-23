@@ -3,8 +3,6 @@
 // 置く・外す・追加と移動を止める判定は純関数（regularLessonTemplate.ts）、席の表示は BoardGrid の静的レンダリング、
 // 盤面 PDF の外しは jsdom、ScheduleBoardScreen の中のメニューの配線は字面で固定する。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath, URL as NodeURL } from 'node:url'
 
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -13,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { clearTemplateEditorNoCompanion, dropTemplateEditorNoCompanionOnStudentChange, resolveTemplateEditorMoveNoCompanionBlock, resolveTemplateEmptySeatClickBlock, setTemplateEditorNoCompanion } from '../regular-template/regularLessonTemplate'
 import { NO_COMPANION_LABEL, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, NO_COMPANION_SEAT_CLASS, isSeatClosedByNoCompanion, wouldPlacementBreakNoCompanion } from './noCompanion'
 import type { DeskCell, SlotCell, StudentEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 vi.mock('jspdf', () => ({ default: class {} }))
@@ -20,7 +19,7 @@ vi.mock('jspdf', () => ({ default: class {} }))
 const { BoardGrid } = await import('./BoardGrid')
 const { stripTemplatePendingLowerForPdf } = await import('../../utils/pdf')
 
-const BOARD_TSX = readFileSync(fileURLToPath(new NodeURL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 function student(id: string, managedStudentId: string, extra: Partial<StudentEntry> = {}): StudentEntry {
   return { id, name: `生徒${managedStudentId}`, managedStudentId, grade: '中1', subject: '数', lessonType: 'regular', teacherType: 'normal', ...extra }

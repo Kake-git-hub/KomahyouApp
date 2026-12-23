@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { buildForcedConstraintScoreParts } from './ScheduleBoardScreen'
+import { readBoardSource } from './boardSource.fixture'
 
 const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8')
-const BOARD = read('./ScheduleBoardScreen.tsx')
+const BOARD = readBoardSource()
 
 describe('盤面: 同コマ重複ブロックの語尾は「できません」(旧「不可です」)', () => {
   it('旧語尾が残っていない', () => {

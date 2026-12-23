@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from '../schedule-board/boardSource.fixture'
 
 const APP_TSX = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8')
 const MAIN_TSX = readFileSync(fileURLToPath(new URL('../../main.tsx', import.meta.url)), 'utf8')
@@ -196,7 +197,7 @@ describe('保護者向け固定QRの配線(App.tsx)', () => {
 // 盤面ツールバー「保護者連絡」ボタン(休み連絡の履歴・2026-09-19 オーナー指示)。
 describe('「保護者連絡」ボタンの配線', () => {
   const TOOLBAR_TSX = readFileSync(fileURLToPath(new URL('../schedule-board/BoardToolbar.tsx', import.meta.url)), 'utf8')
-  const BOARD_TSX = readFileSync(fileURLToPath(new URL('../schedule-board/ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+  const BOARD_TSX = readBoardSource()
   const HISTORY_MODAL_TSX = readFileSync(fileURLToPath(new URL('./ParentContactHistoryModal.tsx', import.meta.url)), 'utf8')
 
   it('ボタンは「通常授業テンプレ作成」のすぐ右(未消化講習の左)にあり、入口が渡されないとき(フラグOFF)は出ない', () => {

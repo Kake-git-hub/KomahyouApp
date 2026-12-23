@@ -352,7 +352,7 @@
   「手動追加講習のため未消化講習には戻していません」で戻さなかったが、日程表では手動追加講習も
   実績 +1・希望数 +1（`buildSerializedScheduleCountAdjustments`）で釣り合っており、休みにすると
   実績だけ −1 になって 希望1・実績0 の1コマが宙に浮いていた。
-- 判定は権威関数 `shouldReturnLectureStockOnAbsence`（`ScheduleBoardScreen.tsx`）に一本化し、
+- 判定は権威関数 `shouldReturnLectureStockOnAbsence`（`boardFoundation.ts`）に一本化し、
   **休み側と休み解除側の両方が同じ関数を使う**。片方だけ広げると解除後に在庫が残って誤増する。
   - ★判定に `specialStockSource`（session / manual）を**使わない**。使うと「手動追加だけ戻らない」例外が復活する。
   - 講習期間（`specialSessionId`）を持たないコマだけ対象外。**手動追加時も講習期間は必須入力**なので

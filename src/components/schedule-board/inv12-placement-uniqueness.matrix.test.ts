@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
 import type { RegularLessonRow } from '../basic-data/regularLessonModel'
@@ -13,6 +11,7 @@ import { resolveSameDayMoveCopyKeysToRemove } from './templateDiffApply'
 import * as FX from './templateTransferFollow.fixture'
 import * as pairFx from './wholeDayTransferPair.fixture'
 import { buildTemplateDuplicateStudentsMessage, findTemplateDuplicateStudents } from './templateEditorGuards'
+import { readBoardSource } from './boardSource.fixture'
 
 // ============================================================================
 // INV-12 操作マトリクス（配置の一意性: 同一生徒を同コマに二重配置しない）
@@ -1225,7 +1224,7 @@ describe('INV-12 × 科目だけ編集したテンプレの授業（フラグ OF
   })
 
   it('配線: 抑止キーを積む・外す経路は権威関数だけを通す（今の科目の 1 本だけを作る内部関数を直接呼ぶ所を増やさない・字面で固定）', () => {
-    const source = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+    const source = readBoardSource()
     // 定義 1・権威関数の中 1・単発削除の時限の決め方（resolveRemovedLessonOccurrenceKeyFor・フラグ ON の 1 本を返す既存の関数）1。
     expect(source.match(/resolveSuppressedRegularLessonOccurrenceKey\(/g)?.length).toBe(3)
     // 休み解除・出席解除（handleClearStudentStatus）は積んだ側と同じ権威関数で外す。

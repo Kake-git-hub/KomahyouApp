@@ -10,13 +10,14 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from '../schedule-board/boardSource.fixture'
 
 const read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8')
 const APP_TSX = read('../../App.tsx')
 const STORE_TS = read('../../integrations/firebase/reportAnswersStore.ts')
 const MODAL_TSX = read('./DeveloperReportModal.tsx')
 const TOOLBAR_TSX = read('../schedule-board/BoardToolbar.tsx')
-const BOARD_SCREEN_TSX = read('../schedule-board/ScheduleBoardScreen.tsx')
+const BOARD_SCREEN_TSX = readBoardSource()
 const ANSWER_SCREEN_TSX = read('../developer-admin/DeveloperReportAnswerScreen.tsx')
 const ADMIN_SCREEN_TSX = read('../developer-admin/DeveloperAdminScreen.tsx')
 const FUNCTIONS_INDEX = read('../../../functions/src/index.ts')

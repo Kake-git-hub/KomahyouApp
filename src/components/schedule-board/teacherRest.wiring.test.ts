@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { DeskCell, SlotCell } from './types'
 import { TEACHER_REST_CELL_CLASS, TEACHER_REST_LABEL_CLASS } from './teacherRest'
+import { readBoardSource } from './boardSource.fixture'
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 vi.mock('jspdf', () => ({ default: class {} }))
@@ -18,7 +19,7 @@ vi.mock('jspdf', () => ({ default: class {} }))
 const { BoardGrid } = await import('./BoardGrid')
 const { stripTemplatePendingLowerForPdf } = await import('../../utils/pdf')
 
-const BOARD_TSX = readFileSync(fileURLToPath(new NodeURL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 const DESK_TEACHER_ASSIGNMENT_TS = readFileSync(fileURLToPath(new NodeURL('./deskTeacherAssignment.ts', import.meta.url)), 'utf8')
 const CHECKLIST_PREP_TS = readFileSync(fileURLToPath(new NodeURL('./checklistPrep.ts', import.meta.url)), 'utf8')
 

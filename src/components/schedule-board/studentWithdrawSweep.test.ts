@@ -27,6 +27,7 @@ import {
   collectStudentWithdrawSweepTargets,
   resolveStudentWithdrawSweepFromDateKey,
 } from './studentWithdrawSweep'
+import { readBoardSource } from './boardSource.fixture'
 
 const YESTERDAY = '2026-09-19'
 const TODAY = '2026-09-20'
@@ -498,7 +499,7 @@ describe('★掃除は再マージ適用後の盤面を土台にする(他の生
 // 落とすと事故になる配線(再マージへ混ぜない・結果を必ず返す・台帳を触らない)を字面で固定する。
 // ---------------------------------------------------------------------------
 // 改行差(Windows の作業ツリー=CRLF / CI=LF)で複数行の字面ガードが割れないよう LF に正規化する(v1.5.553 の CI 赤の再発防止)。
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
+const BOARD_TSX = readBoardSource().replace(/\r\n/g, '\n')
 const APP_TSX = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8')
 const BASIC_TSX = readFileSync(fileURLToPath(new URL('../basic-data/BasicDataScreen.tsx', import.meta.url)), 'utf8')
 

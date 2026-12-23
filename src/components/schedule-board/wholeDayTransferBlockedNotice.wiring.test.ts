@@ -1,11 +1,10 @@
 // 丸ごと振替ができない理由を画面中央のダイアログで出す配線ガード(確認リスト r-2 要改善・2026-09-20)。
 // 上部の状態欄(setStatusMessage)だけだと見落とす、というオーナー指摘。描画テスト環境が無いので字面で固定する。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 describe('丸ごと振替のブロック理由はダイアログで出す', () => {
   it('通知は状態欄とダイアログの両方へ出す 1 本にまとめる', () => {

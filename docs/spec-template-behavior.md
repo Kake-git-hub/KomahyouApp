@@ -310,7 +310,7 @@
   `schedule-registration` は、単独では印にならない（講師の扱いは Q21-9）。
 - 既存の週トリム判定 `weekHasManualBoardData`（`boardWeekTrim.ts`・週単位）とは**目的が違う**（あちらは保守的に「少しでも痕跡があれば保持」で、
   講師の手置きも痕跡に数える）。印の判定をそちらへ寄せたり、そちらを印の判定で置き換えたりしない（週トリムの安全側を崩さない）。
-- **注記（N-4・2026-09-29）：講師の削除記録の判定は 2 本あり、意味が違うので統一しない**。`isDeletedTeacherTombstone`（`ScheduleBoardScreen.tsx`）は
+- **注記（N-4・2026-09-29）：講師の削除記録の判定は 2 本あり、意味が違うので統一しない**。`isDeletedTeacherTombstone`（`boardFoundation.ts`）は
   「**空き机としての** tombstone」＝授業なし ∧ `manualTeacher` ∧ `deleted`（詰め直し・講習の講師自動割当が「この机は削除で空けた席」と読む用）、
   `isTemplateDiffTeacherTombstone`（`templateDiffApply.ts`）は「**講師欄の**削除記録」＝講師が空 ∧ `deleted`（生徒が居ても数える。印・講師の揃えの用）。
   片方へ寄せると、前者は生徒つきの机を空き机と誤読し、後者は削除記録を取りこぼす。両者の関係（前者が真なら後者も真・逆は成り立たない）は

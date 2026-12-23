@@ -1,7 +1,5 @@
 // 段 4「丸ごと振替の付け替え」（docs/spec-template-conflict-v2.md §3・§1-1 #17・§9 決定記録 2・3・12・受け入れ条件 4-1〜4-9）。
 // 在庫中立・休みで +1・不動点・解除・手入力 2 行・別曜日の拒否は INV-06 のマトリクス（inv06-whole-day-transfer.matrix.test.ts「第 2 版」）にも置く。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { SlotCell, StudentEntry, StudentStatusEntry } from './types'
 import {
@@ -31,6 +29,7 @@ import { buildStudentSheetViewModel, countWholeDayPairLessonsFromOutside, isWhol
 import {
   balances, buildBoard, cellAt, D, D2, MONTH_CROSS_WEEKS, pairedOrThrow, pairOf, recordIds, releaseOf, remerge, row, ROWS, save, seatIds, settings, snapshot, SLOT, students, teachers, TODAY,
 } from './wholeDayTransferPair.fixture'
+import { readBoardSource } from './boardSource.fixture'
 
 const KEY = buildWholeDayTransferPairKey(D, D2)
 const baseBoard = () => remerge(buildBoard(), ROWS, [])
@@ -1159,7 +1158,7 @@ describe('監査 要確認-5: フラグを OFF に戻しても、組のある日
     expect(canReleaseWholeDayTransferPair([KEY], D2)).toBe(true)
     expect(canReleaseWholeDayTransferPair([KEY], '2026-10-21')).toBe(false)
     expect(canReleaseWholeDayTransferPair([], D)).toBe(false)
-    const board = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+    const board = readBoardSource()
     expect(board).toContain('{canReleaseWholeDayTransferPair(suppressedRegularLessonOccurrences, dayHeaderMenu.dateKey) ? (')
     expect(board).not.toContain('templateDiffApplyEnabled && findWholeDayTransferPairForDate(')
     // 作るのは ON の教室だけ（OFF は第 1 版の computeWholeDayTransfer のまま）。

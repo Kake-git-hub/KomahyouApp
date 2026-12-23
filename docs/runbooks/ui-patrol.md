@@ -351,7 +351,7 @@ node tools/ui-patrol.mjs --out "$S" --incidents midorigaoka-2026-11-10-template-
 
 | わざと壊した所(1 行) | 型 | 結果 |
 |---|---|---|
-| `ScheduleBoardScreen.tsx` の `reconcileHolidayDeskStockReturns`: 休日の席の授業を返すとき台帳へ振替元を積まない(`appendMakeupOrigin` を外す) | 休日で在庫が戻らない(INV-06) | `[変・新] 休日設定で在庫の増減が仕様と違う: 未消化振替 s112 生 残 0 → 0(増減 0・仕様では +1)`・終了コード 1 |
+| `boardFoundation.ts` の `reconcileHolidayDeskStockReturns`: 休日の席の授業を返すとき台帳へ振替元を積まない(`appendMakeupOrigin` を外す) | 休日で在庫が戻らない(INV-06) | `[変・新] 休日設定で在庫の増減が仕様と違う: 未消化振替 s112 生 残 0 → 0(増減 0・仕様では +1)`・終了コード 1 |
 | `computeWholeDayTransferPairRelease`: 解除で組の鍵を外さない | 解除で元の日へ戻らない(§9-20) | `[変・新] 解除しても操作の前の盤面に戻らない` 22 件(振替元の机の講師・生徒、振替先の机、抑止キー)・終了コード 1 |
 | (参考)`wholeDayTransferPair.ts` の `convertToWholeDayPairStudent`: 振替の振替元の日付を別の日にする | 丸ごと振替で在庫が動く | 所見 0。振替元の無い振替は数え方の上で在庫中立なので残が動かない(在庫 ±0 の点検そのものはユニット〔偽のアプリが在庫を動かす形で stop〕で確かめた) |
 

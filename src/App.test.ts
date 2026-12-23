@@ -5,6 +5,7 @@ import { initialStudents, type StudentRow } from './components/basic-data/basicD
 import type { AppSnapshotPayload, WorkspaceClassroom, WorkspaceSnapshot } from './types/appState'
 import type { SpecialSessionRow } from './components/special-data/specialSessionModel'
 import type { SubmissionChangeEntry } from './integrations/firebase/lectureSubmission'
+import { readBoardSource } from './components/schedule-board/boardSource.fixture'
 
 describe('resolveWorkspaceSyncTargetClassrooms (本番データ混入防止)', () => {
   const cls = (id: string): WorkspaceClassroom => ({
@@ -1062,8 +1063,7 @@ describe('提出用QRの提出で開いている日程表タブを作り直す(q
   })
 
   it('盤面の再マウントでも開いている日程表タブのハンドルを引き継ぐ(null で始めると監視が閉じたと誤判定する)', async () => {
-    const { readFileSync } = await import('node:fs')
-    const board = readFileSync(new URL('./components/schedule-board/ScheduleBoardScreen.tsx', import.meta.url), 'utf8')
+    const board = readBoardSource()
     expect(board).toContain("const studentScheduleWindowRef = useRef<Window | null>(resolveOpenSchedulePopupWindow('student'))")
     expect(board).toContain("const teacherScheduleWindowRef = useRef<Window | null>(resolveOpenSchedulePopupWindow('teacher'))")
   })

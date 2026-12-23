@@ -12,8 +12,9 @@ import { applyLectureGradePeriods, resolveStudentLecturePeriod } from '../specia
 import type { SpecialSessionRow, SpecialSessionStudentInput } from '../special-data/specialSessionModel'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods } from './lectureCrossSessionAssign'
 import { buildLecturePendingItemsByEntryKey, buildLectureStockEntries } from './lectureStock'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 const LEDGER_TS = readFileSync(fileURLToPath(new URL('../../utils/studentLessonLedger.ts', import.meta.url)), 'utf8')
 
 // 2027-03-20 時点で 2011-06-01 生まれ = 中3・2012-06-01 生まれ = 中2

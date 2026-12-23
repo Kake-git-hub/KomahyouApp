@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { excludeWithdrawnStudentStockEntries } from './lectureStock'
+import { readBoardSource } from './boardSource.fixture'
 
 // オーナー指示(2026-09-14): 未消化のまま退塾した生徒を未消化一覧から外す(表示だけ・データは残す)。
 const student = (id: string, withdrawDate = '', birthDate = '2012-05-01', entryDate = '2024-04-01') => ({
@@ -46,7 +46,7 @@ describe('excludeWithdrawnStudentStockEntries', () => {
 })
 
 describe('盤面の配線', () => {
-  const source = readFileSync(new URL('./ScheduleBoardScreen.tsx', import.meta.url), 'utf8')
+  const source = readBoardSource()
 
   it('未消化一覧モーダルとバッジは絞り込み後の一覧を使う', () => {
     expect(source).toContain('visibleLectureStockEntries.length === 0')

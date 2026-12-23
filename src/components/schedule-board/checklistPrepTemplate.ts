@@ -152,7 +152,7 @@ export function isChecklistPrepTemplateSeatTaken(template: RegularLessonTemplate
   return Boolean(findChecklistPrepTemplateDesk(template, dayOfWeek, slotNumber, templateDeskIndex)?.students[seat]?.studentId)
 }
 
-// 盤面のテンプレの授業 id: `managed_${row.id}_${dateKey}`（ScheduleBoardScreen の buildManagedRegularLessonsRange）、
+// 盤面のテンプレの授業 id: `managed_${row.id}_${dateKey}`（boardManagedWeek.ts の buildManagedRegularLessonsRange）、
 // テンプレから作る行の id: `template_${年度}_${曜}_${限}_${机}`（regularLessonTemplate.ts の buildRegularLessonsFromTemplate）。形を変えるときはここも直す。
 const TEMPLATE_MANAGED_LESSON_ID = /^managed_template_\d+_(\d+)_(\d+)_(\d+)_/u
 

@@ -12,8 +12,6 @@
 //   - 下段の移動の出席不可コマ確認の対象・保存前レポートの見出し（Q32-3）。
 //   - いずれも保留マップを渡さない（＝機能フラグ templateDiffApply OFF の教室）ときは従来どおり。
 
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it, vi } from 'vitest'
 import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
@@ -38,12 +36,13 @@ import { settleTemplatePendingDesksAfterCommit } from './templatePendingResoluti
 import { resolveTemplateReportMode } from './templateDiffApply'
 import { collectStudentWithdrawSweepTargets } from './studentWithdrawSweep'
 import { PARENT_ABSENCE_TARGET_PENDING_LOWER_MESSAGE, resolveParentAbsenceTarget } from './parentAbsenceTarget'
+import { readBoardSource } from './boardSource.fixture'
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }))
 vi.mock('jspdf', () => ({ default: class {} }))
 const { buildOverwriteReportHtml, resolveTemplateOverwriteReportLabels } = await import('../../utils/pdf')
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 function sliceBody(source: string, start: string, length: number) {
   const index = source.indexOf(start)

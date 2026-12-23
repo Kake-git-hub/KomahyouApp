@@ -21,6 +21,7 @@ import {
   stripWithdrawnStudentsFromBoardWeek,
   stripWithdrawnStudentsFromTemplateRegularLessons,
 } from './ScheduleBoardScreen'
+import { readBoardSource } from './boardSource.fixture'
 
 const classroomSettings: ClassroomSettings = {
   closedWeekdays: [0],
@@ -312,7 +313,7 @@ describe('講師日程表との一致(INV-01・今日以降に限り机が空に
 })
 
 describe('退塾ボタン/編集の退塾日入力のどちらでも、その場で盤面に反映される配線', () => {
-  const boardSource = readFileSync(new URL('./ScheduleBoardScreen.tsx', import.meta.url), 'utf8')
+  const boardSource = readBoardSource()
   const basicDataSource = readFileSync(new URL('../basic-data/BasicDataScreen.tsx', import.meta.url), 'utf8')
 
   it('名簿(students)変更で走る再マージ effect と、盤面を開いたときの読込が同じ関数(剥がし込み)を通る', () => {

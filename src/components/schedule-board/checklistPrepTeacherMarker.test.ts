@@ -1,8 +1,6 @@
 // 準備で置いた講師の印（checklistPrepTeacher・spec-developer-report §E-2-4-2）を、コマ表で机の講師を動かす・入れ替える・消す・書き換える
 // 経路で**落とす**ことを固定する（主セッションの決定 2026-11-06: 動かした準備の講師は後片づけの対象から外す。動かした先にも元の机にも印を残さない）。
 // 落とさないと、準備の講師を D&D で別の机へ動かしたあと元の机に入った別の手置き講師を後片づけが消す（INV-02）。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
@@ -17,8 +15,9 @@ import {
 import { cleanupChecklistPrepBoard } from './checklistPrepTemplate'
 import { restDeskTeacher } from './teacherRest'
 import type { DeskCell, SlotCell, StudentEntry, StudentStatusEntry } from './types'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 const student = (id: string): StudentEntry => ({ id, name: `生徒${id}`, managedStudentId: id, grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal' })
 const cell = (desks: DeskCell[], isOpenDay = true): SlotCell => ({ id: 'C1', dateKey: '2026-11-19', dayLabel: '木', dateLabel: '11/19', slotLabel: '3限', slotNumber: 3, timeLabel: '', isOpenDay, desks })

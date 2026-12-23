@@ -7,7 +7,7 @@
 // テンプレ編集の「移動」(handleTemplateMoveStudent)は Issue #56 で同コマ重複の検査が配線済みだったが、
 // 「生徒追加」(handleTemplateConfirmAdd)と「生徒変更」(handleTemplateConfirmEdit)には検査が無かった(INV-12 の穴)。
 //
-// 1 席ぶんの検査(追加・変更)は、移動と同じ権威関数 `findDuplicateStudentInCellByKey`(ScheduleBoardScreen.tsx・Issue #56)を
+// 1 席ぶんの検査(追加・変更)は、移動と同じ権威関数 `findDuplicateStudentInCellByKey`(boardFoundation.ts・Issue #56)を
 // そのまま使う(regression-reviewer 指摘: 写しを作ると 6793374 型のずれの温床になる)。ここは保存前の**テンプレ全体**の検査だけ。
 // 純関数だけ(テストで固定: inv12-placement-uniqueness.matrix.test.ts)。生徒の同一性は盤面と同じ
 // 比較キー(resolveStockComparableStudentKey ＝ managedStudentId 優先)を呼び出し側から受け取る。

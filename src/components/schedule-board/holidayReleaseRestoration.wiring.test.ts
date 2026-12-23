@@ -6,12 +6,11 @@
 //   3. 実行前に window.confirm で件数を知らせ、キャンセルなら何もしない。
 //   4. 機能フラグ OFF では復元を走らせない(従来どおりの解除)。
 // 描画テスト環境が無いので字面で固定する(既存の *.wiring.test.ts と同じ作法)。
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8')
+const BOARD_TSX = readBoardSource()
 
 function holidayReleaseBranch() {
   const handlerIndex = BOARD_TSX.indexOf('const handleToggleHolidayDate = (dateKey: string) => {')

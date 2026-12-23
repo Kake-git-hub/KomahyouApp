@@ -21,6 +21,7 @@ import type { StudentRow, TeacherRow } from '../basic-data/basicDataModel'
 import { parseAppSnapshot, serializeAppSnapshot } from '../../data/appSnapshotRepository'
 import { assembleClassroomSnapshotPayload, splitClassroomSnapshotPayload } from '../../utils/classroomSnapshotParts'
 import type { AppSnapshot } from '../../types/appState'
+import { readBoardSource } from '../schedule-board/boardSource.fixture'
 
 vi.mock('../../integrations/firebase/client', () => ({ getFirebaseFirestoreInstance: () => null }))
 
@@ -210,7 +211,7 @@ describe('生徒の提出用QR(発行しない)', () => {
 
 describe('盤面(生徒を講習として足す・未消化講習)', () => {
   it('生徒を講習として足すときの講習の選択肢に講師専用を出さない', () => {
-    const board = readSource('../schedule-board/ScheduleBoardScreen.tsx')
+    const board = readBoardSource()
     expect(board).toMatch(/const addableSpecialSessions = useMemo\(\(\) => \{[\s\S]{0,300}return selectStudentFacingSpecialSessions\(specialSessions\)/)
   })
 

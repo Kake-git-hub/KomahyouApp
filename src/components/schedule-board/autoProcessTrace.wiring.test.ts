@@ -22,8 +22,9 @@ import type { SlotCell } from './types'
 import { buildManagedScheduleCellsForRange, buildRemergeWeeksUpdater, createInitialBoardSnapshot, isSameRemergeTraceInputs, remergeBoardWeeksWithManagedData } from './ScheduleBoardScreen'
 import { summarizeWeeksDiff } from '../../utils/operationTrace'
 import type { PersistedBoardState } from '../../types/appState'
+import { readBoardSource } from './boardSource.fixture'
 
-const BOARD_TSX = readFileSync(fileURLToPath(new URL('./ScheduleBoardScreen.tsx', import.meta.url)), 'utf8').replace(/\r\n/gu, '\n')
+const BOARD_TSX = readBoardSource().replace(/\r\n/gu, '\n')
 const APP_TSX = readFileSync(fileURLToPath(new URL('../../App.tsx', import.meta.url)), 'utf8').replace(/\r\n/gu, '\n')
 
 /** `start` の位置の開き括弧に対応する閉じ括弧までを返す(文字列・テンプレートリテラルの中の括弧は数えない簡易版)。 */
