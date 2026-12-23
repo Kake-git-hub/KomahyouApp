@@ -6186,6 +6186,31 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         return band.startDate + '|' + band.endDate + '|' + band.label;
       }
 
+      // 期間セレクトの値が「学年ごとの期間がある講習」(DATA.studentLecturePeriods に載っている講習)ならその帯を返す(生徒日程表だけ)。
+      // 学年の期間が無い講習・未選択・講師日程表・全員分は null(今までどおりの動き)。
+      function findGradePeriodBand(periodValue) {
+        if (VIEW_TYPE !== 'student' || !periodValue || !DATA.studentLecturePeriods) return null;
+        const band = DATA.periodBands.find((entry) => buildPeriodValue(entry) === periodValue);
+        return band && band.id && DATA.studentLecturePeriods[band.id] ? band : null;
+      }
+
+      // 生徒を選ぶ・全員分を開くときの範囲。日付欄には選んだ生徒の(短い)期間が入っていることがあるので、
+      // 学年ごとの期間がある講習を選んでいる間は講習の全体の期間で見る(前の生徒の期間で一覧から生徒が消えないように)。
+      function resolveSelectionRange(startDate, endDate) {
+        const band = findGradePeriodBand(periodSelect.value);
+        return band ? { startDate: band.startDate, endDate: band.endDate } : { startDate, endDate };
+      }
+
+      // オーナー要望 2026-12-23: 学年ごとの期間がある講習を選んで「最新表示」を押したら、その生徒の講習期間で表示する。
+      // その期間では在籍しない生徒は、別の生徒へ切り替わらないよう全体の期間のまま。
+      function resolveStudentDisplayRange(studentId, selectionRange) {
+        const band = findGradePeriodBand(periodSelect.value);
+        const student = band ? DATA.students.find((entry) => entry.id === studentId) : null;
+        if (!band || !student) return selectionRange;
+        const period = getStudentLecturePeriod(studentId, band);
+        return isStudentVisibleInRange(student, period.startDate, period.endDate) ? period : selectionRange;
+      }
+
       function syncPeriodSelectOptions(preferredValue) {
         const previousValue = preferredValue ?? periodSelect.value;
         const options = ['<option value="">選択してください</option>'];
@@ -6304,8 +6329,12 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
       function syncPersonSelectOptions(preferredPersonId) {
         const draftStartDate = startInput.value || DATA.defaultStartDate || DATA.availableStartDate;
         const draftEndDate = endInput.value || DATA.defaultEndDate || DATA.availableEndDate;
-        const normalizedStartDate = draftStartDate <= draftEndDate ? draftStartDate : draftEndDate;
-        const normalizedEndDate = draftStartDate <= draftEndDate ? draftEndDate : draftStartDate;
+        const selectionRange = resolveSelectionRange(
+          draftStartDate <= draftEndDate ? draftStartDate : draftEndDate,
+          draftStartDate <= draftEndDate ? draftEndDate : draftStartDate,
+        );
+        const normalizedStartDate = selectionRange.startDate;
+        const normalizedEndDate = selectionRange.endDate;
         const people = getFilteredPeople(normalizedStartDate, normalizedEndDate);
         const currentValue = preferredPersonId ?? personSelect.value;
 
@@ -6850,6 +6879,11 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           syncScheduleNoteInputs();
           return;
         }
+
+        // 学年ごとの期間がある講習では生徒を替えるたびに期間が変わる。前の生徒の(短い)期間で作られた payload が、
+        // 次の生徒へ切り替えたあとに遅れて届いたら捨てる(下の getPreferredRange で今の生徒の期間が縮むのを防ぐ・今の生徒の分は別に届く)。
+        if (findGradePeriodBand(appliedPeriodValue) && nextPayload.defaultPersonId !== appliedPersonId
+          && (appliedStartDate < nextPayload.availableStartDate || appliedEndDate > nextPayload.availableEndDate)) return;
 
         // Auto-switch until the user explicitly applies a person selection.
         var highlightPersonId = nextPayload.highlightedStudentSlot && nextPayload.highlightedStudentSlot.studentId;
@@ -7653,10 +7687,12 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
 
       function applyFilters() {
         const draftRange = getDraftRange();
+        const selectionRange = resolveSelectionRange(draftRange.startDate, draftRange.endDate);
         const selectedPersonId = syncPersonSelectOptions(personSelect.value || appliedPersonId)
-          || getDefaultAppliedPersonId(draftRange.startDate, draftRange.endDate);
+          || getDefaultAppliedPersonId(selectionRange.startDate, selectionRange.endDate);
+        const displayRange = resolveStudentDisplayRange(selectedPersonId, selectionRange);
         personSelectionLocked = true;
-        setRangeAndRender(draftRange.startDate, draftRange.endDate, draftRange.periodValue, selectedPersonId);
+        setRangeAndRender(displayRange.startDate, displayRange.endDate, draftRange.periodValue, selectedPersonId);
       }
 
       if (VIEW_TYPE === 'all-student' || VIEW_TYPE === 'all-teacher' || VIEW_TYPE === 'all') {
@@ -8379,6 +8415,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
           if (window.opener && !window.opener.closed) {
             var currentStartDate = (startInput && startInput.value) || appliedStartDate || DATA.defaultStartDate || DATA.availableStartDate;
             var currentEndDate = (endInput && endInput.value) || appliedEndDate || DATA.defaultEndDate || DATA.availableEndDate;
+            // 選んだ生徒の期間で表示していても、全員分は講習の全体の期間で開く。
+            var allRange = resolveSelectionRange(currentStartDate, currentEndDate);
             var allViewType = VIEW_TYPE === 'student' ? 'all-student' : 'all-teacher';
             var targetWindowName = 'schedule-print-all-' + allViewType + '-' + Date.now();
             var targetWindow = window.open('', targetWindowName);
@@ -8390,8 +8428,8 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             window.opener.postMessage({
               type: 'open-all-schedule',
               viewType: allViewType,
-              startDate: currentStartDate,
-              endDate: currentEndDate,
+              startDate: allRange.startDate,
+              endDate: allRange.endDate,
               targetWindowName: targetWindowName,
             }, '*');
           }
@@ -8408,6 +8446,10 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
             currentStartDate = currentEndDate;
             currentEndDate = swap;
           }
+          // 選んだ生徒の期間で表示していても、全生徒の集計は講習の全体の期間で出す。
+          var summaryRange = resolveSelectionRange(currentStartDate, currentEndDate);
+          currentStartDate = summaryRange.startDate;
+          currentEndDate = summaryRange.endDate;
           if (getOverlappingSpecialSessions(currentStartDate, currentEndDate).length === 0) return;
           var summaryHtml = VIEW_TYPE === 'teacher'
             ? buildTeacherLectureSummaryHtml(currentStartDate, currentEndDate)

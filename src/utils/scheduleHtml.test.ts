@@ -5583,7 +5583,9 @@ describe('学年ごとの講習期間', () => {
     return cells
   }
 
-  function renderStudentScheduleHtml(sessions: SpecialSessionRow[], personId: string, holidayDates: string[] = []): string {
+  type RenderOptions = { students?: StudentRow[]; startDate?: string; endDate?: string; cellEndDate?: string; periodValue?: string }
+
+  function renderStudentScheduleHtml(sessions: SpecialSessionRow[], personId: string, holidayDates: string[] = [], options: RenderOptions = {}): string {
     const write = vi.fn()
     const popup = { closed: false, document: { open() {}, write, close() {} }, focus() {}, postMessage() {} } as unknown as Window
     vi.stubGlobal('window', {
@@ -5592,11 +5594,12 @@ describe('学年ごとの講習期間', () => {
       setTimeout: (callback: () => void) => { callback(); return 0 },
     })
     openStudentScheduleHtml({
-      cells: buildSpringCells(holidayDates),
-      students: [middle3, middle2],
+      cells: buildSpringCells(holidayDates).filter((cell) => cell.dateKey <= (options.cellEndDate ?? '2027-04-14')),
+      students: options.students ?? [middle3, middle2],
       regularLessons: [],
-      defaultStartDate: '2027-03-20',
-      defaultEndDate: '2027-04-14',
+      defaultStartDate: options.startDate ?? '2027-03-20',
+      defaultEndDate: options.endDate ?? '2027-04-14',
+      defaultPeriodValue: options.periodValue ?? '',
       defaultPersonId: personId,
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [], holidayDates, forceOpenDates: [] },
@@ -5616,8 +5619,8 @@ describe('学年ごとの講習期間', () => {
   }
 
   // 生成した HTML を jsdom で実際に動かす(埋め込みスクリプトの実体の挙動を固定する)。
-  async function runStudentSchedule(sessions: SpecialSessionRow[], personId: string, holidayDates: string[] = []) {
-    const html = renderStudentScheduleHtml(sessions, personId, holidayDates)
+  async function runStudentSchedule(sessions: SpecialSessionRow[], personId: string, holidayDates: string[] = [], options: RenderOptions = {}) {
+    const html = renderStudentScheduleHtml(sessions, personId, holidayDates, options)
     const jsdomModuleName = 'jsdom'
     const { JSDOM, VirtualConsole } = await import(/* @vite-ignore */ jsdomModuleName)
     const virtualConsole = new VirtualConsole()
@@ -5832,6 +5835,159 @@ describe('学年ごとの講習期間', () => {
     const run = await runStudentSchedule([makeSpringSession()], 's_m2')
     const optionTexts = Array.from(run.document.querySelectorAll('option')).map((option) => option.textContent ?? '')
     expect(optionTexts.some((text) => text.includes('春期講習 (3月20日 - 4月14日)'))).toBe(true)
+  })
+
+  // オーナー要望 2026-12-23: 「講習期間を表示」で学年別期間のある講習を選び、生徒を選んで「最新表示」を押したら、その生徒の期間を表示する。
+  describe('最新表示: 選んだ生徒の講習期間で表示する', () => {
+    const PERIOD_VALUE = '2027-03-20|2027-04-14|春期講習'
+    // 4/10 入塾の中2: 講習の全体の期間では在籍、中2 の期間(〜4/7)では在籍していない
+    const lateMiddle2 = createStudent({ id: 's_late', name: '生徒C', displayName: '生徒C', birthDate: '2012-07-01', entryDate: '2027-04-10' })
+
+    async function openWithControls(sessions: SpecialSessionRow[], personId: string, options: RenderOptions = {}) {
+      const run = await runStudentSchedule(sessions, personId, [], options)
+      expect(run.errors).toEqual([])
+      const byId = <T extends HTMLElement>(id: string) => run.document.getElementById(id) as T
+      const start = byId<HTMLInputElement>('schedule-start-date')
+      const end = byId<HTMLInputElement>('schedule-end-date')
+      const period = byId<HTMLSelectElement>('schedule-period-select')
+      const person = byId<HTMLSelectElement>('schedule-person-select')
+      const fire = (element: HTMLElement, type: string) => element.dispatchEvent(new run.dom.window.Event(type, { bubbles: true }))
+      const postMessage = vi.fn()
+      run.dom.window.opener = { closed: false, postMessage }
+      return {
+        ...run, start, end, period, person, postMessage,
+        choosePeriod: (value = PERIOD_VALUE) => { period.value = value; fire(period, 'change') },
+        choosePerson: (id: string) => { person.value = id; expect(person.value).toBe(id); fire(person, 'change') },
+        setEnd: (value: string) => { end.value = value; fire(end, 'input'); fire(end, 'change') },
+        apply: () => byId('schedule-apply-button').click(),
+        personIds: () => Array.from(person.options).map((option) => option.value),
+        range: () => [start.value, end.value],
+        shownIds: () => Array.from(new Set(Array.from(run.document.querySelectorAll('[data-testid^="student-schedule-cell-s_"]')).map((element) => (element.getAttribute('data-testid') ?? '').match(/^student-schedule-cell-(s_[a-z0-9]+)-/)?.[1]))).filter(Boolean),
+        lastRangeUpdate: () => postMessage.mock.calls.map((call) => call[0] as Record<string, unknown>).filter((message) => message.type === 'schedule-range-update').at(-1),
+        receive: async (payload: unknown) => {
+          run.dom.window.dispatchEvent(new run.dom.window.MessageEvent('message', { data: { type: 'schedule-data-update', viewType: 'student', payload } }))
+          await new Promise((resolve) => setTimeout(resolve, 120))
+        },
+      }
+    }
+
+    it('中2 は 3/20〜4/7、続けて中3 を選ぶと 3/20〜4/14 に広がる(セレクトは同じ講習のまま)', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m3')
+      view.choosePeriod()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+      view.choosePerson('s_m2')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-07'])
+      expect(view.period.value).toBe(PERIOD_VALUE)
+      expect(view.period.selectedOptions[0]?.textContent).toBe('春期講習 (3月20日 - 4月14日)')
+      expect(view.shownIds()).toEqual(['s_m2'])
+      expect(view.cellClass('s_m2', '2027-04-07')).not.toBe('')
+      expect(view.cellClass('s_m2', '2027-04-08')).toBe('')
+      expect(view.lastRangeUpdate()).toMatchObject({ startDate: '2027-03-20', endDate: '2027-04-07', periodValue: PERIOD_VALUE, personId: 's_m2' })
+
+      view.choosePerson('s_m3')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+      expect(view.period.value).toBe(PERIOD_VALUE)
+      expect(view.cellClass('s_m3', '2027-04-14')).not.toBe('')
+
+      // 検索欄の Enter も同じ
+      view.choosePerson('s_m2')
+      view.person.dispatchEvent(new view.dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-07'])
+    })
+
+    it('前の生徒の短い期間で一覧から消えない・自分の期間では在籍しない生徒は全体の期間のまま(別の生徒へ切り替わらない)', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m2', { students: [middle3, middle2, lateMiddle2] })
+      view.choosePeriod()
+      view.choosePerson('s_m2')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-07'])
+      expect(view.personIds()).toContain('s_late')
+      view.choosePerson('s_late')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+      expect(view.person.value).toBe('s_late')
+      expect(view.shownIds()).toEqual(['s_late'])
+    })
+
+    it('日付を手で変えたら手入力の期間のまま(セレクトは空)', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m2')
+      view.choosePeriod()
+      view.setEnd('2027-04-12')
+      expect(view.period.value).toBe('')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-12'])
+      view.choosePerson('s_m3')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-12'])
+    })
+
+    it('学年の期間が無い講習は全体の期間のまま(別の講習に行があっても)', async () => {
+      const summer = makeSpringSession({ id: 'summer', label: '夏期講習', startDate: '2027-07-20', endDate: '2027-08-31', studentBasePeriod: { startDate: '2027-07-20', endDate: '2027-08-20' }, gradePeriods: [{ grades: ['中3'], startDate: '2027-07-20', endDate: '2027-08-31' }] })
+      for (const sessions of [[makePlainSession()], [makePlainSession(), summer]]) {
+        const view = await openWithControls(sessions, 's_m2')
+        view.choosePeriod()
+        view.choosePerson('s_m2')
+        view.apply()
+        expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+        expect(view.period.value).toBe(PERIOD_VALUE)
+      }
+    })
+
+    it('最新表示のあとに本体から届く payload・タブの開き直しでも、縮めた期間とセレクトと QR の講習は変わらない', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m3')
+      view.choosePeriod()
+      view.choosePerson('s_m2')
+      view.apply()
+      const echo = readPayload(renderStudentScheduleHtml([makeSpringSession()], 's_m2', [], { endDate: '2027-04-07', cellEndDate: '2027-04-11', periodValue: PERIOD_VALUE }))
+      expect(echo.qrSessionId).toBe('spring')
+      const countRangeUpdates = () => view.postMessage.mock.calls.filter((call) => (call[0] as { type?: string }).type === 'schedule-range-update').length
+      const notifiedCount = countRangeUpdates()
+      await view.receive(echo)
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-07'])
+      expect(view.period.value).toBe(PERIOD_VALUE)
+      expect(view.person.value).toBe('s_m2')
+      expect(view.shownIds()).toEqual(['s_m2'])
+      expect(countRangeUpdates()).toBe(notifiedCount)
+
+      // 開き直し(本体が保存した範囲を既定値として渡す)
+      const reopened = await openWithControls([makeSpringSession()], 's_m2', { endDate: '2027-04-07', cellEndDate: '2027-04-11', periodValue: PERIOD_VALUE })
+      expect(reopened.range()).toEqual(['2027-03-20', '2027-04-07'])
+      expect(reopened.period.value).toBe(PERIOD_VALUE)
+      reopened.choosePerson('s_m3')
+      reopened.apply()
+      expect(reopened.range()).toEqual(['2027-03-20', '2027-04-14'])
+    })
+
+    it('中2 の短い期間の payload が、中3 へ切り替えたあとに遅れて届いても中3 の期間が縮まない', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m3')
+      view.choosePeriod()
+      view.choosePerson('s_m2')
+      view.apply()
+      view.choosePerson('s_m3')
+      view.apply()
+      await view.receive(readPayload(renderStudentScheduleHtml([makeSpringSession()], 's_m2', [], { endDate: '2027-04-07', cellEndDate: '2027-04-11', periodValue: PERIOD_VALUE })))
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-14'])
+      expect(view.person.value).toBe('s_m3')
+      expect(view.cellClass('s_m3', '2027-04-14')).not.toBe('')
+      expect(view.lastRangeUpdate()).toMatchObject({ endDate: '2027-04-14', personId: 's_m3' })
+    })
+
+    it('中2 の期間を表示していても、全員の印刷と講習集計結果は講習の全体の期間で開く', async () => {
+      const view = await openWithControls([makeSpringSession()], 's_m2', { students: [middle3, middle2, lateMiddle2] })
+      view.choosePeriod()
+      view.choosePerson('s_m2')
+      view.apply()
+      expect(view.range()).toEqual(['2027-03-20', '2027-04-07'])
+      const written: string[] = []
+      view.dom.window.open = (() => ({ document: { open() {}, write(text: string) { written.push(text) }, close() {} } })) as never
+      ;(view.document.getElementById('schedule-lecture-summary-button') as HTMLElement).click()
+      expect(written.join('')).toContain('生徒C')
+      ;(view.document.getElementById('schedule-show-all-button') as HTMLElement).click()
+      const openAll = view.postMessage.mock.calls.map((call) => call[0] as Record<string, unknown>).find((message) => message.type === 'open-all-schedule')
+      expect(openAll).toMatchObject({ viewType: 'all-student', startDate: '2027-03-20', endDate: '2027-04-14' })
+    })
   })
 })
 
