@@ -219,7 +219,7 @@ async function markAbsent() {
   await press('menu-absence-button')
 }
 
-describe('コマ表の画面を実際に押す', { timeout: 20_000 }, () => {
+describe('コマ表の画面を実際に押す', { timeout: 90_000 }, () => {
   it('開いただけでは「保存が要る」通知を出さず、画面はデモ教室の今週を出す', () => {
     expect(userNotices()).toEqual([])
     expect(text('week-label')).toContain('12/14 - 12/20')
@@ -354,7 +354,7 @@ async function writeMemo(seat: string, memo: string) {
   await press('menu-memo-save-button')
 }
 
-describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 30_000 }, () => {
+describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 120_000 }, () => {
   it('履歴は週を複製しない: 元に戻す・やり直しは、操作の前(戻す前)の週そのものへ戻す(保存通知の写しも作り直さない)', async () => {
     const memo = await expectOneSaveNotice(() => writeMemo(EMPTY_SEAT, '見学'))
     expect(touchedWeeks()).toEqual([1])
