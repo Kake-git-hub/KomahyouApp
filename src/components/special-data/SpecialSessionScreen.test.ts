@@ -545,6 +545,18 @@ describe('学年ごとの講習期間', () => {
     expect(monthHeads(rowId)).toEqual(['2026年4月', '2026年5月'])
   })
 
+  it('上のカレンダーの月を送ると、押していない行は一緒に動き、押した行は動かない', () => {
+    renderScreen({ gradePeriodsEnabled: true })
+    click('special-data-toggle-create-button')
+    click('special-data-draft-grade-periods-toggle')
+    for (let count = 0; count < 2; count += 1) click('special-data-draft-grade-period-add')
+    click('special-data-draft-grade-period-1-next-month')
+    const topNext = Array.from(byTestId('special-data-create-form')!.querySelectorAll('button')).find((button) => button.textContent === '次月')!
+    for (let count = 0; count < 2; count += 1) act(() => { topNext.click() })
+    expect(monthHeads('special-data-draft-grade-period-0')).toEqual(['2026年5月', '2026年6月'])
+    expect(monthHeads('special-data-draft-grade-period-1')).toEqual(['2026年4月', '2026年5月'])
+  })
+
   it('行を消しても、残りの行の表示月はずれない', () => {
     renderScreen({ gradePeriodsEnabled: true })
     click('special-data-toggle-create-button')
