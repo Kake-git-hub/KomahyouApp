@@ -10,7 +10,7 @@ metadata:
 
 日大前校の室長報告(2026-07-10)「消した講師が更新で赤く戻る／付けた講師が消えて生徒1人だけ残る」の根本原因。
 
-`ScheduleBoardScreen.tsx` の `mergeManagedWeek`(2568〜, 呼出2419)が盤面を開く/更新するたびに通常授業テンプレを盤面へ**再マージ**する。ここが2方向で講師配置を壊す:
+`boardManagedWeek.ts` の `mergeManagedWeek`が盤面を開く/更新するたびに通常授業テンプレを盤面へ**再マージ**する。ここが2方向で講師配置を壊す:
 - **戻る方向**: テンプレ上の講師を `manualTeacher=false / teacherAssignmentSource=undefined / teacherAssignmentTeacherId=<id>`(=盤面上は `src=-`)で置き直す(2781-2785)。このとき**講習(specialSession)の teacherInputs.unavailableSlots(出勤可否)を一切参照しない**ため、出勤不可(×)の講師が通常コマに置かれ `teacherUnavailableWarning`(赤)になる。消してもテンプレが次の更新で置き直す＝赤く戻る。
 - **消える方向**: 2729行で managed lesson 抑止時に `teacher: desk.manualTeacher ? desk.teacher : ''`。**非manualの講師配置は再マージで消える**→非manualで置いた講師が更新後に消え生徒だけ残る。既知の band-aid コメントが 3619/3686 にあるが漏れている。
   **→ 2026-07-11 実地調査で前提誤りと確定(下記「仕様確定」)。**

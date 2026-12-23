@@ -27,7 +27,8 @@ describe('時限の追従の配線（決定記録 46）', () => {
     // 段 4 §9-21: 盤面全体で付け替えの D の記録を当てる settleWholeDayPairBlockedRecords で包む（中は同じ）。
     expect(body).toContain('slotFollow.weeks.map((week) => settleTemplateDiffWeekWithRemerge(')
     expect(body).toContain('nextPendingDesks: slotFollow.nextPendingDesks,')
-    expect(body).not.toContain('applySameDayMoveCopyNotices(')
+    // 計算を別ファイルへ移して(作業 7)切り出しの範囲が狭まるので、「無いこと」は画面と移した先の全体で調べる。
+    expect(BOARD_TSX).not.toContain('applySameDayMoveCopyNotices(')
     expect(body).toContain('...slotFollow.touchedCellIds')
     // 省略できる手がかり・条件の渡し忘れは黙って効かなくなるので字面で固定（再監査 2026-10-26）。
     expect(body).toContain('templateCells: run.templateCells')

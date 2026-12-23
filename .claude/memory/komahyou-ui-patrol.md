@@ -44,7 +44,7 @@ type: project
   「増えた数＝n」と見て誤報した(日大前の形: 前 30・確認 28・後 28)。点検は `countPendingDesksFrom` で数えて等号(手直し 1)。
 - (台本 d) 講師を替えるときは確かめる日のコマに居ない講師だけ選ぶ(居る講師に替えると点検が素通り・無ければ飛ばす)。足した生徒にその日その時限の削除記録(保存前からの抑止キー)があれば知らせるだけ。
 - (台本 d) 既知の制約: 手入力のある机でテンプレを変える形は未検査(§2-1 と「講師なしは変」の扱いを決めてから)。
-- (台本 d) テンプレ保存の反映(第 2 版)の本体は `templateConflictRules.ts` の `computeTemplateDiffApply`(`ScheduleBoardScreen.tsx` の `runTemplateDiffApplyV2`)。
+- (台本 d) テンプレ保存の反映(第 2 版)の本体は `templateConflictRules.ts` の `computeTemplateDiffApply`(`boardTemplateReapply.ts` の `runTemplateDiffApplyV2`)。
   `templateDiffApply.ts` の `stripUnmarkedRegularStudents`・`resolveTemplateDeskTeacher` を 1 行壊しても巡回の盤面は変わらなかった。講師の置き場は保存後の読み直し(再マージ)が
   通常授業の行から作り直すので、反映の途中の講師の選び方を壊しても室長に見える不具合にならない。「わざと壊す」は盤面に出る所(手入力の拾い上げ・画面の追加)で行う。
 - (台本 d) d だけ流すと(`--scenario d`)1 回目の保存で先の版(反映日が来週より先)の中身も当たり、変わった机にその分が混ざる(注に出る)。ふだんは a のあと。

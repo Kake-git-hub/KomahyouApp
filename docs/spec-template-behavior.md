@@ -622,15 +622,15 @@
   に、「既存を採用」と同じ判定〔同じ日の実配置に同じ生徒×科目が残らなければ −1〕を当てる。確認リスト tp-16）
 - `computePendingDeskCollapse(desk, pending, options)` → `{ ok: true, nextDesk } | { ok: false, reason }`
   （`reason` は `'status-overflow' | 'memo-overflow' | 'duplicate-student' | 'both-rows-live'`。`both-rows-live` は上段・下段の両方に生きている生徒がいて 1 行へ戻せない場合。Q28）
-- `computePendingDeskResolution`（`mode: 'adopt-template' | 'adopt-existing'`。次の机・保留・台帳・在庫処理を返す。Q26-1。**(B) で `ScheduleBoardScreen.tsx` に実装済み**）・
+- `computePendingDeskResolution`（`mode: 'adopt-template' | 'adopt-existing'`。次の机・保留・台帳・在庫処理を返す。Q26-1。**(B) で実装済み・`boardTemplateReapply.ts`**）・
   `computePendingLowerStudentMove`（下段の移動。Q26-8。同 (B) 実装済み）。引数・戻り値の細部は実装に従う。
 - `src/components/schedule-board/templatePendingResolution.ts`（(B)(C) 実装済み・純関数）：バッジ件数（`countTemplatePendingDesksOnBoard`）・保留日判定
   （`resolveTemplatePendingDateBlockReason`）・着地可否（`resolveTemplatePendingLandingBlock`）・生徒メニューの操作決定（`resolveTemplatePendingStudentMenuActions`）・
   下段編集（`removeTemplatePendingLowerStudents` / `removeTemplatePendingLowerMemo`）・1 行へ戻す（`settleTemplatePendingDesk` / `settleTemplatePendingDesksAfterCommit`）。
 - `src/utils/pdf.ts` の `stripTemplatePendingLowerForPdf`（PDF から下段を除く・INV-13）。`deskSort.ts` の `packSortCellDesks(lockedDeskIds)` / `seatSortCells(resolveLockedDeskIds)`（Q31）。
 - テスト：`templatePendingPeripherals.test.ts`（(C) の周辺）・`inv13-template-pending-scope.matrix.test.ts`（92 件）。
-- `ScheduleBoardScreen.tsx` 側の配線：`buildTemplateDiffTemplateCells`（保存するテンプレからコマ別のテンプレ机を組む）・`computeTemplateDiffApplyForBoard`（盤面の状態で `computeTemplateDiffApply` を呼ぶ）・
-  `buildTemplateDiffSavePlan`（保存前の確認文と保存本体が共有する試し実行の結果）・`handleSaveRegularLessonTemplateByDiff`（フラグ ON 時の保存本体。フラグ OFF は従来の `handleSaveRegularLessonTemplate`）。
+- 盤面の側の配線：`buildTemplateDiffTemplateCells`（`boardManagedWeek.ts`・保存するテンプレからコマ別のテンプレ机を組む）・`computeTemplateDiffApplyForBoard`（`boardTemplateReapply.ts`・盤面の状態で `computeTemplateDiffApply` を呼ぶ）・
+  `buildTemplateDiffSavePlan`（`ScheduleBoardScreen.tsx`・保存前の確認文と保存本体が共有する試し実行の結果）・`handleSaveRegularLessonTemplateByDiff`（フラグ ON 時の保存本体。フラグ OFF は従来の `handleSaveRegularLessonTemplate`）。
 
 **受け入れ条件（テスト可能な文）**
 

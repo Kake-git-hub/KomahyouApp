@@ -3,8 +3,8 @@
 //
 // ★台帳（在庫・希望回数・抑止）に触る部分はここに置かない。台帳の会計は既存の権威関数
 //   （reconcileHolidayDeskStockReturns / resolveDeletedStudentCountAccounting / computeStudentMove 等）が
-//   ScheduleBoardScreen.tsx と boardFoundation.ts にあるので、台帳つきの解決（computePendingDeskResolution / computePendingLowerStudentMove）は
-//   画面の側で組み立て、ここは「盤面の机と保留マップの形」だけを扱う（循環 import を避けるため）。
+//   ScheduleBoardScreen.tsx と boardFoundation.ts にあるので、台帳つきの解決（computePendingDeskResolution＝boardTemplateReapply.ts /
+//   computePendingLowerStudentMove＝ScheduleBoardScreen.tsx）は上の層で組み立て、ここは「盤面の机と保留マップの形」だけを扱う（循環 import を避けるため）。
 // ★保留中の下段は盤面画面専用（INV-13）。ここで作る「下段を机へ戻した」結果だけが週データへ入る。
 // ★1 行へ戻す規則は computePendingDeskCollapse（templateDiffApply.ts・Q28）に一本化する。ここで別の合流規則を書かない。
 //
