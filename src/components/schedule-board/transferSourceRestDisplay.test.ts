@@ -74,7 +74,7 @@ describe('机選択モーダル（buildDeskPickerDesks）は表示専用の記�
       id: `status-${status}`,
       studentId: 'student-1',
       sourceManagedLesson: true,
-      name: '大槻 太郎',
+      name: '甲野 太郎',
       managedStudentId: 'student-1',
       grade: '中1',
       subject: '数',
@@ -122,8 +122,8 @@ describe('机選択モーダル（buildDeskPickerDesks）は表示専用の記�
       teacher: '田中講師',
       statusSlots: [statusEntry('absent'), statusEntry('absent-no-makeup')],
     }))[0]!.seats
-    expect(seats[0]!.statusLabel).toBe('休 大槻 太郎')
-    expect(seats[1]!.statusLabel).toBe('振無休 大槻 太郎')
+    expect(seats[0]!.statusLabel).toBe('休 甲野 太郎')
+    expect(seats[1]!.statusLabel).toBe('振無休 甲野 太郎')
   })
 })
 
@@ -134,8 +134,8 @@ describe('未消化 origin の射影(toOutstandingMakeupOriginEntries)と在庫�
   const stockEntry = (overrides: Partial<MakeupStockEntry> = {}): MakeupStockEntry => ({
     key: 'student-1__数',
     studentId: 'student-1',
-    studentName: '大槻 太郎',
-    displayName: '大槻',
+    studentName: '甲野 太郎',
+    displayName: '甲野',
     subject: '数',
     balance: 2,
     autoShortage: 0,
@@ -160,8 +160,8 @@ describe('未消化 origin の射影(toOutstandingMakeupOriginEntries)と在庫�
 
   it('残っている元コマを 1 件 1 行にし、時限不明は slotNumber を省く(照合でワイルドカードにする)', () => {
     expect(toOutstandingMakeupOriginEntries([stockEntry()])).toEqual([
-      { studentKey: 'student-1', studentName: '大槻', subject: '数', dateKey: '2026-08-05', slotNumber: 5 },
-      { studentKey: 'student-1', studentName: '大槻', subject: '数', dateKey: '2026-08-12' },
+      { studentKey: 'student-1', studentName: '甲野', subject: '数', dateKey: '2026-08-05', slotNumber: 5 },
+      { studentKey: 'student-1', studentName: '甲野', subject: '数', dateKey: '2026-08-12' },
     ])
   })
 
@@ -172,11 +172,11 @@ describe('未消化 origin の射影(toOutstandingMakeupOriginEntries)と在庫�
 
   // ★在庫キーがズレると同じ生徒の在庫が別人扱いで分裂する。盤面の resolveBoardStudentStockId と同じ式。
   it('在庫キー解決は 登録名/表示名のどちらからも名簿を引き、名簿外は name:表示名(手動追加は manual: 前置)', () => {
-    const students = [{ id: 'student-1', name: '大槻 太郎', displayName: '大槻' } as StudentRow]
+    const students = [{ id: 'student-1', name: '甲野 太郎', displayName: '甲野' } as StudentRow]
     const resolve = createBoardStudentStockIdResolver(students)
     expect(resolve({ managedStudentId: 'student-1', name: 'なんでも' })).toBe('student-1')
-    expect(resolve({ name: '大槻 太郎' })).toBe('student-1')
-    expect(resolve({ name: '大槻' })).toBe('student-1')
+    expect(resolve({ name: '甲野 太郎' })).toBe('student-1')
+    expect(resolve({ name: '甲野' })).toBe('student-1')
     expect(resolve({ name: '名簿外 花子' })).toBe('name:名簿外 花子')
     expect(resolve({ name: '名簿外 花子', manualAdded: true })).toBe('manual:name:名簿外 花子')
   })

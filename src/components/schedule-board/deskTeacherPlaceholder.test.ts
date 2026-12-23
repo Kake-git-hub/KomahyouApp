@@ -37,7 +37,7 @@ const TODAY_KEY = '2026-10-01'
 const studentRow = (id: string, name: string): StudentRow => ({ id, name, displayName: name, email: `${id}@example.com`, entryDate: '2025-04-01', withdrawDate: '未定', birthDate: '2012-05-01' })
 const teacherRow = (id: string, name: string): TeacherRow => ({ id, name, email: `${id}@example.com`, entryDate: '2025-04-01', withdrawDate: '未定', subjectCapabilities: [{ subject: '数', maxGrade: '高3' }] })
 const students = [studentRow('sC', '千葉'), studentRow('sX', '山田')]
-const teachers = [teacherRow('tB', '倉島')]
+const teachers = [teacherRow('tB', '乙川')]
 const row = (id: string, teacherId: string, student1Id = ''): RegularLessonRow => ({
   id, schoolYear: 2026, teacherId, student1Id, subject1: student1Id ? '数' : '', startDate: '', endDate: '', student2Id: '', subject2: '',
   student2StartDate: '', student2EndDate: '', nextStudent1Id: '', nextSubject1: '', nextStudent2Id: '', nextSubject2: '', dayOfWeek: 3, slotNumber: SLOT,
@@ -57,14 +57,14 @@ describe('埋め草「講師未割当」の判定（権威 1 か所: utils/deskT
     expect(hasRealDeskTeacher(' 講師未設定 ')).toBe(false)
     expect(hasRealDeskTeacher('')).toBe(false)
     expect(hasRealDeskTeacher(undefined)).toBe(false)
-    expect(hasRealDeskTeacher('倉島')).toBe(true)
+    expect(hasRealDeskTeacher('乙川')).toBe(true)
     expect(hasRealDeskTeacher('講師未割当2')).toBe(true)
   })
   it('isPinnedPlaceholderTeacherDesk: 埋め草を手置きの印で固定した机だけ真（本物の手置き講師・印の無い埋め草・削除記録は偽）', () => {
     expect(isPinnedPlaceholderTeacherDesk({ teacher: PLACEHOLDER, manualTeacher: true })).toBe(true)
     expect(isPinnedPlaceholderTeacherDesk({ teacher: PLACEHOLDER, teacherAssignmentSource: 'manual' })).toBe(true)
     expect(isPinnedPlaceholderTeacherDesk({ teacher: PLACEHOLDER })).toBe(false)
-    expect(isPinnedPlaceholderTeacherDesk({ teacher: '倉島', manualTeacher: true })).toBe(false)
+    expect(isPinnedPlaceholderTeacherDesk({ teacher: '乙川', manualTeacher: true })).toBe(false)
     expect(isPinnedPlaceholderTeacherDesk({ teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted' })).toBe(false)
   })
 })
@@ -75,7 +75,7 @@ describe('出自の印（placementOrigin.ts）: 埋め草は手入力の講師�
     expect(resolveDeskTeacherOrigin({ teacher: PLACEHOLDER, manualTeacher: false, teacherAssignmentSource: 'manual' })).toBeNull()
     expect(isManualOriginDeskTeacher({ teacher: PLACEHOLDER, manualTeacher: true })).toBe(false)
     expect(resolveDeskTeacherOrigin({ teacher: PLACEHOLDER })).toBe('template')
-    expect(resolveDeskTeacherOrigin({ teacher: '倉島', manualTeacher: true })).toBe('manual')
+    expect(resolveDeskTeacherOrigin({ teacher: '乙川', manualTeacher: true })).toBe('manual')
   })
 })
 
@@ -122,28 +122,28 @@ describe('再マージ: 既に保存された「固定された埋め草」の�
       expect(remerge(once, templateOriginRules).flat().map((cell) => cell.desks)).toEqual(once.flat().map((cell) => cell.desks))
     }
     // 本物の手置き講師の空き机（生徒を動かして空いた机・v1.5.349）は再マージで消えない。
-    const real = base.map((cell) => (cell.id !== CELL_ID ? cell : { ...cell, desks: [cell.desks[0], { ...cell.desks[1], teacher: '倉島', manualTeacher: true, lesson: undefined }] }))
+    const real = base.map((cell) => (cell.id !== CELL_ID ? cell : { ...cell, desks: [cell.desks[0], { ...cell.desks[1], teacher: '乙川', manualTeacher: true, lesson: undefined }] }))
     const kept = cellOf(remerge([real], false)[0]).desks[1]
-    expect([kept.teacher, kept.manualTeacher]).toEqual(['倉島', true])
+    expect([kept.teacher, kept.manualTeacher]).toEqual(['乙川', true])
   })
 })
 
 describe('講師の D&D（computeTeacherMove）: 埋め草を講師名として文に出さない', () => {
   const desks = (): DeskCell[] => [
-    { id: `${CELL_ID}_desk_1`, teacher: '倉島', manualTeacher: true, teacherAssignmentTeacherId: 'tB', lesson: { id: 'l0', studentSlots: [{ id: 'e0', name: '千葉', managedStudentId: 'sC', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal' } as StudentEntry, null] } },
+    { id: `${CELL_ID}_desk_1`, teacher: '乙川', manualTeacher: true, teacherAssignmentTeacherId: 'tB', lesson: { id: 'l0', studentSlots: [{ id: 'e0', name: '千葉', managedStudentId: 'sC', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal' } as StudentEntry, null] } },
     { id: `${CELL_ID}_desk_2`, teacher: PLACEHOLDER, lesson: { id: 'l1', studentSlots: [{ id: 'e1', name: '山田', managedStudentId: 'sX', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal' } as StudentEntry, null] } },
   ]
   const weeksOf = (deskList: DeskCell[]): SlotCell[][] => [[{ id: CELL_ID, dateKey: DATE, dayLabel: '水', dateLabel: '10/7', slotLabel: '5限', slotNumber: SLOT, timeLabel: '', isOpenDay: true, desks: deskList }]]
-  it('講師の居ない机へ倉島を動かす → 「講師 倉島 を 2机目へ移動しました。」（「講師未割当 と入れ替え」と出さない）', () => {
+  it('講師の居ない机へ乙川を動かす → 「講師 乙川 を 2机目へ移動しました。」（「講師未割当 と入れ替え」と出さない）', () => {
     const result = computeTeacherMove({ weeks: weeksOf(desks()), weekIndex: 0, cellId: CELL_ID, sourceDeskIndex: 0, targetDeskIndex: 1, teachers })
     expect(result.status).toBe('moved')
-    expect(result.message).toBe('講師 倉島 を 2机目へ移動しました。')
+    expect(result.message).toBe('講師 乙川 を 2机目へ移動しました。')
     expect(result.message).not.toContain(PLACEHOLDER)
   })
-  it('講師の居ない机（見た目は空欄）から倉島の机へ動かす → 倉島が講師の居ない机へ移る文（「講師 講師未割当 と 倉島」と出さない）', () => {
+  it('講師の居ない机（見た目は空欄）から乙川の机へ動かす → 乙川が講師の居ない机へ移る文（「講師 講師未割当 と 乙川」と出さない）', () => {
     const result = computeTeacherMove({ weeks: weeksOf(desks()), weekIndex: 0, cellId: CELL_ID, sourceDeskIndex: 1, targetDeskIndex: 0, teachers })
     expect(result.status).toBe('moved')
-    expect(result.message).toBe('講師 倉島 を 2机目へ移動しました。')
+    expect(result.message).toBe('講師 乙川 を 2机目へ移動しました。')
   })
 })
 
@@ -151,15 +151,15 @@ describe('講師の休み・テンプレ保存前レポート: 埋め草は講�
   it('restDeskTeacher: 埋め草の机は休みにできない（null）。本物の講師は従来どおり', () => {
     expect(restDeskTeacher({ id: 'd', teacher: PLACEHOLDER })).toBeNull()
     expect(restDeskTeacher({ id: 'd', teacher: PLACEHOLDER, manualTeacher: true })).toBeNull()
-    expect(restDeskTeacher({ id: 'd', teacher: '倉島', manualTeacher: true })?.teacherRest?.teacher).toBe('倉島')
+    expect(restDeskTeacher({ id: 'd', teacher: '乙川', manualTeacher: true })?.teacherRest?.teacher).toBe('乙川')
   })
   it('collectOverwriteReportRows: 固定された埋め草を「手入力講師」の行に出さない（本物の手置き講師は出す）', () => {
     const weeks: SlotCell[][] = [[{
       id: CELL_ID, dateKey: DATE, dayLabel: '水', dateLabel: '10/7', slotLabel: '5限', slotNumber: SLOT, timeLabel: '', isOpenDay: true,
-      desks: [{ id: 'd1', teacher: PLACEHOLDER, manualTeacher: true }, { id: 'd2', teacher: '倉島', manualTeacher: true }],
+      desks: [{ id: 'd1', teacher: PLACEHOLDER, manualTeacher: true }, { id: 'd2', teacher: '乙川', manualTeacher: true }],
     }]]
     const rows = collectOverwriteReportRows(weeks, '2026-10-01', (name) => name)
-    expect(rows.filter((item) => item.category === '手入力講師').map((item) => item.detail)).toEqual(['倉島'])
+    expect(rows.filter((item) => item.category === '手入力講師').map((item) => item.detail)).toEqual(['乙川'])
   })
 })
 
@@ -180,7 +180,7 @@ describe('講習の講師の自動割当（QR 提出の自己修復）: 埋め�
     const result = reconcileSubmittedTeacherPlacements({ weeks: [[cell]], specialSessions: [session], teachers, students, regularLessons: [], classroomSettings: settings() })
     expect(result.placedCount).toBe(1)
     const desks = result.nextWeeks[0][0].desks
-    expect(desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+    expect(desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
     expect(desks[0].lesson?.studentSlots[0]?.managedStudentId).toBe('sC')
   })
 })
@@ -241,10 +241,10 @@ describe('再マージ: 固定された埋め草のうち外さない形（INV-0
     return (cell?.people ?? []).map((person) => person.name)
   }
 
-  it('講師 D&D の跡: テンプレの倉島（千葉の机）を講師の居ない行の机（山田）へ動かす → 千葉の机に固定された埋め草が残り、再マージ 2 回でも倉島は 1 机だけ（フラグ ON/OFF とも）', () => {
+  it('講師 D&D の跡: テンプレの乙川（千葉の机）を講師の居ない行の机（山田）へ動かす → 千葉の机に固定された埋め草が残り、再マージ 2 回でも乙川は 1 机だけ（フラグ ON/OFF とも）', () => {
     const rows = [row('r0', 'tB', 'sC'), row('r1', '', 'sX')]
     const week = buildWeek(rows)
-    expect(cellOf(week).desks.map((desk) => desk.teacher)).toEqual(['倉島', PLACEHOLDER])
+    expect(cellOf(week).desks.map((desk) => desk.teacher)).toEqual(['乙川', PLACEHOLDER])
     const moved = computeTeacherMove({ weeks: [week], weekIndex: 0, cellId: CELL_ID, sourceDeskIndex: 0, targetDeskIndex: 1, teachers })
     expect(moved.status).toBe('moved')
     if (moved.status !== 'moved') return
@@ -255,7 +255,7 @@ describe('再マージ: 固定された埋め草のうち外さない形（INV-0
       for (const weeks of [once, twice]) {
         const desks = cellOf(weeks[0]).desks
         expect([desks[0].teacher, desks[0].manualTeacher]).toEqual([PLACEHOLDER, true])
-        expect(desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+        expect(desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
         expect(sheet(weeks, rows, 'tB')).toEqual(['山田'])
       }
     }
@@ -278,16 +278,16 @@ describe('再マージ: 固定された埋め草のうち外さない形（INV-0
   // 既知の限界（オーナー判断待ち・2026-11-07 regression-reviewer 指摘 5）: 第 2 版のテンプレ保存は、講師 D&D の跡の固定された埋め草（生徒つき）を
   // 「講師なし」と読む。手で動かした本物の講師が後でそのコマから居なくなると、次のテンプレ保存でテンプレの講師が黙ってその机へ戻る
   // （埋め草の修正の前は、埋め草を手置きの講師と見て緑の 2 行で室長に選ばせていた）。今の挙動をここで固定する。変えるときはオーナーの決定とともにこの行を改める。
-  it('今の挙動（オーナー判断待ち）: D&D の跡の机（千葉）× 倉島がそのコマから居なくなった後のテンプレ保存 → 千葉の机に倉島が戻る（講師欄 2 行にしない）', () => {
+  it('今の挙動（オーナー判断待ち）: D&D の跡の机（千葉）× 乙川がそのコマから居なくなった後のテンプレ保存 → 千葉の机に乙川が戻る（講師欄 2 行にしない）', () => {
     const rows = [row('r0', 'tB', 'sC'), row('r1', '', 'sX')]
     const week = buildWeek(rows)
     const moved = computeTeacherMove({ weeks: [week], weekIndex: 0, cellId: CELL_ID, sourceDeskIndex: 0, targetDeskIndex: 1, teachers })
     if (moved.status !== 'moved') throw new Error('move failed')
-    // 倉島を山田の机から外す（講師欄を空に・削除記録は作らない形＝別のコマへ動かした跡と同じ）
+    // 乙川を山田の机から外す（講師欄を空に・削除記録は作らない形＝別のコマへ動かした跡と同じ）
     const left = moved.nextWeeks.map((weekCells) => weekCells.map((cell) => (cell.id !== CELL_ID ? cell : { ...cell, desks: cell.desks.map((desk, index) => (index === 1 ? { ...desk, teacher: '', manualTeacher: false, teacherAssignmentSource: undefined, teacherAssignmentTeacherId: undefined } : desk)) })))
     const saved = computeTemplateDiffApplyForBoard({ weeks: left, classroomSettings: settings({ templateFreezeBeforeDate: DATE }), teachers, students, regularLessons: rows, effectiveStartDate: DATE, suppressedRegularLessonOccurrences: [], templatePendingDesks: {}, createdAt: '2026-10-07T00:00:00.000Z', manualMakeupAdjustments: {}, scheduleCountAdjustments: [] })
     const desk0 = cellOf(saved.nextWeeks[0]).desks[0]
-    expect([desk0.teacher, Boolean(desk0.manualTeacher)]).toEqual(['倉島', false])
+    expect([desk0.teacher, Boolean(desk0.manualTeacher)]).toEqual(['乙川', false])
     expect(saved.nextPendingDesks).toEqual({})
   })
   it.todo('オーナー判断待ち: D&D の跡の机に、本物の講師が居なくなった後でテンプレの講師が戻るとき、黙って戻すか緑の 2 行で選ばせるか')
@@ -295,7 +295,7 @@ describe('再マージ: 固定された埋め草のうち外さない形（INV-0
 
 // regression-reviewer 指摘 3（2026-11-07）: 置き場所の順番。埋め草だけの机は、本物の講師だけの机より先に使う（本物の講師を上書きしない）。
 describe('講習の講師の自動割当: 机が複数あるコマの置き場所の順番', () => {
-  it('机 0＝本物の講師だけ（講師Z）・机 1＝埋め草だけ・机 2＝千葉 → 倉島は埋め草の机へ。講師Z は残る', () => {
+  it('机 0＝本物の講師だけ（講師Z）・机 1＝埋め草だけ・机 2＝千葉 → 乙川は埋め草の机へ。講師Z は残る', () => {
     const session = {
       id: 'sess1', label: '冬期講習', startDate: DATE, endDate: DATE,
       teacherInputs: { tB: { unavailableSlots: [], countSubmitted: true, updatedAt: '' } },
@@ -312,7 +312,7 @@ describe('講習の講師の自動割当: 机が複数あるコマの置き場�
     const result = reconcileSubmittedTeacherPlacements({ weeks: [[cell]], specialSessions: [session], teachers, students, regularLessons: [], classroomSettings: settings({ deskCount: 3 }) })
     expect(result.placedCount).toBe(1)
     const desks = result.nextWeeks[0][0].desks
-    expect(desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+    expect(desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
     expect(desks.filter((desk) => desk.teacher === '講師Z')).toHaveLength(1)
     expect(desks.find((desk) => desk.lesson)?.lesson?.studentSlots[0]?.managedStudentId).toBe('sC')
   })

@@ -98,20 +98,20 @@ function run(deskCell: DeskCell, roster: Map<string, StudentRow>, ledgers = empt
 }
 
 describe('INV-06 休日化の在庫会計', () => {
-  const roster = makeRoster([['犬飼 凜', 's028']])
+  const roster = makeRoster([['甲野 仁', 's028']])
   const mathKey = buildLectureStockKey('s028', '数', 'sess')
 
   it('★Issue #49: 欠席(absent)の講習を休日化しても在庫へ再+1しない(二重計上しない)', () => {
     // 配置(-1)→欠席(+1・mark-absentが実施)済みで台帳は 0（在庫に1件戻っている状態）。休日化で更に +1 されると二重計上=違反。
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: 0 } }
-    const d = desk({ statusSlots: [sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'absent' }), null] })
+    const d = desk({ statusSlots: [sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'absent' }), null] })
     const result = run(d, roster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0) // ★+1 されない
     expect(result.movedStudentCount).toBe(0)
   })
 
   it('★Issue #49: 欠席(absent)の通常授業を休日化しても振替 origin を二重追加しない', () => {
-    const d = desk({ statusSlots: [{ ...sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: undefined, status: 'absent' }), lessonType: 'regular', specialStockSource: undefined } as StudentStatusEntry, null] })
+    const d = desk({ statusSlots: [{ ...sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: undefined, status: 'absent' }), lessonType: 'regular', specialStockSource: undefined } as StudentStatusEntry, null] })
     const result = run(d, roster)
     expect(Object.keys(result.ledgers.manualMakeupAdjustments)).toHaveLength(0) // 振替 origin を積まない
     expect(result.movedStudentCount).toBe(0)
@@ -120,7 +120,7 @@ describe('INV-06 休日化の在庫会計', () => {
   it('移動済み(moved)の講習を休日化しても在庫を触らない(消化は移動先が保持)', () => {
     // moved マーカーは会計を持たない。移動先の -1 を表す台帳は不変であるべき。
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: -1 } }
-    const d = desk({ statusSlots: [sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'moved' }), null] })
+    const d = desk({ statusSlots: [sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'moved' }), null] })
     const result = run(d, roster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(-1) // 不変
     expect(result.movedStudentCount).toBe(0)
@@ -129,7 +129,7 @@ describe('INV-06 休日化の在庫会計', () => {
   it('★出席(attended)の講習を休日化したら在庫へ +1 戻す(消化-1を孤児化させない=過少計上を防ぐ)', () => {
     // mark-attended は在庫を触らないため配置の -1 が残る。休日で授業が消えるので +1 戻して均衡復帰させる。
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: -1 } }
-    const d = desk({ statusSlots: [sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'attended' }), null] })
+    const d = desk({ statusSlots: [sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'attended' }), null] })
     const result = run(d, roster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0) // -1 → +1 で 0（提出希望数に復帰）
     expect(result.movedStudentCount).toBe(1)
@@ -138,7 +138,7 @@ describe('INV-06 休日化の在庫会計', () => {
   it('★振替なし欠席(absent-no-makeup)の講習を休日化したら在庫へ +1 戻す(過少計上を防ぐ)', () => {
     // mark-absent-no-makeup も在庫を触らないため -1 が残る。休日で授業が消えるので戻す。
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: -1 } }
-    const d = desk({ statusSlots: [sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'absent-no-makeup' }), null] })
+    const d = desk({ statusSlots: [sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'absent-no-makeup' }), null] })
     const result = run(d, roster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0)
     expect(result.movedStudentCount).toBe(1)
@@ -146,14 +146,14 @@ describe('INV-06 休日化の在庫会計', () => {
 
   it('配置(studentSlots)の講習は休日化で在庫へ +1 戻す（正常経路の非回帰）', () => {
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: -1 } } // 配置で -1 済み
-    const d = desk({ lesson: [sessionLesson({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess' }), null] })
+    const d = desk({ lesson: [sessionLesson({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess' }), null] })
     const result = run(d, roster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0) // -1 → +1 で 0（在庫へ戻る）
     expect(result.movedStudentCount).toBe(1)
   })
 
   it('配置(studentSlots)の通常授業は休日化で振替 origin を追加する（正常経路の非回帰）', () => {
-    const d = desk({ lesson: [sessionLesson({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: undefined, lessonType: 'regular', specialStockSource: undefined }), null] })
+    const d = desk({ lesson: [sessionLesson({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: undefined, lessonType: 'regular', specialStockSource: undefined }), null] })
     const result = run(d, roster)
     const makeupKey = Object.keys(result.ledgers.manualMakeupAdjustments)
     expect(makeupKey.length).toBe(1)
@@ -162,24 +162,24 @@ describe('INV-06 休日化の在庫会計', () => {
 
   it('★改名: 配置後に改名(名簿逆引き不可)でも managedStudentId で配置と同じ正準キーに戻す', () => {
     // 名簿は新名しか持たない。盤面コマは旧名を保持し managedStudentId='s028'。
-    const renamedRoster = makeRoster([['犬飼 凛(新)', 's028']])
+    const renamedRoster = makeRoster([['甲野 凛(新)', 's028']])
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: -1 } } // 配置は s028 キーで -1 済み
-    const d = desk({ lesson: [sessionLesson({ name: '犬飼 凜(旧)', managedStudentId: 's028', subject: '数', specialSessionId: 'sess' }), null] })
+    const d = desk({ lesson: [sessionLesson({ name: '甲野 仁(旧)', managedStudentId: 's028', subject: '数', specialSessionId: 'sess' }), null] })
     const result = run(d, renamedRoster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0) // 正準キーへ +1 → 0
     // 旧実装(名前逆引き)なら name:旧名 キーへ +1 され、正準キーは -1 のまま + 幽霊が増える
-    const ghostKey = buildLectureStockKey('name:犬飼 凜(旧)', '数', 'sess')
+    const ghostKey = buildLectureStockKey('name:甲野 仁(旧)', '数', 'sess')
     expect(result.ledgers.manualLectureStockCounts[ghostKey]).toBeUndefined()
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0)
   })
 })
 
 describe('INV-06 休日化の振替(regular)会計と端ケース', () => {
-  const roster = makeRoster([['犬飼 凜', 's028']])
+  const roster = makeRoster([['甲野 仁', 's028']])
   const makeupKey = buildMakeupStockKey('s028', '数')
 
   function regularStatus(status: StudentStatusEntry['status']): StudentStatusEntry {
-    return { ...sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', status }), lessonType: 'regular', specialStockSource: undefined } as StudentStatusEntry
+    return { ...sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', status }), lessonType: 'regular', specialStockSource: undefined } as StudentStatusEntry
   }
 
   it('出席(attended)の通常授業を休日化したら当日 dateKey で振替 origin を1件積む', () => {
@@ -199,7 +199,7 @@ describe('INV-06 休日化の振替(regular)会計と端ケース', () => {
   })
 
   it('配置(studentSlots)の通常授業は元授業日(makeupSourceDate)で origin を積む(statusSlots の当日と区別)', () => {
-    const student = { ...sessionLesson({ name: '犬飼 凜', managedStudentId: 's028', subject: '数' }), lessonType: 'regular', specialStockSource: undefined, makeupSourceDate: '2026-07-25' } as StudentEntry
+    const student = { ...sessionLesson({ name: '甲野 仁', managedStudentId: 's028', subject: '数' }), lessonType: 'regular', specialStockSource: undefined, makeupSourceDate: '2026-07-25' } as StudentEntry
     const result = run(desk({ lesson: [student, null] }), roster)
     expect(result.ledgers.manualMakeupAdjustments[makeupKey]).toEqual([{ dateKey: '2026-07-25' }]) // 当日(2026-08-01)ではない
   })
@@ -221,13 +221,13 @@ describe('INV-06 休日化の振替(regular)会計と端ケース', () => {
   })
 
   it('改名 × statusSlots(attended session): managedStudentId で配置と同じ正準キーへ +1', () => {
-    const renamedRoster = makeRoster([['犬飼 凛(新)', 's028']])
+    const renamedRoster = makeRoster([['甲野 凛(新)', 's028']])
     const mathKey = buildLectureStockKey('s028', '数', 'sess')
     const ledgers = { ...emptyLedgers(), manualLectureStockCounts: { [mathKey]: -1 } }
-    const d = desk({ statusSlots: [sessionStatus({ name: '犬飼 凜(旧)', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'attended' }), null] })
+    const d = desk({ statusSlots: [sessionStatus({ name: '甲野 仁(旧)', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', status: 'attended' }), null] })
     const result = run(d, renamedRoster, ledgers)
     expect(result.ledgers.manualLectureStockCounts[mathKey]).toBe(0)
-    expect(result.ledgers.manualLectureStockCounts[buildLectureStockKey('name:犬飼 凜(旧)', '数', 'sess')]).toBeUndefined()
+    expect(result.ledgers.manualLectureStockCounts[buildLectureStockKey('name:甲野 仁(旧)', '数', 'sess')]).toBeUndefined()
   })
 })
 
@@ -261,7 +261,7 @@ describe('INV-06 退塾日 × 休日の自動振替元(前日=生まれる/当�
   const settings: ClassroomSettings = { closedWeekdays: [], holidayDates: [HOLIDAY], forceOpenDates: [], deskCount: 1 }
   const originsFor = (withdrawDate: string) => computeAutomaticShortageOrigins(
     [lesson],
-    [{ id: 's028', name: '犬飼 凜', displayName: '犬飼', email: '', entryDate: '2025-04-01', withdrawDate, birthDate: '2012-05-01' }],
+    [{ id: 's028', name: '甲野 仁', displayName: '甲野', email: '', entryDate: '2025-04-01', withdrawDate, birthDate: '2012-05-01' }],
     settings,
     new Date('2025-04-10T00:00:00'),
   ).origins
@@ -289,27 +289,27 @@ describe('INV-06 退塾日 × 休日の自動振替元(前日=生まれる/当�
 //   （通常授業すら返さない操作。希望回数 −1 の挙動も不変）。体験（trial）は休日設定でも返さない。
 // ============================================================================
 describe('INV-06 休日化 × 手動追加（休日設定では返す／全コマ削除では返さない・Issue #73）', () => {
-  const roster = makeRoster([['犬飼 凜', 's028']])
+  const roster = makeRoster([['甲野 仁', 's028']])
   const makeupKey = buildMakeupStockKey('s028', '数')
   const lectureKey = buildLectureStockKey('s028', '数', 'sess')
   const DATE = '2026-08-01'
 
   function manualLesson(overrides: Partial<StudentEntry> = {}): StudentEntry {
     return {
-      ...sessionLesson({ name: '犬飼 凜', managedStudentId: 's028', subject: '数' }),
+      ...sessionLesson({ name: '甲野 仁', managedStudentId: 's028', subject: '数' }),
       lessonType: 'regular', specialStockSource: undefined, specialSessionId: undefined, manualAdded: true,
       ...overrides,
     } as StudentEntry
   }
   function manualStatus(status: StudentStatusEntry['status'], overrides: Partial<StudentStatusEntry> = {}): StudentStatusEntry {
     return {
-      ...sessionStatus({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', status }),
+      ...sessionStatus({ name: '甲野 仁', managedStudentId: 's028', subject: '数', status }),
       lessonType: 'regular', specialStockSource: undefined, specialSessionId: undefined, manualAdded: true,
       ...overrides,
     } as StudentStatusEntry
   }
   function manualLecture(overrides: Partial<StudentEntry> = {}): StudentEntry {
-    return sessionLesson({ id: 'manual_lecture', name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', specialStockSource: 'manual', manualAdded: true, ...overrides })
+    return sessionLesson({ id: 'manual_lecture', name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', specialStockSource: 'manual', manualAdded: true, ...overrides })
   }
   function runHoliday(
     deskCell: DeskCell,
@@ -383,7 +383,7 @@ describe('INV-06 休日化 × 手動追加（休日設定では返す／全コ�
   })
 
   it('★T-4 同じ生徒×科目でテンプレの通常授業(1限)と手動追加(3限)が同じ日に並ぶ: origin は 2 件(テンプレ=時限なし・手動追加=時限つき)', () => {
-    const template = { ...sessionLesson({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: undefined }), id: 'template_entry', lessonType: 'regular', specialStockSource: undefined } as StudentEntry
+    const template = { ...sessionLesson({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: undefined }), id: 'template_entry', lessonType: 'regular', specialStockSource: undefined } as StudentEntry
     const first = runHoliday(desk({ lesson: [template, null] }), emptyLedgers(), { includeManualAddedLessons: true, cellSlotNumber: 1 })
     const second = runHoliday(desk({ lesson: [manualLesson({ id: 'manual_entry' }), null] }), first.ledgers as ReturnType<typeof emptyLedgers>, { includeManualAddedLessons: true, cellSlotNumber: 3 })
     expect(second.ledgers.manualMakeupAdjustments[makeupKey]).toEqual([{ dateKey: DATE }, { dateKey: DATE, slotNumber: 3 }])
@@ -397,14 +397,14 @@ describe('INV-06 休日化 × 手動追加（休日設定では返す／全コ�
   //   同じ日の時限なし 2 件も Set で 1 件になる。手動追加を時限なしで積むと、どちらの構成でも残 1 になり #73 と同じ「入らない」が再発する。
   describe('★T-4b 実際の残数(buildMakeupStockEntries)', () => {
     const HOLIDAY = '2025-04-07' // 月曜
-    const students = [{ id: 's028', name: '犬飼 凜', displayName: '犬飼', email: '', entryDate: '2025-04-01', withdrawDate: '', birthDate: '2012-05-01' }] as unknown as StudentRow[]
+    const students = [{ id: 's028', name: '甲野 仁', displayName: '甲野', email: '', entryDate: '2025-04-01', withdrawDate: '', birthDate: '2012-05-01' }] as unknown as StudentRow[]
     const templateRow: RegularLessonRow = {
       id: 'regular-1', schoolYear: 2025, teacherId: 't1', student1Id: 's028', subject1: '数', startDate: '', endDate: '',
       student2Id: '', subject2: '', student2StartDate: '', student2EndDate: '', nextStudent1Id: '', nextSubject1: '', nextStudent2Id: '', nextSubject2: '',
       dayOfWeek: 1, slotNumber: 1,
     }
     const settings: ClassroomSettings = { closedWeekdays: [], holidayDates: [HOLIDAY], forceOpenDates: [], deskCount: 1 }
-    const holidayRoster = makeRoster([['犬飼 凜', 's028']])
+    const holidayRoster = makeRoster([['甲野 仁', 's028']])
     const resolveHolidayStockId = (student: StudentEntry) => resolveStockId(student, holidayRoster)
     const stockKey = buildMakeupStockKey('s028', '数')
 
@@ -441,7 +441,7 @@ describe('INV-06 休日化 × 手動追加（休日設定では返す／全コ�
       // remainingOriginDates は日付だけ・remainingOriginSlots が時限(残数の根拠を両方で読む)。
       return { count: entry?.remainingOriginDates.length ?? 0, slots: entry?.remainingOriginSlots ?? [] }
     }
-    const templateRegular = { ...sessionLesson({ name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: undefined }), id: 'template_entry', lessonType: 'regular', specialStockSource: undefined } as StudentEntry
+    const templateRegular = { ...sessionLesson({ name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: undefined }), id: 'template_entry', lessonType: 'regular', specialStockSource: undefined } as StudentEntry
 
     it('休日のテンプレ授業(数 1限・自動 origin あり)＋同じ日の手動追加(数 3限) → 残 2(手動追加分が畳まれない)', () => {
       expect(remaining([holidayCell(1, templateRegular), holidayCell(3, manualLesson({ id: 'manual_3' }))], [templateRow])).toEqual({ count: 2, slots: [1, 3] })
@@ -484,11 +484,11 @@ describe('INV-06 休日化 × 手動追加（休日設定では返す／全コ�
     const result = runHoliday(desk({ lesson: [manualLecture(), null] }))
     expect(result.ledgers.manualLectureStockCounts[lectureKey]).toBe(1) // 手動追加は配置で −1 していない(希望数に含まれない)ので 0 → +1
     expect(result.ledgers.manualLectureStockOrigins[lectureKey]).toHaveLength(1)
-    expect(result.ledgers.manualLectureStockOrigins[lectureKey][0]).toMatchObject({ displayName: '犬飼 凜', sessionId: 'sess', originDateKey: DATE, originSlotNumber: 5 })
+    expect(result.ledgers.manualLectureStockOrigins[lectureKey][0]).toMatchObject({ displayName: '甲野 仁', sessionId: 'sess', originDateKey: DATE, originSlotNumber: 5 })
     expect(result.returnedEntryIds).toEqual(['manual_lecture'])
     expect(result.stockReturnStamps.placementStamps[0]).toEqual({ kind: 'lecture', originDateKey: DATE, originSlotNumber: 5, fallbackAdded: false })
     // 出席済み(attended)の手動追加講習も同じ経路で +1(statusSlots 側の控え)
-    const attended = runHoliday(desk({ statusSlots: [sessionStatus({ id: 'manual_lecture_status', name: '犬飼 凜', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', specialStockSource: 'manual', manualAdded: true, status: 'attended' }), null] }))
+    const attended = runHoliday(desk({ statusSlots: [sessionStatus({ id: 'manual_lecture_status', name: '甲野 仁', managedStudentId: 's028', subject: '数', specialSessionId: 'sess', specialStockSource: 'manual', manualAdded: true, status: 'attended' }), null] }))
     expect(attended.ledgers.manualLectureStockCounts[lectureKey]).toBe(1)
     expect(attended.returnedEntryIds).toEqual(['manual_lecture_status'])
     expect(attended.stockReturnStamps.statusStamps[0]).toEqual({ kind: 'lecture', originDateKey: DATE, originSlotNumber: 5, fallbackAdded: false })
@@ -503,7 +503,7 @@ describe('INV-06 休日化 × 手動追加（休日設定では返す／全コ�
   })
 
   it('T-6c 未管理の手動追加(名簿に無い生徒)は本番のキー解決(createBoardStudentStockIdResolver)どおり manual:name: キーで積み、表示名フォールバックを足す(控え fallbackAdded:true＝解除で消す)', () => {
-    const productionResolver = createBoardStudentStockIdResolver([{ id: 's028', name: '犬飼 凜', displayName: '犬飼', email: '', entryDate: '2025-04-01', withdrawDate: '', birthDate: '2012-05-01' } as unknown as StudentRow])
+    const productionResolver = createBoardStudentStockIdResolver([{ id: 's028', name: '甲野 仁', displayName: '甲野', email: '', entryDate: '2025-04-01', withdrawDate: '', birthDate: '2012-05-01' } as unknown as StudentRow])
     const result = runHoliday(desk({ lesson: [manualLesson({ id: 'unmanaged', name: '未管理 花子', managedStudentId: undefined }), null] }), emptyLedgers(), { includeManualAddedLessons: true, resolveStockId: productionResolver })
     const key = buildMakeupStockKey('manual:name:未管理 花子', '数')
     expect(result.ledgers.manualMakeupAdjustments[key]).toEqual([{ dateKey: DATE, slotNumber: 5 }])

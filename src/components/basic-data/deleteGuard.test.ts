@@ -35,20 +35,20 @@ describe('buildDeleteConfirmation', () => {
   })
 
   it('生徒(退塾生徒一覧からの削除)は「データ上から削除・元に戻せない」警告で、退塾日の案内は出さない(2026-09-13 / 09-20 夜 改定)', () => {
-    const confirmation = buildDeleteConfirmation({ scope: 'student', name: '富樫應佑', requiresPassword: false })
+    const confirmation = buildDeleteConfirmation({ scope: 'student', name: '甲野太郎', requiresPassword: false })
     expect(confirmation.irreversibleWarning).toBe(STUDENT_DELETE_APP_ONLY_WARNING)
     // 2026-09-20 夜(オーナー確定): 退塾後は編集できず残る操作は削除だけ。先頭で不可逆をはっきり伝える。
     expect(confirmation.irreversibleWarning).toContain('この生徒をデータ上から削除します。元に戻せません')
     // 2026-10-25 1 行化（オーナー指示）: 消える場所だけ添える。
     expect(confirmation.irreversibleWarning).toContain('名簿・「退塾生徒」一覧から消えます')
     expect(confirmation.hideHint).toBe('')
-    expect(confirmation.title).toContain('富樫應佑')
+    expect(confirmation.title).toContain('甲野太郎')
   })
 
   it('warns about remaining lecture stock only (no 振替 mention when makeup=0)', () => {
     const confirmation = buildDeleteConfirmation({
       scope: 'student',
-      name: '富樫應佑',
+      name: '甲野太郎',
       stock: { lecture: 45, makeup: 0 },
       requiresPassword: true,
     })

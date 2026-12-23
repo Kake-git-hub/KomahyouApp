@@ -281,7 +281,7 @@ describe('makeupStock', () => {
 
   // 空きコマ不足(occupiedSlotOrigins)経路は廃止(オーナー指示 2026-07-03)。
   // テンプレ毎週強制適用が前提で、開講日にコマが埋まっていても振替(未消化)を自動生成しない。
-  // 過去にこの偽originが大量発生→一括削除される際に本物の休講日振替(例: 白川 数 7/20)まで
+  // 過去にこの偽originが大量発生→一括削除される際に本物の休講日振替(例: 生徒A 数 7/20)まで
   // 巻き込まれて消える事故が起きたため、経路ごと廃止した。休講日(自動)/同時間帯重複/手動 のみが未消化源。
   it('does not generate makeup stock from an occupied open-day slot (空きコマ不足 origin 廃止)', () => {
     const student = createStudent()
@@ -539,7 +539,7 @@ describe('makeupStock', () => {
   })
 
   it('consumes manual-adjustment stock when a makeup is placed for a student without regular lessons', () => {
-    const student = createStudent({ id: 'orphan-student', name: '古賀 爽太', displayName: '古賀爽太' })
+    const student = createStudent({ id: 'orphan-student', name: '甲野 太郎', displayName: '甲野太郎' })
     const teacher = createTeacher()
     const weeks = [[createCell({
       id: 'placement-cell',
@@ -553,7 +553,7 @@ describe('makeupStock', () => {
           id: 'placed-makeup',
           studentSlots: [createStudentEntry({
             id: 'placed-entry',
-            name: '古賀爽太',
+            name: '甲野太郎',
             managedStudentId: 'orphan-student',
             lessonType: 'makeup',
             makeupSourceDate: '2026-04-02',
@@ -695,7 +695,7 @@ describe('makeupStock', () => {
   })
 
   it('consumes legacy manual-prefixed stock for a managed student', () => {
-    const student = createStudent({ id: 's024', name: '古賀 爽太', displayName: '古賀爽太' })
+    const student = createStudent({ id: 's024', name: '甲野 太郎', displayName: '甲野太郎' })
     const teacher = createTeacher()
     const weeks = [[createCell({
       id: 'placement-cell',
@@ -709,7 +709,7 @@ describe('makeupStock', () => {
           id: 'placed-makeup',
           studentSlots: [createStudentEntry({
             id: 'placed-entry',
-            name: '古賀爽太',
+            name: '甲野太郎',
             managedStudentId: 's024',
             lessonType: 'makeup',
             makeupSourceDate: '2026-04-03',
@@ -740,7 +740,7 @@ describe('makeupStock', () => {
     // The frozen board still has the OLD managed lesson with the old row ID.
     // computeOccupiedSlotOrigins should not treat the old managed lesson as an "occupied" slot
     // when the student is already placed by a managed lesson from the previous template.
-    const student = createStudent({ id: 'nagashima', name: '長嶋', displayName: '長嶋' })
+    const student = createStudent({ id: 'otsukawa', name: '乙川', displayName: '乙川' })
     const teacher = createTeacher()
 
     // Old managed lesson on the board (from previous template, row ID 'old-row')
@@ -759,9 +759,9 @@ describe('makeupStock', () => {
           note: '管理データ反映',
           studentSlots: [
             createStudentEntry({
-              id: 'managed-nagashima',
-              name: '長嶋',
-              managedStudentId: 'nagashima',
+              id: 'managed-otsukawa',
+              name: '乙川',
+              managedStudentId: 'otsukawa',
               subject: '英',
               lessonType: 'regular',
             }),
@@ -776,7 +776,7 @@ describe('makeupStock', () => {
       id: 'new-row', // Different from 'old-row'
       schoolYear: 2026,
       teacherId: 'teacher-1',
-      student1Id: 'nagashima',
+      student1Id: 'otsukawa',
       subject1: '英',
       dayOfWeek: 1, // Monday
       slotNumber: 4,
@@ -800,7 +800,7 @@ describe('makeupStock', () => {
   it('does not generate occupied-slot origin even when cell is fully occupied by non-managed lessons (空きコマ不足 origin 廃止)', () => {
     // 空きコマ不足経路廃止後: 生徒の通常コマが非managedの授業で完全に埋まっていても、
     // 未消化振替を自動生成しない(手動配置で対応する運用に統一)。
-    const student = createStudent({ id: 'nagashima', name: '長嶋', displayName: '長嶋' })
+    const student = createStudent({ id: 'otsukawa', name: '乙川', displayName: '乙川' })
     const teacher = createTeacher()
 
     const boardCell = createCell({
@@ -833,7 +833,7 @@ describe('makeupStock', () => {
       id: 'new-row',
       schoolYear: 2026,
       teacherId: 'teacher-1',
-      student1Id: 'nagashima',
+      student1Id: 'otsukawa',
       subject1: '英',
       dayOfWeek: 1,
       slotNumber: 4,
@@ -851,7 +851,7 @@ describe('makeupStock', () => {
     })
 
     // Cell occupied by non-managed lesson → 空きコマ不足origin は生成されない(廃止)
-    const entry = entries.find((e) => e.key === 'nagashima__英')
+    const entry = entries.find((e) => e.key === 'otsukawa__英')
     expect(entry).toBeUndefined()
   })
 
@@ -862,7 +862,7 @@ describe('makeupStock', () => {
     // 3. Template changed → regularLessons has new row ID
     // 4. Frozen board at 4/13 has old managed lesson with old row ID
     // The stock balance should remain 0 (consumed by the 振替).
-    const student = createStudent({ id: 'nagashima', name: '長嶋', displayName: '長嶋' })
+    const student = createStudent({ id: 'otsukawa', name: '乙川', displayName: '乙川' })
     const teacher = createTeacher()
 
     // April 6: suppressed (desk empty)
@@ -892,9 +892,9 @@ describe('makeupStock', () => {
           note: '管理データ反映',
           studentSlots: [
             createStudentEntry({
-              id: 'managed-nagashima-13',
-              name: '長嶋',
-              managedStudentId: 'nagashima',
+              id: 'managed-otsukawa-13',
+              name: '乙川',
+              managedStudentId: 'otsukawa',
               subject: '英',
               lessonType: 'regular',
             }),
@@ -919,9 +919,9 @@ describe('makeupStock', () => {
           id: 'makeup-lesson',
           studentSlots: [
             createStudentEntry({
-              id: 'makeup-nagashima',
-              name: '長嶋',
-              managedStudentId: 'nagashima',
+              id: 'makeup-otsukawa',
+              name: '乙川',
+              managedStudentId: 'otsukawa',
               subject: '英',
               lessonType: 'makeup',
               makeupSourceDate: '2026-04-06',
@@ -938,7 +938,7 @@ describe('makeupStock', () => {
       id: 'new-row',
       schoolYear: 2026,
       teacherId: 'teacher-1',
-      student1Id: 'nagashima',
+      student1Id: 'otsukawa',
       subject1: '英',
       dayOfWeek: 1,
       slotNumber: 4,
@@ -951,7 +951,7 @@ describe('makeupStock', () => {
       classroomSettings: createSettings(),
       weeks: [[cellApr6, cellApr13, cellApr15]],
       manualAdjustments: {
-        'nagashima__英': [{ dateKey: '2026-04-06' }],
+        'otsukawa__英': [{ dateKey: '2026-04-06' }],
       },
       resolveStudentKey: (entry) => entry.managedStudentId ?? entry.id,
       today: new Date('2026-04-16T00:00:00'),
@@ -959,7 +959,7 @@ describe('makeupStock', () => {
 
     // Balance should be 0: the manual origin for 4/6 is consumed by the 振替 on 4/15.
     // No spurious occupied-slot origin from the old managed lesson at 4/13.
-    const entry = entries.find((e) => e.key === 'nagashima__英')
+    const entry = entries.find((e) => e.key === 'otsukawa__英')
     expect(entry).toBeUndefined()
   })
 

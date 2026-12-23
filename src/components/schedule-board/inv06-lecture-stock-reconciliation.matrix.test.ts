@@ -22,7 +22,7 @@ import type { DeskCell, SlotCell, StudentEntry } from './types'
 //   未消化の講習在庫は盤面実配置・提出の実態と一致し、明示操作なしに増減しない。
 //   誤増（消化済みの再出現）も違反。
 //
-// 実発生（2026-07-17 / 緑が丘 犬飼凜 s028・夏期講習 数4回）:
+// 実発生（2026-07-17 / 緑が丘 生徒 s028・夏期講習 数4回）:
 //   自動割当＋日程表コマ組で数4コマを全配置済みなのに、未消化に数4回が幽霊表示（二重計上）。
 //   真因: 欠席解除(handleClearStudentStatus) の session 講習相殺が removeLectureStockCount
 //   （結果0以下でキー削除）を使い、負値=消化を記録するデルタ台帳 manualLectureStockCounts の
@@ -50,9 +50,9 @@ function studentInput(overrides: Partial<SpecialSessionStudentInput>): SpecialSe
   }
 }
 
-// 犬飼のケースを再現: 数4回・英7回の提出。数を全4コマ配置した状態を追う。
+// 甲野のケースを再現: 数4回・英7回の提出。数を全4コマ配置した状態を追う。
 const SESSION_ID = 'sess_summer'
-const students: StudentRow[] = [student('s028', '犬飼 凜')]
+const students: StudentRow[] = [student('s028', '甲野 仁')]
 const specialSessions: SpecialSessionRow[] = [
   {
     id: SESSION_ID, label: '2026 夏期講習', startDate: '2026-07-21', endDate: '2026-08-31',
@@ -86,7 +86,7 @@ function pendingMathCount(manualLectureStockCounts: LectureStockCountMap, manual
 function markAbsent(counts: LectureStockCountMap, origins: Record<string, ManualLectureStockOrigin[]>, dateKey: string, slot: number) {
   return {
     counts: appendLectureStockCount(counts, MATH_KEY),
-    origins: { ...origins, [MATH_KEY]: [...(origins[MATH_KEY] ?? []), { displayName: '犬飼凜', sessionId: SESSION_ID, originDateKey: dateKey, originSlotNumber: slot }] },
+    origins: { ...origins, [MATH_KEY]: [...(origins[MATH_KEY] ?? []), { displayName: '甲野仁', sessionId: SESSION_ID, originDateKey: dateKey, originSlotNumber: slot }] },
   }
 }
 
@@ -110,7 +110,7 @@ describe('INV-06 講習在庫の実態一致（欠席化⇔欠席解除の往復
     expect(pendingMathCount(counts)).toBe(0)
   })
 
-  it('★回帰: 犬飼シナリオ — 4配置→2欠席→2解除で台帳 -4 のまま・未消化 0（二重計上しない）', () => {
+  it('★回帰: 甲野シナリオ — 4配置→2欠席→2解除で台帳 -4 のまま・未消化 0（二重計上しない）', () => {
     // removeLectureStockCount 誤用時は 2解除目で -1≤0 判定でキーが消え、未消化が 4 に戻る（本バグ）。
     let counts: LectureStockCountMap = {}
     let origins: Record<string, ManualLectureStockOrigin[]> = {}

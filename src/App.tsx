@@ -7,8 +7,8 @@ import { AutoAssignRuleScreen, buildAutoAssignWorkbook, parseAutoAssignWorkbook 
 import { autoAssignRuleDefinitions, backfillMissingAutoAssignRules, initialAutoAssignRules } from './components/auto-assign-rules/autoAssignRuleModel'
 import { initialPairConstraints } from './types/pairConstraint'
 import { buildEmptyClassroomPayload, createInitialClassroomSettings } from './utils/emptyClassroomPayload'
-import { deriveManagedDisplayName, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, initialStudents, initialTeachers, isActiveOnDate, isExternalStudentRow, resolveCurrentStudentGradeLabel, type ManagerRow, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from './components/basic-data/basicDataModel'
-import { createInitialRegularLessons, packSortRegularLessonRows, type RegularLessonRow } from './components/basic-data/regularLessonModel'
+import { getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, initialStudents, initialTeachers, isActiveOnDate, isExternalStudentRow, resolveCurrentStudentGradeLabel, type ManagerRow, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from './components/basic-data/basicDataModel'
+import { createInitialRegularLessons, type RegularLessonRow } from './components/basic-data/regularLessonModel'
 import { buildSpecialSessionWorkbook, buildTemplateSpecialSessions, parseSpecialSessionWorkbook, SpecialSessionScreen } from './components/special-data/SpecialSessionScreen'
 import { resolveStudentLecturePeriod } from './components/special-data/lectureGradePeriods'
 import { confirmLecturePeriodExtension, isStudentEnrolledForLecturePeriod, selectLectureSubmissionRewriteSessionIds, type LectureSubmissionRewriteMemo } from './components/special-data/lecturePeriodChange'
@@ -24,7 +24,6 @@ const BoardShareScreen = lazy(() => import('./components/board-share/BoardShareS
 const DeveloperAdminScreen = lazy(() => import('./components/developer-admin/DeveloperAdminScreen').then((m) => ({ default: m.DeveloperAdminScreen })))
 const BillingAutomationScreen = lazy(() => import('./components/billing/BillingAutomationScreen').then((m) => ({ default: m.BillingAutomationScreen })))
 import { buildRegularLessonsFromTemplate, hasRegularLessonTemplateAssignments } from './components/regular-template/regularLessonTemplate'
-import { importedMasterData } from './data/importedMasterData.generated'
 import { listVerificationChecklistResultsViaFunction, deleteFirebaseWorkspaceClassroom, deleteFirebaseWorkspaceClassroomDirect, downloadClassroomFromFirebaseServerAutoBackup, downloadFirebaseServerAutoBackupJson, listDevelopmentClassroomBackupSources, listFirebaseServerAutoBackupSummaries, listRecentFirebaseServerAutoBackupSummaries, provisionFirebaseWorkspaceClassroom, provisionFirebaseWorkspaceClassroomWithExistingUid, reassignFirebaseWorkspaceClassroomManagerWithExistingUid, saveClassroomSnapshotViaFunction, submitDeveloperReportViaFunction, triggerFirebaseServerAutoBackup, updateFirebaseWorkspaceClassroom, type DevelopmentClassroomBackupSources, type ServerAutoBackupSummary } from './integrations/firebase/adminFunctions'
 import { buildManagerSelfRestoreConfirmation, isRestoreSourceForClassroom, listManagerSelfRestoreCandidates, replaceClassroomData, resolveManagerSelfRestoreCutoffIso, resolveManagerSelfRestoreGuard, type ManagerSelfRestoreConfirmation, type ManagerSelfRestoreSummary } from './components/backup-restore/managerSelfRestore'
 import { canApplyUndoSnapshotToClassroom } from './utils/classroomScopedUndo'
@@ -418,11 +417,6 @@ function buildNormalizedScheduleRange(viewType: 'student' | 'teacher', range: Sc
   )
 }
 
-function shouldUseImportedMasterData() {
-  if (typeof navigator !== 'undefined' && navigator.webdriver) return false
-  return importedMasterData.teachers.length > 0 && importedMasterData.students.length > 0
-}
-
 function isSnapshotPersistenceRuntimeEnabled() {
   if (typeof navigator !== 'undefined' && navigator.webdriver && !isFirebaseBackendEnabled()) return false
   return true
@@ -724,41 +718,20 @@ export function buildWorkspaceNavigationSnapshot(params: {
   }
 }
 
-function createImportedTeachers() {
-  return importedMasterData.teachers.map((teacher) => ({
-    ...teacher,
-    displayName: deriveManagedDisplayName(teacher.name),
-  }))
-}
-
-function createImportedStudents() {
-  return importedMasterData.students.map((student) => ({
-    ...student,
-    displayName: deriveManagedDisplayName(student.name),
-  }))
-}
-
-function createImportedRegularLessons(teachers = createImportedTeachers()) {
-  return packSortRegularLessonRows(importedMasterData.regularLessons.map((row) => ({
-    ...row,
-    schoolYear: 2026,
-  })), (row) => teachers.find((teacher) => teacher.id === row.teacherId)?.displayName ?? '')
-}
-
 function createInitialManagers() {
   return cloneInitialValue(initialManagers)
 }
 
-function createInitialTeachers(useImportedMasterData: boolean) {
-  return useImportedMasterData ? createImportedTeachers() : cloneInitialValue(initialTeachers)
+function createInitialTeachers() {
+  return cloneInitialValue(initialTeachers)
 }
 
-function createInitialStudents(useImportedMasterData: boolean) {
-  return useImportedMasterData ? createImportedStudents() : cloneInitialValue(initialStudents)
+function createInitialStudents() {
+  return cloneInitialValue(initialStudents)
 }
 
-function createInitialRegularLessonRows(useImportedMasterData: boolean) {
-  return useImportedMasterData ? createImportedRegularLessons() : createInitialRegularLessons()
+function createInitialRegularLessonRows() {
+  return createInitialRegularLessons()
 }
 
 function createInitialGroupLessonRows() {
@@ -781,14 +754,14 @@ function createDraftId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 }
 
-function buildInitialClassroomPayload(useImportedMasterData: boolean): AppSnapshotPayload {
+function buildInitialClassroomPayload(): AppSnapshotPayload {
   return {
     screen: 'board',
     classroomSettings: createInitialClassroomSettings(),
     managers: createInitialManagers(),
-    teachers: createInitialTeachers(useImportedMasterData),
-    students: createInitialStudents(useImportedMasterData),
-    regularLessons: createInitialRegularLessonRows(useImportedMasterData),
+    teachers: createInitialTeachers(),
+    students: createInitialStudents(),
+    regularLessons: createInitialRegularLessonRows(),
     groupLessons: createInitialGroupLessonRows(),
     specialSessions: createInitialSpecialSessionRows(),
     autoAssignRules: createInitialAutoAssignRuleRows(),
@@ -801,7 +774,7 @@ function getTodayDateValue() {
   return toDateKey(new Date())
 }
 
-function createInitialWorkspace(useImportedMasterData: boolean): WorkspaceSnapshot {
+function createInitialWorkspace(): WorkspaceSnapshot {
   const classroomId = 'classroom_001'
   const managerUserId = 'manager_001'
   return {
@@ -838,7 +811,7 @@ function createInitialWorkspace(useImportedMasterData: boolean): WorkspaceSnapsh
         managerUserId,
         isTemporarilySuspended: false,
         temporarySuspensionReason: '',
-        data: buildInitialClassroomPayload(useImportedMasterData),
+        data: buildInitialClassroomPayload(),
       },
     ],
   }
@@ -1387,7 +1360,6 @@ function AuthenticatedApp() {
   const isRemoteAdminAutomationEnabled = isFirebaseAdminFunctionsEnabled()
   const firebaseBackendConfig = getFirebaseBackendConfig()
   const isBillingRoute = window.location.pathname.replace(/\/+$/u, '') === '/billing'
-  const useImportedMasterData = shouldUseImportedMasterData()
   useAppVersionMonitor(__APP_VERSION__)
   const initialSetupAutoOpenRef = useRef(false)
   const remoteClassroomUpdateTimeoutsRef = useRef<Record<string, number>>({})
@@ -1398,9 +1370,9 @@ function AuthenticatedApp() {
   const recentlyResetSubmissionGuardRef = useRef(createRecentlyResetGuard())
   const [screen, setScreen, screenRef] = useLatestState<AppScreen>('board')
   const [managers, setManagers, managersRef] = useLatestState<ManagerRow[]>(() => createInitialManagers())
-  const [teachers, setTeachers, teachersRef] = useLatestState(() => createInitialTeachers(useImportedMasterData))
-  const [students, setStudents, studentsRef] = useLatestState(() => createInitialStudents(useImportedMasterData))
-  const [regularLessons, setRegularLessons, regularLessonsRef] = useLatestState(() => createInitialRegularLessonRows(useImportedMasterData))
+  const [teachers, setTeachers, teachersRef] = useLatestState(() => createInitialTeachers())
+  const [students, setStudents, studentsRef] = useLatestState(() => createInitialStudents())
+  const [regularLessons, setRegularLessons, regularLessonsRef] = useLatestState(() => createInitialRegularLessonRows())
   const [groupLessons, setGroupLessons, groupLessonsRef] = useLatestState<GroupLessonRow[]>(() => createInitialGroupLessonRows())
   const [specialSessions, setSpecialSessions, specialSessionsRef] = useLatestState(() => createInitialSpecialSessionRows())
   const [autoAssignRules, setAutoAssignRules, autoAssignRulesRef] = useLatestState(() => createInitialAutoAssignRuleRows())
@@ -1438,7 +1410,7 @@ function AuthenticatedApp() {
   }, [])
   // Issue #46 同型(2026-07-09): 盤面が講師の自動配置/解除リクエストを処理し終えたら一過性 state を
   // 消費(null)にする。消さないと盤面 key 再マウントで processedRef が消え、古い unassign(登録解除)が
-  // 再発火して講師が盤面から勝手に消える(8/4 講習で門田/角田が削除操作なしに消える報告)。
+  // 再発火して講師が盤面から勝手に消える(8/4 講習で講師A/講師Bが削除操作なしに消える報告)。
   const handleTeacherAutoAssignRequestProcessed = useCallback((requestId: number) => {
     setTeacherAutoAssignRequestQueue((current) => consumeStudentScheduleRequestQueue(current, requestId))
   }, [])
@@ -5171,7 +5143,7 @@ function AuthenticatedApp() {
     if (isRemoteBackendEnabled && !hasCheckedRemoteSession) return
 
     if (!isSnapshotPersistenceRuntimeEnabled()) {
-      const initialWorkspace = createInitialWorkspace(useImportedMasterData)
+      const initialWorkspace = createInitialWorkspace()
       applyWorkspaceSnapshot(initialWorkspace, '')
       setPersistenceMessage('')
       setHasHydratedSnapshot(true)
@@ -5247,7 +5219,7 @@ function AuthenticatedApp() {
         if (workspaceSnapshot) {
           applyWorkspaceSnapshot(workspaceSnapshot, '教室データを読み込みました。')
         } else if (legacySnapshot) {
-          const migratedWorkspace = createInitialWorkspace(useImportedMasterData)
+          const migratedWorkspace = createInitialWorkspace()
           migratedWorkspace.classrooms = migratedWorkspace.classrooms.map((classroom, index) => index === 0
             ? {
               ...classroom,
@@ -5260,7 +5232,7 @@ function AuthenticatedApp() {
           migratedWorkspace.savedAt = legacySnapshot.savedAt
           applyWorkspaceSnapshot(migratedWorkspace, '既存の単一教室データを初期教室へ移行しました。')
         } else {
-          const initialWorkspace = createInitialWorkspace(useImportedMasterData)
+          const initialWorkspace = createInitialWorkspace()
           applyWorkspaceSnapshot(initialWorkspace, '初期の教室データを作成しました。')
           setPersistenceMessage('保存データはまだありません。必要なら初期設定から開始してください。')
         }
@@ -5275,7 +5247,7 @@ function AuthenticatedApp() {
     return () => {
       disposed = true
     }
-  }, [applyWorkspaceSnapshot, hasCheckedRemoteSession, isRemoteBackendEnabled, queueFirebaseWorkspaceSync, remoteSessionUserId, useImportedMasterData])
+  }, [applyWorkspaceSnapshot, hasCheckedRemoteSession, isRemoteBackendEnabled, queueFirebaseWorkspaceSync, remoteSessionUserId])
 
   useEffect(() => {
     if (!hasHydratedSnapshot) return

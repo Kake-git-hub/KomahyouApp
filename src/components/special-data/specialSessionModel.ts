@@ -6,7 +6,7 @@ export type SubmissionMethod = 'qr' | 'manual'
 
 export type SpecialSessionTeacherInput = {
   unavailableSlots: string[]
-  // 「後から出席可能に変更」されたコマ(2026-07-18 塚田先生要望)。提出された unavailableSlots は
+  // 「後から出席可能に変更」されたコマ(2026-07-18 講師K要望)。提出された unavailableSlots は
   // 不変のまま(INV-07)、室長の明示操作(講師日程表のセルクリック→確認)でここに追記する上書きレイヤ。
   // 実効不可 = unavailableSlots − reopenedSlots(resolveEffectiveUnavailableSlots)。
   // 登録解除では保持し、QRからの新規再提出で空にリセットする(新しい提出が正)。戻す操作は設けない(ラチェット)。
@@ -26,7 +26,7 @@ export type SpecialSessionTeacherInput = {
 
 export type SpecialSessionStudentInput = {
   unavailableSlots: string[]
-  // 「後から出席可能に変更」されたコマ(2026-07-18 塚田先生要望)。提出された unavailableSlots は
+  // 「後から出席可能に変更」されたコマ(2026-07-18 講師K要望)。提出された unavailableSlots は
   // 不変のまま(INV-07)、室長が不可コマへ配置/移動を確認ダイアログで承認したときにここへ追記する上書きレイヤ。
   // 実効不可 = unavailableSlots − reopenedSlots(resolveEffectiveUnavailableSlots)。日程表/QRでは黄色表示。
   // 登録解除では保持し、QRからの新規再提出で空にリセットする(新しい提出が正)。戻す操作は設けない(ラチェット)。

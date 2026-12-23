@@ -37,9 +37,9 @@ const WITHDRAW_DATE = '2026-07-10'
 function makeTeacher(overrides: Partial<TeacherRow> = {}): TeacherRow {
   return {
     ...initialTeachers[0]!,
-    id: 'teacher-ochiai',
-    name: 'Ochiai Taro',
-    displayName: 'Ochiai',
+    id: 'teacher-kouno',
+    name: 'Kouno Taro',
+    displayName: 'Kouno',
     entryDate: '2026-04-01',
     withdrawDate: '未定',
     ...overrides,
@@ -49,9 +49,9 @@ function makeTeacher(overrides: Partial<TeacherRow> = {}): TeacherRow {
 function makeStudent(withdrawDate: string): StudentRow {
   return {
     ...initialStudents[0]!,
-    id: 'student-inoue',
-    name: 'Inoue Hana',
-    displayName: 'Inoue',
+    id: 'student-teida',
+    name: 'Teida Hana',
+    displayName: 'Teida',
     entryDate: '2026-04-01',
     withdrawDate,
     birthDate: '2012-05-01',
@@ -59,10 +59,10 @@ function makeStudent(withdrawDate: string): StudentRow {
 }
 
 const regularLessons: RegularLessonRow[] = [{
-  id: 'regular-ochiai-inoue',
+  id: 'regular-kouno-teida',
   schoolYear: 2026,
-  teacherId: 'teacher-ochiai',
-  student1Id: 'student-inoue',
+  teacherId: 'teacher-kouno',
+  student1Id: 'student-teida',
   subject1: '数',
   startDate: '2026-04-01',
   endDate: '未定',
@@ -78,7 +78,7 @@ const regularLessons: RegularLessonRow[] = [{
   slotNumber: 5,
 }]
 
-function regularDatesOf(cells: SlotCell[], studentId = 'student-inoue') {
+function regularDatesOf(cells: SlotCell[], studentId = 'student-teida') {
   return cells
     .filter((cell) => cell.slotNumber === 5)
     .filter((cell) => cell.desks.some((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === studentId && student.lessonType === 'regular')))
@@ -138,8 +138,8 @@ describe('生徒の退塾日は当日から非在籍: 盤面テンプレ由来�
     // 退塾日当日(7/10)の同じ 5 限の空き机に、手で講習と振替を置いておく(管理外の授業)。
     const manualLecture: StudentEntry = {
       id: 'manual-lecture-1',
-      name: 'Inoue',
-      managedStudentId: 'student-inoue',
+      name: 'Teida',
+      managedStudentId: 'student-teida',
       grade: '中2',
       subject: '英',
       lessonType: 'special',
@@ -149,8 +149,8 @@ describe('生徒の退塾日は当日から非在籍: 盤面テンプレ由来�
     }
     const manualMakeup: StudentEntry = {
       id: 'manual-makeup-1',
-      name: 'Inoue',
-      managedStudentId: 'student-inoue',
+      name: 'Teida',
+      managedStudentId: 'student-teida',
       grade: '中2',
       subject: '数',
       lessonType: 'makeup',
@@ -164,7 +164,7 @@ describe('生徒の退塾日は当日から非在籍: 盤面テンプレ由来�
       return {
         ...cell,
         desks: cell.desks.map((desk, index) => (index === emptyDeskIndex
-          ? { ...desk, teacher: 'Ochiai', manualTeacher: true, lesson: { id: 'manual-desk-lecture', studentSlots: [manualLecture, manualMakeup] as [StudentEntry | null, StudentEntry | null] } }
+          ? { ...desk, teacher: 'Kouno', manualTeacher: true, lesson: { id: 'manual-desk-lecture', studentSlots: [manualLecture, manualMakeup] as [StudentEntry | null, StudentEntry | null] } }
           : desk)),
       }
     })
@@ -213,7 +213,7 @@ describe('生徒の退塾日は当日から非在籍: 盤面テンプレ由来�
     const otherStudent: StudentRow = { ...makeStudent('未定'), id: 'student-aoki', name: 'Aoki Taro', displayName: 'Aoki' }
     const lessons: RegularLessonRow[] = [
       regularLessons[0]!,
-      { ...regularLessons[0]!, id: 'regular-ochiai-aoki', student1Id: 'student-aoki', subject1: '英' },
+      { ...regularLessons[0]!, id: 'regular-kouno-aoki', student1Id: 'student-aoki', subject1: '英' },
     ]
     const boardBeforeWithdraw = buildBoardBeforeWithdraw(classroomSettings, lessons, [makeStudent('未定'), otherStudent])
     const after = buildScheduleCellsForRange({
@@ -227,7 +227,7 @@ describe('生徒の退塾日は当日から非在籍: 盤面テンプレ由来�
 
   it('盤面の生徒追加候補にも退塾日当日から出ない', () => {
     const student = makeStudent(WITHDRAW_DATE)
-    expect(buildBoardStudentSelectionOptions([student], '2026-07-09', '2026-07-09').map((entry) => entry.id)).toEqual(['student-inoue'])
+    expect(buildBoardStudentSelectionOptions([student], '2026-07-09', '2026-07-09').map((entry) => entry.id)).toEqual(['student-teida'])
     expect(buildBoardStudentSelectionOptions([student], WITHDRAW_DATE, WITHDRAW_DATE)).toEqual([])
     expect(buildBoardStudentSelectionOptions([student], '2026-07-11', '2026-07-11')).toEqual([])
   })
@@ -290,7 +290,7 @@ describe('講師日程表との一致(INV-01・今日以降に限り机が空に
       boardWeeks: [board], suppressedRegularLessonOccurrences: [], todayKey: WITHDRAW_DATE,
     })
     const boardTeacherDates = after
-      .filter((cell) => cell.slotNumber === 5 && cell.desks.some((desk) => desk.teacher === 'Ochiai'))
+      .filter((cell) => cell.slotNumber === 5 && cell.desks.some((desk) => desk.teacher === 'Kouno'))
       .map((cell) => cell.dateKey)
       .sort()
     expect(boardTeacherDates).toEqual(['2026-07-03'])
@@ -305,7 +305,7 @@ describe('講師日程表との一致(INV-01・今日以降に限り机が空に
       titleLabel: 'テスト',
       classroomSettings,
     })
-    const entries = collectTeacherAssignmentEntries(buildTeacherAssignments(payload.cells), { id: 'teacher-ochiai', name: 'Ochiai', fullName: 'Ochiai Taro' } as Parameters<typeof collectTeacherAssignmentEntries>[1])
+    const entries = collectTeacherAssignmentEntries(buildTeacherAssignments(payload.cells), { id: 'teacher-kouno', name: 'Kouno', fullName: 'Kouno Taro' } as Parameters<typeof collectTeacherAssignmentEntries>[1])
     const scheduleDates = [...new Set(entries.filter((entry) => entry.slotNumber === 5).map((entry) => entry.dateKey))].sort()
     expect(scheduleDates).toEqual(boardTeacherDates)
   })
@@ -339,7 +339,7 @@ describe('stripWithdrawnStudentsFromTemplateRegularLessons(退塾日を迎えた
   })
   const cellWith = (dateKey: string, lessonId: string, slots: [StudentEntry | null, StudentEntry | null]): SlotCell => ({
     id: `${dateKey}_5`, dateKey, dayLabel: '金', dateLabel: '', slotLabel: '5限', slotNumber: 5, timeLabel: '', isOpenDay: true,
-    desks: [{ id: `${dateKey}_5_desk_1`, teacher: 'Ochiai', teacherAssignmentTeacherId: 'teacher-ochiai', lesson: { id: lessonId, note: '管理データ反映', studentSlots: slots } }],
+    desks: [{ id: `${dateKey}_5_desk_1`, teacher: 'Kouno', teacherAssignmentTeacherId: 'teacher-kouno', lesson: { id: lessonId, note: '管理データ反映', studentSlots: slots } }],
   })
   const roster = [{ id: 'sw', withdrawDate: '2026-07-10' }, { id: 'sa', withdrawDate: '' }]
   const TODAY = '2026-07-09'
@@ -361,7 +361,7 @@ describe('stripWithdrawnStudentsFromTemplateRegularLessons(退塾日を迎えた
   it('2人机は退塾生徒の枠だけ空け、在籍生徒と講師はそのまま', () => {
     const result = stripWithdrawnStudentsFromTemplateRegularLessons(cellWith('2026-07-10', 'managed_r_2026-07-10', [regular('sw'), regular('sa')]), roster, TODAY)
     expect(result.desks[0]?.lesson?.studentSlots.map((student) => student?.managedStudentId ?? null)).toEqual([null, 'sa'])
-    expect(result.desks[0]?.teacher).toBe('Ochiai')
+    expect(result.desks[0]?.teacher).toBe('Kouno')
   })
 
   it('机が空になったら非 manual 講師は外す／manualTeacher と出欠記録のある机は講師を残す', () => {
@@ -373,7 +373,7 @@ describe('stripWithdrawnStudentsFromTemplateRegularLessons(退塾日を迎えた
     manual.desks[0] = { ...manual.desks[0]!, manualTeacher: true, teacherAssignmentSource: 'manual' }
     const manualResult = stripWithdrawnStudentsFromTemplateRegularLessons(manual, roster, TODAY)
     expect(manualResult.desks[0]?.lesson).toBeUndefined()
-    expect(manualResult.desks[0]?.teacher).toBe('Ochiai')
+    expect(manualResult.desks[0]?.teacher).toBe('Kouno')
     expect(manualResult.desks[0]?.manualTeacher).toBe(true)
   })
 

@@ -58,8 +58,8 @@ const STOCK_KEY = 'student-1__数'
 
 const student: StudentRow = {
   id: 'student-1',
-  name: '大槻 太郎',
-  displayName: '大槻',
+  name: '甲野 太郎',
+  displayName: '甲野',
   email: 'student@example.com',
   entryDate: '2025-04-01',
   withdrawDate: '未定',
@@ -106,7 +106,7 @@ const holidaySettings = createSettings({ holidayDates: [HOLIDAY_SOURCE_DATE] })
 function boardStudent(overrides: Partial<StudentEntry> = {}): StudentEntry {
   return {
     id: 'entry-1',
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',
@@ -121,7 +121,7 @@ function boardStatus(overrides: Partial<StudentStatusEntry> = {}): StudentStatus
     id: 'status-1',
     studentId: 'student-1',
     sourceManagedLesson: true,
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',
@@ -643,7 +643,7 @@ describe('INV-06 マトリクス: 丸ごと振替', () => {
         sourceDesk: deskWithStudent(boardStudent()),
         targetDesk: deskWithStudent(boardStudent({ id: 'entry-t', lessonType: 'regular' })),
       }))
-      // テンプレ（管理データ）は両日とも「田中講師×大槻(通常)」を主張する状態を再現
+      // テンプレ（管理データ）は両日とも「田中講師×甲野(通常)」を主張する状態を再現
       const managedCells = [SOURCE_DATE, TARGET_DATE].map((dateKey) => ({
         ...dayCell(dateKey, {
           id: 'desk-1',

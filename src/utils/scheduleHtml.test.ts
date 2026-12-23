@@ -983,11 +983,11 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     const cell = createManualScheduleCell()
     const studentEntry = cell.desks[0].lesson!.studentSlots[0]!
     delete studentEntry.managedStudentId
-    studentEntry.name = '山野櫂'
+    studentEntry.name = '甲野仁'
 
     openStudentScheduleHtml({
       cells: [cell],
-      students: [createStudent({ name: '山野 櫂', displayName: '山野　櫂' })],
+      students: [createStudent({ name: '甲野 仁', displayName: '甲野　仁' })],
       regularLessons: [],
       defaultStartDate: '2026-03-24',
       defaultEndDate: '2026-03-24',
@@ -1001,7 +1001,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     expect(payloadMatch).toBeTruthy()
     const payload = JSON.parse(payloadMatch![1])
     const student = payload.cells[0]?.desks?.[0]?.lesson?.students?.[0]
-    expect(student?.name).toBe('山野櫂')
+    expect(student?.name).toBe('甲野仁')
     expect(student?.linkedStudentId).toBe('student-1')
 
     vi.unstubAllGlobals()
@@ -2892,13 +2892,13 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           {
             id: '2026-07-03_5_desk_1',
             teacher: '旧表示名',
-            teacherAssignmentTeacherId: 'teacher-ochiai',
+            teacherAssignmentTeacherId: 'teacher-kouno',
             lesson: {
-              id: 'lesson-inoue',
+              id: 'lesson-teida',
               studentSlots: [{
-                id: 'student-inoue-entry',
-                name: '井上',
-                managedStudentId: 'student-inoue',
+                id: 'student-teida-entry',
+                name: '丁田',
+                managedStudentId: 'student-teida',
                 grade: '中2',
                 subject: '数',
                 lessonType: 'regular',
@@ -2908,10 +2908,10 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           },
         ],
       }],
-      teachers: [createTeacher({ id: 'teacher-ochiai', name: '落合', displayName: '落合' })],
+      teachers: [createTeacher({ id: 'teacher-kouno', name: '甲野', displayName: '甲野' })],
       defaultStartDate: '2026-07-01',
       defaultEndDate: '2026-07-31',
-      defaultPersonId: 'teacher-ochiai',
+      defaultPersonId: 'teacher-kouno',
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
       targetWindow: popup,
@@ -2922,7 +2922,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     expect(payloadMatch).toBeTruthy()
     const payload = JSON.parse(payloadMatch![1])
     expect(payload.cells[0]?.desks).toHaveLength(1)
-    expect(payload.cells[0]?.desks?.[0]?.teacherId).toBe('teacher-ochiai')
+    expect(payload.cells[0]?.desks?.[0]?.teacherId).toBe('teacher-kouno')
     expect(html).toContain('if (desk.teacherId) teacherKeys.push(desk.teacherId);')
     expect(html).toContain('else if (Array.isArray(desk.regularTeacherIds)) teacherKeys.push.apply(teacherKeys, desk.regularTeacherIds.filter(Boolean));')
     expect(html).toContain('function normalizeTeacherAssignmentName(value)')
@@ -2961,7 +2961,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           {
             id: '2026-07-24_5_desk_1',
             teacher: '旧表示名',
-            teacherAssignmentTeacherId: 'teacher-ochiai',
+            teacherAssignmentTeacherId: 'teacher-kouno',
             lesson: {
               id: 'lesson-other',
               studentSlots: [{
@@ -2978,13 +2978,13 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           ...Array.from({ length: 7 }, (_, index) => ({ id: `2026-07-24_5_desk_${index + 2}`, teacher: '' })),
           {
             id: '2026-07-24_5_desk_9',
-            teacher: '落合',
+            teacher: '甲野',
             lesson: {
-              id: 'lesson-inoue',
+              id: 'lesson-teida',
               studentSlots: [{
-                id: 'student-inoue-entry',
-                name: '井上',
-                managedStudentId: 'student-inoue',
+                id: 'student-teida-entry',
+                name: '丁田',
+                managedStudentId: 'student-teida',
                 grade: '中2',
                 subject: '数',
                 lessonType: 'regular',
@@ -2994,10 +2994,10 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           },
         ],
       }],
-      teachers: [createTeacher({ id: 'teacher-ochiai', name: '落合 優太', displayName: '落合' })],
+      teachers: [createTeacher({ id: 'teacher-kouno', name: '甲野 太郎', displayName: '甲野' })],
       defaultStartDate: '2026-07-01',
       defaultEndDate: '2026-07-31',
-      defaultPersonId: 'teacher-ochiai',
+      defaultPersonId: 'teacher-kouno',
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
       targetWindow: popup,
@@ -3008,8 +3008,8 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     expect(payloadMatch).toBeTruthy()
     const payload = JSON.parse(payloadMatch![1])
     expect(payload.cells[0]?.desks).toHaveLength(2)
-    expect(payload.cells[0]?.desks?.[0]).toMatchObject({ teacher: '旧表示名', teacherId: 'teacher-ochiai' })
-    expect(payload.cells[0]?.desks?.[1]).toMatchObject({ teacher: '落合', lesson: { students: [{ name: '井上' }] } })
+    expect(payload.cells[0]?.desks?.[0]).toMatchObject({ teacher: '旧表示名', teacherId: 'teacher-kouno' })
+    expect(payload.cells[0]?.desks?.[1]).toMatchObject({ teacher: '甲野', lesson: { students: [{ name: '丁田' }] } })
     expect(payload.cells[0]?.desks?.[1]?.teacherId).toBeUndefined()
     expect(html).toContain('const entries = collectTeacherAssignmentEntries(assignmentMap, teacher);')
     expect(html).not.toContain('講師のみ')
@@ -3046,11 +3046,11 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           id: '2026-07-24_5_desk_9',
           teacher: '古い表示名',
           lesson: {
-            id: 'managed_regular-ochiai-inoue_2026-07-24',
+            id: 'managed_regular-kouno-teida_2026-07-24',
             studentSlots: [{
-              id: 'student-inoue_2026-07-24_英',
-              name: '井上',
-              managedStudentId: 'student-inoue',
+              id: 'student-teida_2026-07-24_英',
+              name: '丁田',
+              managedStudentId: 'student-teida',
               grade: '中2',
               subject: '英',
               lessonType: 'regular',
@@ -3059,13 +3059,13 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
           },
         }],
       }],
-      teachers: [createTeacher({ id: 'teacher-ochiai', name: '落合 優太', displayName: '落合' })],
-      students: [createStudent({ id: 'student-inoue', name: '井上 花子', displayName: '井上' })],
+      teachers: [createTeacher({ id: 'teacher-kouno', name: '甲野 太郎', displayName: '甲野' })],
+      students: [createStudent({ id: 'student-teida', name: '丁田 花子', displayName: '丁田' })],
       regularLessons: [{
-        id: 'regular-ochiai-inoue',
+        id: 'regular-kouno-teida',
         schoolYear: 2026,
-        teacherId: 'teacher-ochiai',
-        student1Id: 'student-inoue',
+        teacherId: 'teacher-kouno',
+        student1Id: 'student-teida',
         subject1: '英',
         startDate: '2026-04-01',
         endDate: '未定',
@@ -3082,7 +3082,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
       }],
       defaultStartDate: '2026-07-21',
       defaultEndDate: '2026-08-28',
-      defaultPersonId: 'teacher-ochiai',
+      defaultPersonId: 'teacher-kouno',
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
       targetWindow: popup,
@@ -3094,8 +3094,8 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     const payload = JSON.parse(payloadMatch![1])
     expect(payload.cells[0]?.desks?.[0]).toMatchObject({
       teacher: '古い表示名',
-      regularTeacherIds: ['teacher-ochiai'],
-      lesson: { students: [{ name: '井上' }] },
+      regularTeacherIds: ['teacher-kouno'],
+      lesson: { students: [{ name: '丁田' }] },
     })
     expect(html).toContain('if (desk.teacherId) teacherKeys.push(desk.teacherId);')
     expect(html).toContain('else if (Array.isArray(desk.regularTeacherIds)) teacherKeys.push.apply(teacherKeys, desk.regularTeacherIds.filter(Boolean));')
@@ -3134,16 +3134,16 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
         timeLabel: '19:40-21:10',
         isOpenDay: true,
         desks: [{
-          // 同コマ内で旧講師(落合)の机から移動してきた生徒が乗る新講師(田中)の机。
+          // 同コマ内で旧講師(甲野)の机から移動してきた生徒が乗る新講師(田中)の机。
           // moved_* レッスンはマージで teacherAssignmentTeacherId が消えた状態を再現する。
           id: '2026-07-24_5_desk_2',
           teacher: '田中',
           lesson: {
-            id: 'moved_student-inoue_2026-07-24_英_abc123',
+            id: 'moved_student-teida_2026-07-24_英_abc123',
             studentSlots: [{
-              id: 'student-inoue_2026-07-24_英',
-              name: '井上',
-              managedStudentId: 'student-inoue',
+              id: 'student-teida_2026-07-24_英',
+              name: '丁田',
+              managedStudentId: 'student-teida',
               grade: '中2',
               subject: '英',
               lessonType: 'regular',
@@ -3155,15 +3155,15 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
         }],
       }],
       teachers: [
-        createTeacher({ id: 'teacher-ochiai', name: '落合 優太', displayName: '落合' }),
+        createTeacher({ id: 'teacher-kouno', name: '甲野 太郎', displayName: '甲野' }),
         createTeacher({ id: 'teacher-tanaka', name: '田中 次郎', displayName: '田中' }),
       ],
-      students: [createStudent({ id: 'student-inoue', name: '井上 花子', displayName: '井上' })],
+      students: [createStudent({ id: 'student-teida', name: '丁田 花子', displayName: '丁田' })],
       regularLessons: [{
-        id: 'regular-ochiai-inoue',
+        id: 'regular-kouno-teida',
         schoolYear: 2026,
-        teacherId: 'teacher-ochiai',
-        student1Id: 'student-inoue',
+        teacherId: 'teacher-kouno',
+        student1Id: 'student-teida',
         subject1: '英',
         startDate: '2026-04-01',
         endDate: '未定',
@@ -3180,7 +3180,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
       }],
       defaultStartDate: '2026-07-21',
       defaultEndDate: '2026-08-28',
-      defaultPersonId: 'teacher-ochiai',
+      defaultPersonId: 'teacher-kouno',
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
       targetWindow: popup,
@@ -3192,8 +3192,8 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     const payload = JSON.parse(payloadMatch![1])
     const desk = payload.cells[0]?.desks?.[0]
     // 新講師の机の名前では表示され続ける(田中のページには載る)
-    expect(desk).toMatchObject({ teacher: '田中', lesson: { students: [{ name: '井上' }] } })
-    // 旧講師のIDへは帰属させない(落合のページに二重表示しない)
+    expect(desk).toMatchObject({ teacher: '田中', lesson: { students: [{ name: '丁田' }] } })
+    // 旧講師のIDへは帰属させない(甲野のページに二重表示しない)
     expect(desk?.regularTeacherIds).toBeUndefined()
     vi.unstubAllGlobals()
   })
@@ -3226,14 +3226,14 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
         isOpenDay: true,
         desks: [{
           id: '2026-07-21_4_desk_1',
-          teacher: '増渕',
-          teacherAssignmentTeacherId: 'teacher-masubuchi',
+          teacher: '己野',
+          teacherAssignmentTeacherId: 'teacher-kino',
           lesson: {
             id: 'lesson-student',
             studentSlots: [{
               id: 'student-entry-1',
-              name: '井上',
-              managedStudentId: 'student-inoue',
+              name: '丁田',
+              managedStudentId: 'student-teida',
               grade: '中2',
               subject: '英',
               lessonType: 'regular',
@@ -3243,15 +3243,15 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
         }],
       }],
       teachers: [
-        createTeacher({ id: 'teacher-ochiai', name: '落合 優太', displayName: '落合' }),
-        createTeacher({ id: 'teacher-masubuchi', name: '増渕 遼', displayName: '増渕' }),
+        createTeacher({ id: 'teacher-kouno', name: '甲野 太郎', displayName: '甲野' }),
+        createTeacher({ id: 'teacher-kino', name: '己野 仁', displayName: '己野' }),
       ],
-      students: [createStudent({ id: 'student-inoue', name: '井上 花子', displayName: '井上' })],
+      students: [createStudent({ id: 'student-teida', name: '丁田 花子', displayName: '丁田' })],
       regularLessons: [{
-        id: 'regular-ochiai-inoue',
+        id: 'regular-kouno-teida',
         schoolYear: 2026,
-        teacherId: 'teacher-ochiai',
-        student1Id: 'student-inoue',
+        teacherId: 'teacher-kouno',
+        student1Id: 'student-teida',
         subject1: '英',
         startDate: '2026-04-01',
         endDate: '未定',
@@ -3268,7 +3268,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
       }],
       defaultStartDate: '2026-07-21',
       defaultEndDate: '2026-07-21',
-      defaultPersonId: 'teacher-ochiai',
+      defaultPersonId: 'teacher-kouno',
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
       targetWindow: popup,
@@ -3280,25 +3280,25 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     vi.unstubAllGlobals()
   })
 
-  // 回帰防止 end-to-end(2026-07-11 報告・開発用教室 落合↔山本 8/25 5限): テンプレ配置由来で
+  // 回帰防止 end-to-end(2026-07-11 報告・開発用教室 講師A↔講師B 8/25 5限): テンプレ配置由来で
   // teacherAssignmentTeacherId を持たない講師どうしを入れ替える(swap)と、着地した机が id を欠いたまま
   // 書き出され、生徒の基本データ担当講師(=旧講師)の regularTeacherIds で二重表示されていた。
   // 修正(computeTeacherMove が着地講師名から id を補完)を経て、書き出し→帰属ロジックまで通し、
   // 生徒が新講師のページにだけ出て旧講師には出ないことを検証する(埋め込みJSと同一実装の TS 版で照合)。
   it('講師の入れ替え(swap)後、生徒は新講師のページにだけ出て旧講師には二重表示されない(computeTeacherMove→書き出し端到端)', () => {
     const teachers = [
-      createTeacher({ id: 't_ochiai', name: '落合 優太', displayName: '落合', subjectCapabilities: [{ subject: '英', maxGrade: '高3' }] }),
-      createTeacher({ id: 't_yamamoto', name: '山本 花子', displayName: '山本', subjectCapabilities: [{ subject: '数', maxGrade: '高3' }] }),
+      createTeacher({ id: 't_kouno', name: '甲野 太郎', displayName: '甲野', subjectCapabilities: [{ subject: '英', maxGrade: '高3' }] }),
+      createTeacher({ id: 't_otsukawa', name: '乙川 花子', displayName: '乙川', subjectCapabilities: [{ subject: '数', maxGrade: '高3' }] }),
     ]
     const students = [
-      createStudent({ id: 'student-a', name: '井上 一郎', displayName: '井上' }),
+      createStudent({ id: 'student-a', name: '丁田 一郎', displayName: '丁田' }),
       createStudent({ id: 'student-b', name: '青木 二郎', displayName: '青木' }),
     ]
     const regularLessons = [
-      createRegularLesson({ id: 'r-ochiai-a', schoolYear: 2026, teacherId: 't_ochiai', student1Id: 'student-a', subject1: '英', startDate: '2026-04-01', endDate: '未定', dayOfWeek: 5, slotNumber: 5 }),
-      createRegularLesson({ id: 'r-yamamoto-b', schoolYear: 2026, teacherId: 't_yamamoto', student1Id: 'student-b', subject1: '数', startDate: '2026-04-01', endDate: '未定', dayOfWeek: 5, slotNumber: 5 }),
+      createRegularLesson({ id: 'r-kouno-a', schoolYear: 2026, teacherId: 't_kouno', student1Id: 'student-a', subject1: '英', startDate: '2026-04-01', endDate: '未定', dayOfWeek: 5, slotNumber: 5 }),
+      createRegularLesson({ id: 'r-otsukawa-b', schoolYear: 2026, teacherId: 't_otsukawa', student1Id: 'student-b', subject1: '数', startDate: '2026-04-01', endDate: '未定', dayOfWeek: 5, slotNumber: 5 }),
     ]
-    // 盤面: 2026-07-24(金) 5限に落合(生徒A=井上)と山本(生徒B=青木)がテンプレ配置。どちらも id 未保持。
+    // 盤面: 2026-07-24(金) 5限に甲野(生徒A=丁田)と乙川(生徒B=青木)がテンプレ配置。どちらも id 未保持。
     const boardWeeks = [[{
       id: '2026-07-24_5',
       dateKey: '2026-07-24',
@@ -3309,8 +3309,8 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
       timeLabel: '19:40-21:10',
       isOpenDay: true,
       desks: [
-        { id: '2026-07-24_5_desk_1', teacher: '落合', lesson: { id: 'l-a', studentSlots: [{ id: 'student-a_2026-07-24_英', name: '井上', managedStudentId: 'student-a', grade: '中2', subject: '英', lessonType: 'regular', teacherType: 'normal' }, null] } },
-        { id: '2026-07-24_5_desk_2', teacher: '山本', lesson: { id: 'l-b', studentSlots: [{ id: 'student-b_2026-07-24_数', name: '青木', managedStudentId: 'student-b', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal' }, null] } },
+        { id: '2026-07-24_5_desk_1', teacher: '甲野', lesson: { id: 'l-a', studentSlots: [{ id: 'student-a_2026-07-24_英', name: '丁田', managedStudentId: 'student-a', grade: '中2', subject: '英', lessonType: 'regular', teacherType: 'normal' }, null] } },
+        { id: '2026-07-24_5_desk_2', teacher: '乙川', lesson: { id: 'l-b', studentSlots: [{ id: 'student-b_2026-07-24_数', name: '青木', managedStudentId: 'student-b', grade: '中2', subject: '数', lessonType: 'regular', teacherType: 'normal' }, null] } },
       ],
     }]] as unknown as SlotCell[][]
 
@@ -3329,7 +3329,7 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
       regularLessons,
       defaultStartDate: '2026-07-21',
       defaultEndDate: '2026-07-31',
-      defaultPersonId: 't_ochiai',
+      defaultPersonId: 't_kouno',
       titleLabel: 'テスト',
       classroomSettings: { closedWeekdays: [0], holidayDates: [], forceOpenDates: [] },
       targetWindow: popup,
@@ -3344,15 +3344,15 @@ describe('scheduleHtml buildExpectedRegularOccurrences', () => {
     const namesFor = (teacher: { id: string; name: string; fullName: string }) =>
       collectTeacherAssignmentEntries(assignmentMap, teacher as Parameters<typeof collectTeacherAssignmentEntries>[1])
         .flatMap((entry) => (entry.students || []).map((student) => student.name))
-    const ochiaiNames = namesFor({ id: 't_ochiai', name: '落合', fullName: '落合 優太' })
-    const yamamotoNames = namesFor({ id: 't_yamamoto', name: '山本', fullName: '山本 花子' })
+    const kounoNames = namesFor({ id: 't_kouno', name: '甲野', fullName: '甲野 太郎' })
+    const otsukawaNames = namesFor({ id: 't_otsukawa', name: '乙川', fullName: '乙川 花子' })
 
-    // 井上(生徒A)は新担当の山本にだけ出る。旧担当の落合には二重表示されない(修正前はここで落合にも出て落ちる)。
-    expect(yamamotoNames).toContain('井上')
-    expect(ochiaiNames).not.toContain('井上')
-    // 対称に青木(生徒B)は落合にだけ出る。
-    expect(ochiaiNames).toContain('青木')
-    expect(yamamotoNames).not.toContain('青木')
+    // 丁田(生徒A)は新担当の乙川にだけ出る。旧担当の甲野には二重表示されない(修正前はここで甲野にも出て落ちる)。
+    expect(otsukawaNames).toContain('丁田')
+    expect(kounoNames).not.toContain('丁田')
+    // 対称に青木(生徒B)は甲野にだけ出る。
+    expect(kounoNames).toContain('青木')
+    expect(otsukawaNames).not.toContain('青木')
     vi.unstubAllGlobals()
   })
 
@@ -4109,7 +4109,7 @@ describe('日程表コマ組み 埋め込みJS: 掴めるカードのゲート�
   it('机選択モーダルの席セル: 空席=クリックで配置・在席=クリックで入れ替え(占有席も data-role+相手entryId)・メモ=不可', () => {
     const run = extractSeatCellFn(openDndHtml({ scheduleDndEnabled: true }))
     // 空席: 配置クリック可+机同一性(deskId/講師/在席者)。
-    const deskWithSeats = { deskIndex: 2, deskId: 'desk-2', teacher: '佐藤', seats: [{ occupantEntryId: 'e-nakano' }, {}] }
+    const deskWithSeats = { deskIndex: 2, deskId: 'desk-2', teacher: '佐藤', seats: [{ occupantEntryId: 'e-kouno' }, {}] }
     const selectable = run(deskWithSeats, { studentIndex: 1, selectable: true, occupied: false })
     expect(selectable).toContain('<td class="dp-student dp-selectable"')
     expect(selectable).toContain('data-role="desk-picker-seat"')
@@ -4118,7 +4118,7 @@ describe('日程表コマ組み 埋め込みJS: 掴めるカードのゲート�
     expect(selectable).toContain('data-desk-id="desk-2"')
     expect(selectable).toContain('data-desk-teacher="佐藤"')
     // 机の在席者(deskOccupants)を持たせて、盤面側で「その机」を在席同一性で特定できるようにする。
-    expect(selectable).toContain('data-desk-occupants="e-nakano"')
+    expect(selectable).toContain('data-desk-occupants="e-kouno"')
     // 在席: 入れ替えクリック可(盤面の入れ替えと同じ)。相手の entryId を持たせる。
     const occupied = run({ deskIndex: 0, deskId: 'desk-1', teacher: '田中' }, { studentIndex: 0, occupied: true, selectable: false, occupantEntryId: 'e-yamada', label: '山田 数' })
     expect(occupied).toContain('dp-swap')
@@ -4424,7 +4424,7 @@ describe('teacher schedule A4 layout adjustments', () => {
   })
 })
 
-// 「後から出席可能に変更」(黄色コマ・2026-07-18 塚田先生要望)。
+// 「後から出席可能に変更」(黄色コマ・2026-07-18 講師K要望)。
 // payload に reopenedSlots が載らないと日程表側で黄色が剥がれてグレーに戻って見える(欠落=回帰)。
 describe('reopenedSlots (後から出席可能に変更) の日程表配線', () => {
   function openStudentHtmlWithReopened(): string {

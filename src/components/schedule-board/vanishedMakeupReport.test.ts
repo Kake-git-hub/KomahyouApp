@@ -19,8 +19,8 @@ const TODAY = new Date('2026-07-31T00:00:00')
 
 const student: StudentRow = {
   id: 'student-1',
-  name: '大槻 太郎',
-  displayName: '大槻',
+  name: '甲野 太郎',
+  displayName: '甲野',
   email: 'student@example.com',
   entryDate: '2025-04-01',
   withdrawDate: '未定',
@@ -65,7 +65,7 @@ function boardStatus(overrides: Partial<StudentStatusEntry> = {}): StudentStatus
     id: 'status-1',
     studentId: 'student-1',
     sourceManagedLesson: true,
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',
@@ -143,7 +143,7 @@ describe('vanishedMakeupReport: INV-06 修正で未消化振替が増えるコ�
     expect(result.increasedTotal).toBe(1)
     expect(result.rows).toHaveLength(1)
     expect(result.rows[0]).toMatchObject({
-      studentName: '大槻 太郎',
+      studentName: '甲野 太郎',
       subject: '数',
       absentDateKey: BOARD_DATE,
       absentSlotNumber: 5,
@@ -152,7 +152,7 @@ describe('vanishedMakeupReport: INV-06 修正で未消化振替が増えるコ�
       reason: VANISHED_MAKEUP_REASONS.increase,
     })
     expect(result.totals).toEqual([
-      { key: STOCK_KEY, studentName: '大槻 太郎', subject: '数', balanceBefore: 0, balanceAfter: 1, increase: 1 },
+      { key: STOCK_KEY, studentName: '甲野 太郎', subject: '数', balanceBefore: 0, balanceAfter: 1, increase: 1 },
     ])
   })
 
@@ -232,7 +232,7 @@ describe('vanishedMakeupReport × 保留の下段（N-5）', () => {
     }).find((entry) => entry.key === STOCK_KEY)?.balance ?? 0
     expect(boardBalance).toBe(1)
     expect(result.totals).toEqual([
-      { key: STOCK_KEY, studentName: '大槻 太郎', subject: '数', balanceBefore: 0, balanceAfter: boardBalance, increase: 1 },
+      { key: STOCK_KEY, studentName: '甲野 太郎', subject: '数', balanceBefore: 0, balanceAfter: boardBalance, increase: 1 },
     ])
     expect(result.rows).toHaveLength(1)
     expect(result.rows[0]).toMatchObject({ makeupSourceDate: MOVED_SOURCE_DATE, willIncrease: true })

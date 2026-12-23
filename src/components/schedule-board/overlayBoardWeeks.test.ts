@@ -5,7 +5,7 @@ import { overlayBoardWeeksOnScheduleCells } from './ScheduleBoardScreen'
 function createStudentEntry(overrides: Partial<StudentEntry> = {}): StudentEntry {
   return {
     id: 'entry-1',
-    name: '山野櫂',
+    name: '甲野仁',
     managedStudentId: 's022',
     grade: '中1',
     subject: '数',
@@ -45,21 +45,21 @@ describe('overlayBoardWeeksOnScheduleCells', () => {
       desks: [
         createDesk({
           id: 'board-desk-1',
-          teacher: '福田',
+          teacher: '乙川',
           lesson: {
             id: 'managed_oldRowId_2026-07-14',
             note: '管理データ反映',
             studentSlots: [boardStudent, null],
           },
         }),
-        createDesk({ id: 'board-desk-2', teacher: '宮原' }),
+        createDesk({ id: 'board-desk-2', teacher: '丙山' }),
       ],
     })
     // 管理セルはteacher-only（テンプレが当該コマの生徒行を持たない）
     const managedCell = createCell({
       desks: [
-        createDesk({ id: 'm-desk-1', teacher: '宮原' }),
-        createDesk({ id: 'm-desk-2', teacher: '弘谷' }),
+        createDesk({ id: 'm-desk-1', teacher: '丙山' }),
+        createDesk({ id: 'm-desk-2', teacher: '丁田' }),
       ],
     })
 
@@ -80,7 +80,7 @@ describe('overlayBoardWeeksOnScheduleCells', () => {
       desks: [
         createDesk({
           id: 'board-desk-1',
-          teacher: '福田',
+          teacher: '乙川',
           lesson: {
             id: 'managed_removedRow_2026-07-14',
             note: '管理データ反映',
@@ -93,7 +93,7 @@ describe('overlayBoardWeeksOnScheduleCells', () => {
     // 管理セルに別の managed lesson が存在しても、コマ表に見えている実績授業は日程表へ反映する
     const managedCell = createCell({
       desks: [
-        createDesk({ id: 'm-desk-1', teacher: '福田' }),
+        createDesk({ id: 'm-desk-1', teacher: '乙川' }),
         createDesk({
           id: 'm-desk-2',
           teacher: '別講師',

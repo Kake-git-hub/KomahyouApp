@@ -48,7 +48,7 @@ export const DEVELOPMENT_CLASSROOM_REGISTRY: readonly DevelopmentClassroomRegist
   { workspaceKey: 'main', classroomId: 'v8OZ7zH8vONNHjjYVcR1', kind: 'development', label: '既存運営会社の開発用教室' },
   // テスト教室(管理者はテスト担当者・実名/メール/UID は公開リポジトリなので書かない)。
   // オーナー確定 2026-07-28: 手動テスト手順書をこの教室で回すため、検証用教室に含める(commit 020cd46)。
-  { workspaceKey: 'main', classroomId: 'test_classroom_20260507_dai', kind: 'sandbox', label: 'テスト教室(石川・2026-07-28 オーナー確定)' },
+  { workspaceKey: 'main', classroomId: 'test_classroom_20260507_dai', kind: 'sandbox', label: 'テスト教室(2026-07-28 オーナー確定)' },
   // ★2026-12-14 オーナー決定: 開発用教室は「会社ごとに 1 つ」(2026-12-12 の「全社でひとつ」は取り消し・docs/spec-multi-tenant.md §7-14)。
   //   それぞれの会社(workspace)の中の教室なので、会社をまたいでデータが混ざることはない(判定は (workspaceKey, classroomId) の完全一致)。
   // 2 社目 c002(本番 komahyouapp-prod の workspaces/c002)の開発用教室。Actions の add-demo-classrooms で作成(2026-12-14)。

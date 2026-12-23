@@ -23,7 +23,7 @@ import { buildTemplateDuplicateStudentsMessage, findTemplateDuplicateStudents } 
 //
 // 対象バグ（Issue #56 / v1.5.481・第三者手動テスト No.276）:
 //   computeStudentMove の入れ替え経路に2つの穴があり、日程表D&Dスワップで同一生徒の講習が
-//   同じ日に2枚並んだ（実例=富樫/小林のスワップ）。
+//   同じ日に2枚並んだ（実例=生徒A/生徒Bのスワップ）。
 //   ①入れ替え相手の着地先（移動元コマ）に重複検査が皆無
 //   ②移動先検査が「見つかった最初の1件が相手なら免除」で、同コマ2エントリ目を素通り
 //
@@ -70,34 +70,34 @@ describe('INV-12 マトリクス: 同一生徒を同コマに二重配置しな�
   // Issue #56(2026-08-29): 以下2件は旧実装(相手の着地先検査なし+「相手なら免除」)で
   // status='moved'(=二重配置)になり落ちることを mutation で確認済み。
   it('入れ替え相手の着地先(移動元コマ)に相手と同一生徒が既にいる入れ替えはブロックする(Issue #56)', () => {
-    // C1(8/25)に「南緒(y2)」と「應佑(x1)」。C2(8/26)に「南緒(y1)」。
-    // 應佑(x1) を C2 の南緒(y1)とスワップ → 南緒(y1) が C1 へ着地すると C1 に南緒が2人になる。
+    // C1(8/25)に「花子(y2)」と「太郎(x1)」。C2(8/26)に「花子(y1)」。
+    // 太郎(x1) を C2 の花子(y1)とスワップ → 花子(y1) が C1 へ着地すると C1 に花子が2人になる。
     // 旧実装は入れ替え相手の着地先(移動元コマ)を一切検査せず二重配置になっていた。
     const weeks: SlotCell[][] = [[
       mkCell('C1', '2026-08-25', 1, [
-        { id: 'd0', teacher: '絹川', manualTeacher: false, lesson: mkLesson('la', [mkStudent('y2', '南緒', { managedStudentId: 'mY' }), null]) },
-        { id: 'd1', teacher: '山本', manualTeacher: false, lesson: mkLesson('lb', [mkStudent('x1', '應佑', { managedStudentId: 'mX' }), null]) },
+        { id: 'd0', teacher: '甲野', manualTeacher: false, lesson: mkLesson('la', [mkStudent('y2', '花子', { managedStudentId: 'mY' }), null]) },
+        { id: 'd1', teacher: '乙川', manualTeacher: false, lesson: mkLesson('lb', [mkStudent('x1', '太郎', { managedStudentId: 'mX' }), null]) },
       ]),
       mkCell('C2', '2026-08-26', 1, [
-        { id: 'e0', teacher: '村上', manualTeacher: false, lesson: mkLesson('lc', [mkStudent('y1', '南緒', { managedStudentId: 'mY' }), null]) },
+        { id: 'e0', teacher: '丙山', manualTeacher: false, lesson: mkLesson('lc', [mkStudent('y1', '花子', { managedStudentId: 'mY' }), null]) },
       ]),
     ]]
     const r = computeStudentMove({ ...baseParams(weeks), movingStudentId: 'x1', cellId: 'C2', deskIndex: 0, studentIndex: 0 })
     expect(r.status).toBe('blocked')
     if (r.status !== 'blocked') return
-    expect(r.message).toContain('南緒')
+    expect(r.message).toContain('花子')
   })
 
   it('移動先コマに同一生徒が2エントリ(入れ替え相手+別机)ある入れ替えは免除せずブロックする(Issue #56)', () => {
-    // C2 の應佑(x2) を C1 の同キー相手(x1)とスワップしようとするが、C1 の別机にも應佑(x3)が居る。
+    // C2 の太郎(x2) を C1 の同キー相手(x1)とスワップしようとするが、C1 の別机にも太郎(x3)が居る。
     // 旧実装は「見つかった1件=相手」で免除し、x3 を見落として二重配置になっていた。
     const weeks: SlotCell[][] = [[
       mkCell('C1', '2026-08-25', 1, [
-        { id: 'd0', teacher: '絹川', manualTeacher: false, lesson: mkLesson('la', [mkStudent('x1', '應佑', { managedStudentId: 'mX' }), null]) },
-        { id: 'd1', teacher: '山本', manualTeacher: false, lesson: mkLesson('lb', [mkStudent('x3', '應佑', { managedStudentId: 'mX' }), null]) },
+        { id: 'd0', teacher: '甲野', manualTeacher: false, lesson: mkLesson('la', [mkStudent('x1', '太郎', { managedStudentId: 'mX' }), null]) },
+        { id: 'd1', teacher: '乙川', manualTeacher: false, lesson: mkLesson('lb', [mkStudent('x3', '太郎', { managedStudentId: 'mX' }), null]) },
       ]),
       mkCell('C2', '2026-08-26', 1, [
-        { id: 'e0', teacher: '村上', manualTeacher: false, lesson: mkLesson('lc', [mkStudent('x2', '應佑', { managedStudentId: 'mX' }), null]) },
+        { id: 'e0', teacher: '丙山', manualTeacher: false, lesson: mkLesson('lc', [mkStudent('x2', '太郎', { managedStudentId: 'mX' }), null]) },
       ]),
     ]]
     const r = computeStudentMove({ ...baseParams(weeks), movingStudentId: 'x2', cellId: 'C1', deskIndex: 0, studentIndex: 0 })
@@ -107,10 +107,10 @@ describe('INV-12 マトリクス: 同一生徒を同コマに二重配置しな�
   it('入れ替え相手が移動元コマに重複を作らない通常のスワップは従来どおり成立する(Issue #56 回帰なし)', () => {
     const weeks: SlotCell[][] = [[
       mkCell('C1', '2026-08-25', 1, [
-        { id: 'd0', teacher: '絹川', manualTeacher: false, lesson: mkLesson('la', [mkStudent('y1', '南緒', { managedStudentId: 'mY' }), null]) },
+        { id: 'd0', teacher: '甲野', manualTeacher: false, lesson: mkLesson('la', [mkStudent('y1', '花子', { managedStudentId: 'mY' }), null]) },
       ]),
       mkCell('C2', '2026-08-26', 1, [
-        { id: 'e0', teacher: '村上', manualTeacher: false, lesson: mkLesson('lb', [mkStudent('x2', '應佑', { managedStudentId: 'mX' }), null]) },
+        { id: 'e0', teacher: '丙山', manualTeacher: false, lesson: mkLesson('lb', [mkStudent('x2', '太郎', { managedStudentId: 'mX' }), null]) },
       ]),
     ]]
     const r = computeStudentMove({ ...baseParams(weeks), movingStudentId: 'x2', cellId: 'C1', deskIndex: 0, studentIndex: 0 })
@@ -139,9 +139,9 @@ describe('INV-12 マトリクス: 同一生徒を同コマに二重配置しな�
     // 盤面と同じ比較キーの形(managedStudentId を優先し、無ければ名前で引く)。
     const byManagedId = (student: StudentEntry) => student.managedStudentId ?? student.name
     const fridayThird = () => mkCell('template_5_3', 'template_5', 3, [
-      { id: 't0', teacher: '絹川', manualTeacher: false, lesson: mkLesson('l0', [mkStudent('e1', 'A', { managedStudentId: 's017' }), null]) },
-      { id: 't1', teacher: '本宮', manualTeacher: false, lesson: mkLesson('l1', [null, mkStudent('e2', 'B', { managedStudentId: 's020' })]) },
-      { id: 't2', teacher: '村上', manualTeacher: false, lesson: undefined },
+      { id: 't0', teacher: '甲野', manualTeacher: false, lesson: mkLesson('l0', [mkStudent('e1', 'A', { managedStudentId: 's017' }), null]) },
+      { id: 't1', teacher: '丁田', manualTeacher: false, lesson: mkLesson('l1', [null, mkStudent('e2', 'B', { managedStudentId: 's020' })]) },
+      { id: 't2', teacher: '丙山', manualTeacher: false, lesson: undefined },
     ])
 
     it('追加: 同じコマに同じ生徒(managedStudentId が同じ・エントリ id は別)が既にいれば見つかる(別の生徒なら null)', () => {

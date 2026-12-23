@@ -753,11 +753,11 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
             teacher: '講師A',
             statusSlots: [
               {
-                id: 'status-ishige',
-                studentId: 'ishige-1',
+                id: 'status-heiyama',
+                studentId: 'heiyama-1',
                 sourceManagedLesson: true,
-                name: '石毛',
-                managedStudentId: 'ishige-1',
+                name: '丙山',
+                managedStudentId: 'heiyama-1',
                 grade: '小5',
                 subject: '算',
                 lessonType: 'regular',
@@ -767,7 +767,7 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
                 slotNumber: 3,
                 recordedAt: '2026-04-29T00:00:00Z',
                 status: 'absent',
-                sourceLessonId: 'managed-ishige-1',
+                sourceLessonId: 'managed-heiyama-1',
               },
               null,
             ],
@@ -788,11 +788,11 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
             id: '2026-05-01_5_desk_1',
             teacher: '講師A',
             lesson: {
-              id: 'makeup-ishige',
+              id: 'makeup-heiyama',
               studentSlots: [
                 {
-                  id: 'placed-ishige',
-                  name: '石毛',
+                  id: 'placed-heiyama',
+                  name: '丙山',
                   grade: '小5',
                   subject: '算',
                   lessonType: 'makeup',
@@ -808,7 +808,7 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
       },
     ]
 
-    expect(buildLinkedLessonDestinationMap(cells).get('status-ishige')).toEqual({
+    expect(buildLinkedLessonDestinationMap(cells).get('status-heiyama')).toEqual({
       dateKey: '2026-05-01',
       slotNumber: 5,
     })
@@ -831,11 +831,11 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
             teacher: '講師A',
             statusSlots: [
               {
-                id: 'status-ishige-no-slot',
-                studentId: 'ishige-1',
+                id: 'status-heiyama-no-slot',
+                studentId: 'heiyama-1',
                 sourceManagedLesson: true,
-                name: '石毛',
-                managedStudentId: 'ishige-1',
+                name: '丙山',
+                managedStudentId: 'heiyama-1',
                 grade: '小5',
                 subject: '算',
                 lessonType: 'regular',
@@ -845,7 +845,7 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
                 slotNumber: 3,
                 recordedAt: '2026-04-29T00:00:00Z',
                 status: 'absent',
-                sourceLessonId: 'managed-ishige-1',
+                sourceLessonId: 'managed-heiyama-1',
               },
               null,
             ],
@@ -866,12 +866,12 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
             id: '2026-05-01_3_desk_1',
             teacher: '講師A',
             lesson: {
-              id: 'makeup-ishige-no-slot',
+              id: 'makeup-heiyama-no-slot',
               studentSlots: [
                 {
-                  id: 'placed-ishige-no-slot',
-                  name: '石毛',
-                  managedStudentId: 'ishige-1',
+                  id: 'placed-heiyama-no-slot',
+                  name: '丙山',
+                  managedStudentId: 'heiyama-1',
                   grade: '小5',
                   subject: '算',
                   lessonType: 'makeup',
@@ -887,7 +887,7 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
       },
     ]
 
-    expect(buildLinkedLessonDestinationMap(cells).get('status-ishige-no-slot')).toEqual({
+    expect(buildLinkedLessonDestinationMap(cells).get('status-heiyama-no-slot')).toEqual({
       dateKey: '2026-05-01',
       slotNumber: 3,
     })
@@ -1196,25 +1196,25 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
   it('keeps managed regular teacher ids through schedule overlay for teacher schedules', () => {
     const teachers = [{
       ...initialTeachers[0]!,
-      id: 'teacher-ochiai',
-      name: 'Ochiai Taro',
-      displayName: 'Ochiai',
+      id: 'teacher-kouno',
+      name: 'Kouno Taro',
+      displayName: 'Kouno',
       entryDate: '2026-04-01',
       withdrawDate: '未定',
     }]
     const students = [{
       ...initialStudents[0]!,
-      id: 'student-inoue',
-      name: 'Inoue Hana',
-      displayName: 'Inoue',
+      id: 'student-teida',
+      name: 'Teida Hana',
+      displayName: 'Teida',
       entryDate: '2026-04-01',
       withdrawDate: '未定',
     }]
     const regularLessons = [{
-      id: 'regular-ochiai-inoue',
+      id: 'regular-kouno-teida',
       schoolYear: 2026,
-      teacherId: 'teacher-ochiai',
-      student1Id: 'student-inoue',
+      teacherId: 'teacher-kouno',
+      student1Id: 'student-teida',
       subject1: '数',
       startDate: '2026-04-01',
       endDate: '未定',
@@ -1242,16 +1242,16 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
       suppressedRegularLessonOccurrences: [],
     })
     const plannedTarget = planned.find((cell) => cell.dateKey === '2026-07-03' && cell.slotNumber === 5)
-    const plannedDesk = plannedTarget?.desks.find((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-inoue'))
+    const plannedDesk = plannedTarget?.desks.find((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-teida'))
 
-    expect(plannedDesk?.teacher).toBe('Ochiai')
-    expect(plannedDesk?.teacherAssignmentTeacherId).toBe('teacher-ochiai')
+    expect(plannedDesk?.teacher).toBe('Kouno')
+    expect(plannedDesk?.teacherAssignmentTeacherId).toBe('teacher-kouno')
 
     const legacyBoardWeek = planned.map((cell) => cell.id === plannedTarget?.id
       ? {
           ...cell,
-          desks: cell.desks.map((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-inoue')
-            ? { ...desk, teacher: 'Ochiai ', teacherAssignmentTeacherId: undefined }
+          desks: cell.desks.map((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-teida')
+            ? { ...desk, teacher: 'Kouno ', teacherAssignmentTeacherId: undefined }
             : desk),
         }
       : cell)
@@ -1268,10 +1268,10 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
       suppressedRegularLessonOccurrences: [],
     })
     const actualTarget = actual.find((cell) => cell.dateKey === '2026-07-03' && cell.slotNumber === 5)
-    const actualDesk = actualTarget?.desks.find((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-inoue'))
+    const actualDesk = actualTarget?.desks.find((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-teida'))
 
-    expect(actualDesk?.teacher).toBe('Ochiai')
-    expect(actualDesk?.teacherAssignmentTeacherId).toBe('teacher-ochiai')
+    expect(actualDesk?.teacher).toBe('Kouno')
+    expect(actualDesk?.teacherAssignmentTeacherId).toBe('teacher-kouno')
   })
 
   // 回帰防止(2026-07-04 報告): 同コマ(同じ日付・時限)内で生徒を別講師の机へ移動すると、
@@ -1431,29 +1431,29 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
 
   // 回帰防止(6793374 / commit 2dce7b4 で巻き戻り再発): 盤面の通常生徒スロットが managedStudentId を
   // 欠いても、マージで管理データ(テンプレ)側の生徒IDを保持する。これを欠くと生徒日程表で本人に紐づかず
-  // 通常授業がカウントされない(同一生徒が複数の通常授業を持つと顕在化。実例: 井上陽斗の金曜英語)。
+  // 通常授業がカウントされない(同一生徒が複数の通常授業を持つと顕在化。実例: 生徒Aの金曜英語)。
   it('盤面の通常生徒が managedStudentId を欠いても管理データの生徒IDを保持する', () => {
     const teachers = [{
       ...initialTeachers[0]!,
-      id: 'teacher-ochiai',
-      name: 'Ochiai Taro',
-      displayName: 'Ochiai',
+      id: 'teacher-kouno',
+      name: 'Kouno Taro',
+      displayName: 'Kouno',
       entryDate: '2026-04-01',
       withdrawDate: '未定',
     }]
     const students = [{
       ...initialStudents[0]!,
-      id: 'student-inoue',
-      name: 'Inoue Hana',
-      displayName: 'Inoue',
+      id: 'student-teida',
+      name: 'Teida Hana',
+      displayName: 'Teida',
       entryDate: '2026-04-01',
       withdrawDate: '未定',
     }]
     const regularLessons = [{
-      id: 'regular-ochiai-inoue',
+      id: 'regular-kouno-teida',
       schoolYear: 2026,
-      teacherId: 'teacher-ochiai',
-      student1Id: 'student-inoue',
+      teacherId: 'teacher-kouno',
+      student1Id: 'student-teida',
       subject1: '英',
       startDate: '2026-04-01',
       endDate: '未定',
@@ -1481,18 +1481,18 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
 
     const planned = buildManagedScheduleCellsForRange({ ...rangeParams, boardWeeks: [] })
     const plannedTarget = planned.find((cell) => cell.dateKey === '2026-07-03' && cell.slotNumber === 5)
-    expect(plannedTarget?.desks.some((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-inoue'))).toBe(true)
+    expect(plannedTarget?.desks.some((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-teida'))).toBe(true)
 
     // 盤面側は managedStudentId を失い、名前のみで残っている状態を再現する。
     const legacyBoardWeek = planned.map((cell) => cell.id === plannedTarget?.id
       ? {
           ...cell,
-          desks: cell.desks.map((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-inoue')
+          desks: cell.desks.map((desk) => desk.lesson?.studentSlots.some((student) => student?.managedStudentId === 'student-teida')
             ? {
                 ...desk,
                 lesson: {
                   ...desk.lesson!,
-                  studentSlots: desk.lesson!.studentSlots.map((student) => student?.managedStudentId === 'student-inoue'
+                  studentSlots: desk.lesson!.studentSlots.map((student) => student?.managedStudentId === 'student-teida'
                     ? { ...student, managedStudentId: undefined }
                     : student) as [StudentEntry | null, StudentEntry | null],
                 },
@@ -1505,7 +1505,7 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
     const actualTarget = actual.find((cell) => cell.dateKey === '2026-07-03' && cell.slotNumber === 5)
     const actualStudent = actualTarget?.desks.flatMap((desk) => desk.lesson?.studentSlots ?? []).find((student) => student?.subject === '英')
 
-    expect(actualStudent?.managedStudentId).toBe('student-inoue')
+    expect(actualStudent?.managedStudentId).toBe('student-teida')
   })
 
   it('keeps all remaining weekly student placements when a regular lesson ends mid-month with fewer than four active weeks left', () => {
@@ -2113,7 +2113,7 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
   })
 
   // 回帰防止: テンプレ(管理セル)に無い盤面の通常授業が、同deskIndexの別テンプレ授業(他の盤面デスクでID一致消費される)と
-  // 衝突して脱落し、生徒日程表に出ない／カウントされない不具合。実例: 夏期講習期間の井上陽斗の金曜英語。
+  // 衝突して脱落し、生徒日程表に出ない／カウントされない不具合。実例: 夏期講習期間の生徒Aの金曜英語。
   // 「日程表=盤面の個人別ビュー」のため、テンプレ未反映の盤面通常授業は保持する。
   it('盤面の通常授業がテンプレに無く同indexで別テンプレ授業と衝突しても保持する', () => {
     const mkLesson = (id: string, students: Array<StudentEntry | null>) => ({ id, note: '管理データ反映', studentSlots: students as [StudentEntry | null, StudentEntry | null] })
@@ -2322,22 +2322,22 @@ describe('ScheduleBoardScreen buildManagedScheduleCellsForRange', () => {
 // 原因: 講師の削除は tombstone(teacher='' / manualTeacher=true / teacherAssignmentSource='deleted')で表現し、
 // mergeManagedWeek がこの tombstone を見てテンプレ講師の再付与を抑止する。ところが repackTeacherOnlyDesks
 // (講習の講師割当/解除などで走る机の詰め直し)が「講師名が空の机」として tombstone を巻き込みクリアしていた。
-// tombstone が消えると次の overlay で削除した講師(落合/永山 など)がテンプレから src=- で復活していた。
+// tombstone が消えると次の overlay で削除した講師(講師A/講師B など)がテンプレから src=- で復活していた。
 // → repackTeacherOnlyDesks は削除 tombstone を消さない。手動編集(削除/手動配置)を再マージより優先し永続化する。
 describe('削除した講師がテンプレ再マージで戻らない (dev-fix 2026-07-10 回帰防止)', () => {
   const mkCell = (cellId: string, desks: unknown[]) => ({ id: cellId, dateKey: '2026-07-25', dayLabel: '', dateLabel: '', slotLabel: '3限', slotNumber: 3, isOpenDay: true, desks }) as unknown as SlotCell
 
   it('repackTeacherOnlyDesks は削除 tombstone(source=deleted)を消さない', () => {
-    // 落合を削除した机(tombstone) ＋ 永山の講師のみ机
+    // 甲野を削除した机(tombstone) ＋ 己野の講師のみ机
     const desks = [
-      { id: 'd0', teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '落合講師' },
-      { id: 'd1', teacher: '永山講師', manualTeacher: false },
+      { id: 'd0', teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '甲野講師' },
+      { id: 'd1', teacher: '己野講師', manualTeacher: false },
     ] as unknown as DeskCell[]
     const out = repackTeacherOnlyDesks(desks)
     // 修正前: teacher='' の机としてクリアされ tombstone が消えていた → ここで false になり落ちる。
-    expect(out.some((d) => d.teacherAssignmentSource === 'deleted' && d.teacherAssignmentTeacherId === '落合講師')).toBe(true)
-    // 永山(手動でない講師のみ机)は従来どおり残る。
-    expect(out.some((d) => d.teacher === '永山講師')).toBe(true)
+    expect(out.some((d) => d.teacherAssignmentSource === 'deleted' && d.teacherAssignmentTeacherId === '甲野講師')).toBe(true)
+    // 己野(手動でない講師のみ机)は従来どおり残る。
+    expect(out.some((d) => d.teacher === '己野講師')).toBe(true)
   })
 
   it('repackTeacherOnlyDesks は手動配置(manualTeacher=true)の講師のみ机を保持する', () => {
@@ -2353,31 +2353,31 @@ describe('削除した講師がテンプレ再マージで戻らない (dev-fix 
   })
 
   it('削除 → (講習操作などの)repack → テンプレ再マージ でも削除した講師は再付与されない', () => {
-    // テンプレ(managedWeek): 土曜3限に 落合・永山 が講師のみ机で出勤。
+    // テンプレ(managedWeek): 土曜3限に 甲野・己野 が講師のみ机で出勤。
     const managedCell = mkCell('C1', [
-      { id: 'd0', teacher: '落合講師', teacherAssignmentTeacherId: 't025' },
-      { id: 'd1', teacher: '永山講師', teacherAssignmentTeacherId: 't027' },
+      { id: 'd0', teacher: '甲野講師', teacherAssignmentTeacherId: 't025' },
+      { id: 'd1', teacher: '己野講師', teacherAssignmentTeacherId: 't027' },
     ])
-    // 盤面: 室長が 落合 を削除(tombstone)。その後、講習の講師操作でセルが repack される。
+    // 盤面: 室長が 甲野 を削除(tombstone)。その後、講習の講師操作でセルが repack される。
     const boardCellAfterDelete = mkCell('C1', [
-      { id: 'd0', teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '落合講師' },
-      { id: 'd1', teacher: '永山講師', manualTeacher: false },
+      { id: 'd0', teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '甲野講師' },
+      { id: 'd1', teacher: '己野講師', manualTeacher: false },
     ])
     const repacked = { ...boardCellAfterDelete, desks: repackTeacherOnlyDesks(boardCellAfterDelete.desks) }
     const [merged] = overlayBoardWeeksOnScheduleCells([managedCell], [[repacked]], [])
     const teachers = merged.desks.filter((d) => d.teacher.trim()).map((d) => d.teacher)
-    // 修正前: repack で tombstone が消え、overlay で 落合 が src=- で復活 → not.toContain が落ちる。
-    expect(teachers).not.toContain('落合講師')
-    // 永山は削除していないのでテンプレ講師として残るのが正しい。
-    expect(teachers).toContain('永山講師')
+    // 修正前: repack で tombstone が消え、overlay で 甲野 が src=- で復活 → not.toContain が落ちる。
+    expect(teachers).not.toContain('甲野講師')
+    // 己野は削除していないのでテンプレ講師として残るのが正しい。
+    expect(teachers).toContain('己野講師')
   })
 
   it('削除 tombstone を含む盤面を保存→再読込相当で繰り返し overlay に通しても戻らない', () => {
     const managedCell = mkCell('C1', [
-      { id: 'd0', teacher: '落合講師', teacherAssignmentTeacherId: 't025' },
+      { id: 'd0', teacher: '甲野講師', teacherAssignmentTeacherId: 't025' },
     ])
     let boardCell = mkCell('C1', [
-      { id: 'd0', teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '落合講師' },
+      { id: 'd0', teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '甲野講師' },
     ])
     // 前回のマージ結果を次回の盤面(=保存→再読込)として渡し、3回再マージしても復活しないことを固定。
     for (let i = 0; i < 3; i += 1) {
@@ -2385,7 +2385,7 @@ describe('削除した講師がテンプレ再マージで戻らない (dev-fix 
       boardCell = merged
     }
     const teachers = boardCell.desks.filter((d) => d.teacher.trim()).map((d) => d.teacher)
-    expect(teachers).not.toContain('落合講師')
+    expect(teachers).not.toContain('甲野講師')
     // tombstone 自体が生き残っていること(再マージの抑止キーが失われない)。
     expect(boardCell.desks.some((d) => d.teacherAssignmentSource === 'deleted')).toBe(true)
   })
@@ -3798,9 +3798,9 @@ describe('テンプレ移動 → 上書き反映 regression', () => {
       desks: [
         {
           id: 'template_2_4_1',
-          teacher: '大澤講師',
+          teacher: '丁田講師',
           lesson: {
-            id: 'desk-oosawa',
+            id: 'desk-teida',
             studentSlots: [createStudentEntry('existing-entry', '既存生徒', '英'), null],
           },
         },
@@ -4676,7 +4676,7 @@ describe('computeStudentMove (盤面移動の純粋ロジック・E2Eからの�
 // reconcileHolidayDeskStockReturns 経由(マトリクス)の間接カバーに加え、確定規則そのものを固定する。
 describe('materializeDisplacedStatusEntryIntoLedgers (上書きで消える出欠記録の台帳確定)', () => {
   const baseEntry: StudentStatusEntry = {
-    id: 'st1', studentId: 'sid1', name: '大槻 太郎', managedStudentId: 'student-1', grade: '中1',
+    id: 'st1', studentId: 'sid1', name: '戊井 太郎', managedStudentId: 'student-1', grade: '中1',
     subject: '数', lessonType: 'makeup', teacherType: 'normal', teacherName: '田中',
     dateKey: '2026-08-05', slotNumber: 5, recordedAt: '2026-08-01T00:00:00.000Z',
     status: 'absent', sourceLessonId: 'l1', sourceManagedLesson: true,
@@ -4830,7 +4830,7 @@ describe('computeTeacherMove (講師の同コマ内移動/入れ替えの純粋�
     expect(r.message).toContain('休校')
   })
 
-  // 回帰防止(2026-07-11 報告・開発用教室 落合↔山本 8/25 5限): テンプレ配置由来で
+  // 回帰防止(2026-07-11 報告・開発用教室 講師A↔講師B 8/25 5限): テンプレ配置由来で
   // teacherAssignmentTeacherId を持たない講師どうしを入れ替えると、着地した机が id を欠いたまま残り、
   // 講師日程の書き出しが旧講師の regularTeacherIds を採用して旧講師・新講師の両ページに同じ生徒が
   // 二重表示されていた(swap では生徒が動かず v1.5.388 の同日移動ガードが発火しない)。
@@ -4838,13 +4838,13 @@ describe('computeTeacherMove (講師の同コマ内移動/入れ替えの純粋�
   it('id を持たないテンプレ講師を入れ替えても、着地した机に講師IDを補完する(講師日程の二重表示防止)', () => {
     const weeks: SlotCell[][] = [[
       mkCell('C1', [
-        { id: 'd0', teacher: '落合', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('la', [mkStudent('s1', '一郎'), null]) },
-        { id: 'd1', teacher: '山本', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('lb', [mkStudent('s2', '二郎'), null]) },
+        { id: 'd0', teacher: '甲野', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('la', [mkStudent('s1', '一郎'), null]) },
+        { id: 'd1', teacher: '乙川', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('lb', [mkStudent('s2', '二郎'), null]) },
       ]),
     ]]
     const teachers = [
-      { id: 't_ochiai', name: '落合', entryDate: '', withdrawDate: '' },
-      { id: 't_yamamoto', name: '山本', entryDate: '', withdrawDate: '' },
+      { id: 't_kouno', name: '甲野', entryDate: '', withdrawDate: '' },
+      { id: 't_otsukawa', name: '乙川', entryDate: '', withdrawDate: '' },
     ] as unknown as TeacherRow[]
     const r = computeTeacherMove({ weeks, weekIndex: 0, cellId: 'C1', sourceDeskIndex: 0, targetDeskIndex: 1, teachers })
     expect(r.status).toBe('moved')
@@ -4852,10 +4852,10 @@ describe('computeTeacherMove (講師の同コマ内移動/入れ替えの純粋�
     const d0 = deskById(r.nextWeeks, 'C1', 'd0')
     const d1 = deskById(r.nextWeeks, 'C1', 'd1')
     // 講師名は入れ替わり、それぞれの机に着地した講師の id が補完される(=書き出しで teacherId が使われる)。
-    expect(d0.teacher).toBe('山本')
-    expect(d0.teacherAssignmentTeacherId).toBe('t_yamamoto')
-    expect(d1.teacher).toBe('落合')
-    expect(d1.teacherAssignmentTeacherId).toBe('t_ochiai')
+    expect(d0.teacher).toBe('乙川')
+    expect(d0.teacherAssignmentTeacherId).toBe('t_otsukawa')
+    expect(d1.teacher).toBe('甲野')
+    expect(d1.teacherAssignmentTeacherId).toBe('t_kouno')
     // 生徒は動かない。
     expect(d0.lesson?.studentSlots[0]?.managedStudentId).toBe('s1')
     expect(d1.lesson?.studentSlots[0]?.managedStudentId).toBe('s2')
@@ -4867,20 +4867,20 @@ describe('computeTeacherMove (講師の同コマ内移動/入れ替えの純粋�
     const weeks: SlotCell[][] = [[
       mkCell('C1', [
         { id: 'd0', teacher: '旧表示名', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('la', [mkStudent('s1', '一郎'), null]) },
-        { id: 'd1', teacher: '山本', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('lb', [mkStudent('s2', '二郎'), null]) },
+        { id: 'd1', teacher: '乙川', manualTeacher: false, teacherAssignmentTeacherId: undefined, lesson: mkLesson('lb', [mkStudent('s2', '二郎'), null]) },
       ]),
     ]]
     const teachers = [
-      { id: 't_yamamoto', name: '山本', entryDate: '', withdrawDate: '' },
+      { id: 't_otsukawa', name: '乙川', entryDate: '', withdrawDate: '' },
     ] as unknown as TeacherRow[]
     const r = computeTeacherMove({ weeks, weekIndex: 0, cellId: 'C1', sourceDeskIndex: 0, targetDeskIndex: 1, teachers })
     expect(r.status).toBe('moved')
     if (r.status !== 'moved') return
     const d0 = deskById(r.nextWeeks, 'C1', 'd0')
     const d1 = deskById(r.nextWeeks, 'C1', 'd1')
-    // 照合可の山本は id を補完。旧表示名が着地した机は照合不可 → id は付けない(フォールバック維持)。
-    expect(d0.teacher).toBe('山本')
-    expect(d0.teacherAssignmentTeacherId).toBe('t_yamamoto')
+    // 照合可の乙川は id を補完。旧表示名が着地した机は照合不可 → id は付けない(フォールバック維持)。
+    expect(d0.teacher).toBe('乙川')
+    expect(d0.teacherAssignmentTeacherId).toBe('t_otsukawa')
     expect(d1.teacher).toBe('旧表示名')
     expect(d1.teacherAssignmentTeacherId).toBeUndefined()
   })
@@ -5350,25 +5350,25 @@ describe('reconcileSubmittedTeacherPlacements (起動時に提出済み未配置
       teacherInputs: { t1: { unavailableSlots: [], countSubmitted: true, updatedAt: '' } },
       studentInputs: {}, createdAt: '', updatedAt: '',
     } as SpecialSessionRow
-    // 席0 は「落合」を室長が削除した tombstone、席1・席2 は空き。
+    // 席0 は「甲野」を室長が削除した tombstone、席1・席2 は空き。
     const cell = makeBoardCell('2026-07-25', 3, 3)
-    cell.desks[0] = { ...cell.desks[0], teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '落合講師' } as DeskCell
+    cell.desks[0] = { ...cell.desks[0], teacher: '', manualTeacher: true, teacherAssignmentSource: 'deleted', teacherAssignmentTeacherId: '甲野講師' } as DeskCell
 
     const result = reconcileSubmittedTeacherPlacements({
       weeks: [[cell]], specialSessions: [session], teachers: [restoredTeacher], students: [], regularLessons: [], classroomSettings,
     })
     const resultCell = result.nextWeeks[0][0]
-    const tombstone = resultCell.desks.find((d) => d.teacherAssignmentTeacherId === '落合講師')
+    const tombstone = resultCell.desks.find((d) => d.teacherAssignmentTeacherId === '甲野講師')
     // 修正前: 自動割当が tombstone(teacher='')を空き机として上書きし source='schedule-registration' になり、
     // teacherAssignmentTeacherId も別IDに置換されて find が undefined になり落ちる。
     expect(tombstone?.teacherAssignmentSource).toBe('deleted')
     // 提出済みの講師A は tombstone ではない別の空き机へ配置される。
     expect(resultCell.desks.some((d) => d.teacher === getTeacherDisplayName(restoredTeacher))).toBe(true)
 
-    // さらに: テンプレに「落合」が居ても、tombstone が生き残っているので再マージで復活しない。
-    const managedCell = { ...makeBoardCell('2026-07-25', 3, 3), desks: [{ id: 'm0', teacher: '落合講師', teacherAssignmentTeacherId: 't025' }] } as unknown as SlotCell
+    // さらに: テンプレに「甲野」が居ても、tombstone が生き残っているので再マージで復活しない。
+    const managedCell = { ...makeBoardCell('2026-07-25', 3, 3), desks: [{ id: 'm0', teacher: '甲野講師', teacherAssignmentTeacherId: 't025' }] } as unknown as SlotCell
     const [merged] = overlayBoardWeeksOnScheduleCells([managedCell], result.nextWeeks, [])
-    expect(merged.desks.some((d) => d.teacher === '落合講師')).toBe(false)
+    expect(merged.desks.some((d) => d.teacher === '甲野講師')).toBe(false)
   })
 })
 
@@ -6009,7 +6009,7 @@ describe('登録解除リクエストの一過性消費(Issue #46 回帰防止)'
   })
 })
 
-// 2026-07-09 報告: 緑が丘 8/4 講習で講師(門田/角田)が削除操作なしに盤面から消える。
+// 2026-07-09 報告: 緑が丘 8/4 講習で講師(講師A/講師B)が削除操作なしに盤面から消える。
 // 真因は teacherAutoAssignRequest(mode:unassign 登録解除)が studentScheduleRequest と同型の
 // 「App 永続 state + 再マウントで消える processedRef」構造で、消費(null 化)していなかったこと。
 // 盤面 key 再マウントのたびに古い unassign が再発火し、講師が再び消えていた。

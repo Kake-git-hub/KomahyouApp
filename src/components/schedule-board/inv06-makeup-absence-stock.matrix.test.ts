@@ -51,8 +51,8 @@ const TODAY = new Date('2026-07-31T00:00:00')
 
 const student: StudentRow = {
   id: 'student-1',
-  name: '大槻 太郎',
-  displayName: '大槻',
+  name: '甲野 太郎',
+  displayName: '甲野',
   email: 'student@example.com',
   entryDate: '2025-04-01',
   withdrawDate: '未定',
@@ -96,7 +96,7 @@ function createSettings(overrides: Partial<ClassroomSettings> = {}): ClassroomSe
 function boardStudent(overrides: Partial<StudentEntry> = {}): StudentEntry {
   return {
     id: 'entry-1',
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',
@@ -111,7 +111,7 @@ function boardStatus(overrides: Partial<StudentStatusEntry> = {}): StudentStatus
     id: 'status-1',
     studentId: 'student-1',
     sourceManagedLesson: true,
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',

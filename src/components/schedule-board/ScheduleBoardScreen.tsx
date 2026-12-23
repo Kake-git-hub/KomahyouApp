@@ -466,7 +466,7 @@ export function resolveTeacherLectureSlotMark(params: {
   return resolveEffectiveUnavailableSlots(input).includes(slotKey) ? '×' : '○'
 }
 
-// ==== 「後から出席可能に変更」(黄色コマ・2026-07-18 塚田先生要望) ====
+// ==== 「後から出席可能に変更」(黄色コマ・2026-07-18 講師K要望) ====
 // 生徒の配置/移動/入替/手動追加/日程表D&Dが「実効不可コマ」に着地するとき、確認ダイアログで承認を取り、
 // 承認されたコマを reopenedSlots(出席可能に変更)へラチェット追記するための純関数群。
 // 判定は必ず実効不可(unavailableSlots − reopenedSlots)の集合で行う(変換済みコマは再確認しない)。
@@ -1566,7 +1566,7 @@ export function removeLecturePendingItemFromStockState(params: {
 // ★消してはならないガード（回帰源）:
 //   manualLectureStockCounts は「負=消化」を記録するデルタ台帳。ここで removeLectureStockCount を使うと
 //   「結果が0以下でキーごと削除」され、盤面に配置済みでも消化記録が消えて未消化に再出現する（二重計上）。
-//   実害: 緑が丘 犬飼凜 の夏期講習・数学で配置済み4コマが未消化4回として幽霊表示（2026-07-17 実発生）。
+//   実害: 緑が丘 生徒A の夏期講習・数学で配置済み4コマが未消化4回として幽霊表示（2026-07-17 実発生）。
 //   handleMarkStudentAbsent の戻し appendLectureStockCount(+1) と対称に -1 を積むこと
 //   （removeLecturePendingItemFromStockState の session 枝と同じ規約）。origin は該当1件だけ取り除く。
 // ⚠️ テンプレ上書き(handleSaveRegularLessonTemplate 分岐C)には使わない。あちらは範囲一掃＋均衡復元で
@@ -5654,7 +5654,7 @@ export function buildScheduleCellsForRange(params: {
 // 出欠を記録済みの机は「実績が入った机」＝ユーザー操作の結果であり、空き机ではない。
 // 下の再付与ループが空き机として奪うと、statusSlots は机に残ったまま teacher だけテンプレ足場講師へ
 // 差し替わり、講師日程表で帰属が入れ替わる（元講師のコマは空白／テンプレ講師のページに他人の生徒）。
-// 実測(2026-08-07 本番): 緑が丘 8/6 4限 加藤→井上 ほか本番3教室で15件。INV-01 の3例目の経路。
+// 実測(2026-08-07 本番): 緑が丘 8/6 4限 講師A→講師B ほか本番3教室で15件。INV-01 の3例目の経路。
 // mergeManagedWeek 冒頭の hasRecordedStatus（記録があれば teacher を消さない保護）と対称に、
 // consumedManagedTeacherIndexes と targetDesk 選定でも必ず除外する。
 function hasRecordedStatusSlots(desk: Pick<DeskCell, 'statusSlots'>) {
@@ -5794,7 +5794,7 @@ function mergeManagedWeek(currentWeek: SlotCell[], managedWeek: SlotCell[], orig
         // 同deskIndex を占める管理授業が「別の盤面デスクで lessonId 一致により消費される」場合、
         // それはこの盤面デスクの後継(再割当)ではなく、たまたま同indexに来た無関係なテンプレ授業。
         // このとき、盤面の通常生徒がテンプレに一切存在しない＝テンプレ未反映の盤面通常授業なので保持する。
-        // 日程表=盤面の個人別ビューのため。これを欠くと夏期講習期間の井上陽斗の金曜英語のように、
+        // 日程表=盤面の個人別ビューのため。これを欠くと夏期講習期間の生徒Aの金曜英語のように、
         // テンプレに無い通常授業が同indexの別テンプレ授業と衝突して脱落し、生徒日程表でカウントされない。
         // ※ 通常授業の生徒が「別生徒へ再割当」されたケース(後継テンプレが同indexを占める)は従来どおり旧生徒を落とす。
         const sameDeskManagedLessonConsumedElsewhere = sameDeskManagedLessonIsManaged && idMatchedManagedIds.has(sameDeskManagedLesson!.id)
@@ -6063,7 +6063,7 @@ export function setScheduleRegistrationTeacherAssignment(desk: DeskCell, teacher
 // 削除tombstone(手動で講師を削除した記録: teacher='' だが manualTeacher=true / source='deleted')かどうか。
 // これは「室長が意図的に講師を消した」手動編集で、テンプレ再マージ(mergeManagedWeek)がテンプレ講師の
 // 再付与を抑止するための唯一のキー。repack で消すと次の overlay で削除した講師が赤く復活する
-// (回帰防止 2026-07-10 / dev-fix: 「消した講師が更新で戻る」本番不具合。落合/永山 が土曜3-4限に赤で復活)。
+// (回帰防止 2026-07-10 / dev-fix: 「消した講師が更新で戻る」本番不具合。講師A/講師B が土曜3-4限に赤で復活)。
 // ★意味の区別（regression-reviewer N-4・2026-09-29）: これは「**空き机としての** tombstone」＝授業の無い机を
 //   詰め直し・講習の講師自動割当・QR 自己修復が「空き机」とみなさないための判定（授業のある机はそもそも空き机でないので !lesson を含む）。
 //   テンプレ差分反映の isTemplateDiffTeacherTombstone（templateDiffApply.ts）は「**講師欄の**削除記録」＝生徒が居る机でも
@@ -6208,7 +6208,7 @@ export function shouldProcessStudentScheduleRequest(
 // 永続 state に載る一過性コマンドで、盤面は key={boardMountKey} で教室ロード/画面遷移のたびに再マウント
 // され、重複ガード(processedTeacherAutoAssignRequestIdRef)が null にリセットされる。App state を
 // null 化しないと、古い unassign(講師の登録解除)が再マウント後に「新規」として再処理され、盤面から
-// 講師が削除操作なしに勝手に消える(緑が丘 8/4 講習で門田/角田が消える報告)。studentScheduleRequest と
+// 講師が削除操作なしに勝手に消える(緑が丘 8/4 講習で講師A/講師Bが消える報告)。studentScheduleRequest と
 // 同じ2点で守る:(1)未処理の1件だけ処理する判定を純関数化、(2)処理したら App 側 state を消費(null)。
 export function shouldProcessTeacherAutoAssignRequest(
   request: TeacherAutoAssignRequest | null | undefined,
@@ -6729,7 +6729,7 @@ export function reconcileSubmittedTeacherPlacements(params: {
     // ★室長がこの講習の登録机を削除した tombstone を「配置済み(=室長が手動で外した)」として数える
     //   (回帰防止 2026-09-14・INV-02 / 案A)。数えないと、その講習での最後の登録机を消した講師が
     //   「提出済みなのに未配置」と誤判定され、盤面の再マウント(画面切替・リロード)毎に同コマの別の空き机へ
-    //   置き直されていた(開発用教室 9/22 1・2限の能勢: 消すたびに tombstone が増え別机に再出)。
+    //   置き直されていた(開発用教室 9/22 1・2限の講師A: 消すたびに tombstone が増え別机に再出)。
     //   判定は tombstone の講習ID一致に限定する(applyUserDeletedTeacherTombstone が登録机の削除時だけ残す)。
     //   講習IDの無い tombstone(通常授業の机の削除・丸ごと振替・旧データ)は数えない。講師名や期間だけで数えると、
     //   期間内に同講師の通常授業机を消しただけで「揮発した提出配置の自己修復」まで止まり、提出したのに出ない状態に戻る。
@@ -7528,7 +7528,7 @@ export function computeTeacherMove(params: {
   // テンプレ配置由来で teacherAssignmentTeacherId を持たない講師を入れ替え/移動した机は、着地した講師名から
   // id を解決して補完する。これを欠くと講師日程の書き出し(scheduleHtml serializeCells)が teacherId 不在の机に
   // regularTeacherIds(=生徒の基本データ担当講師=旧講師のID)を載せ、旧講師・新講師の両ページに同じ生徒が
-  // 二重表示される(2026-07-11 報告: 開発用教室 落合↔山本 8/25 5限)。v1.5.388 の同日移動ガードは「生徒が動いた」
+  // 二重表示される(2026-07-11 報告: 開発用教室 講師A↔講師B 8/25 5限)。v1.5.388 の同日移動ガードは「生徒が動いた」
   // ことをキーにするが、swap では生徒が動かないため発火しない。ここで机側に id を持たせると書き出しは teacherId を
   // 使い regularTeacherIds を無視する(buildTeacherAssignments の else-if)。既に id を持つ机は上書きしない。
   backfillDeskTeacherAssignmentId(sourceDesk, teachers)

@@ -38,8 +38,8 @@ const TODAY_KEY = '2026-10-01'
 const studentRow = (id: string, name: string): StudentRow => ({ id, name, displayName: name, email: `${id}@example.com`, entryDate: '2025-04-01', withdrawDate: '未定', birthDate: '2012-05-01' })
 const teacherRow = (id: string, name: string): TeacherRow => ({ id, name, email: `${id}@example.com`, entryDate: '2025-04-01', withdrawDate: '未定', subjectCapabilities: [{ subject: '数', maxGrade: '高3' }] })
 const students = [studentRow('sA', '青木'), studentRow('sC', '千葉'), studentRow('sE', '江藤'), studentRow('sX', '山田')]
-// B＝倉島（手置き）・D＝田村（テンプレ）・F＝藤井（別の机）
-const teachers = [teacherRow('tB', '倉島'), teacherRow('tD', '田村'), teacherRow('tF', '藤井')]
+// B＝乙川（手置き）・D＝田村（テンプレ）・F＝藤井（別の机）
+const teachers = [teacherRow('tB', '乙川'), teacherRow('tD', '田村'), teacherRow('tF', '藤井')]
 const row = (id: string, teacherId: string, student1Id = '', student2Id = ''): RegularLessonRow => ({
   id, schoolYear: 2026, teacherId, student1Id, subject1: student1Id ? '数' : '', startDate: '', endDate: '', student2Id, subject2: student2Id ? '数' : '',
   student2StartDate: '', student2EndDate: '', nextStudent1Id: '', nextSubject1: '', nextStudent2Id: '', nextSubject2: '', dayOfWeek: 3, slotNumber: SLOT,
@@ -57,7 +57,7 @@ const entry = (studentId: string, overrides: Partial<StudentEntry> = {}): Studen
 const MAKEUP_A = entry('sA', { lessonType: 'makeup', makeupSourceDate: '2026-09-30', makeupSourceLabel: '2026/9/30(水) 5限' })
 const SPECIAL_A = entry('sA', { lessonType: 'special', specialSessionId: 'session_x' })
 const MANUAL_A = entry('sA', { manualAdded: true })
-const MANUAL_TEACHER_B: Pick<DeskCell, 'teacher' | 'manualTeacher' | 'teacherAssignmentSource' | 'teacherAssignmentTeacherId'> = { teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'manual', teacherAssignmentTeacherId: 'tB' }
+const MANUAL_TEACHER_B: Pick<DeskCell, 'teacher' | 'manualTeacher' | 'teacherAssignmentSource' | 'teacherAssignmentTeacherId'> = { teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'manual', teacherAssignmentTeacherId: 'tB' }
 
 function mutateDesk(week: SlotCell[], index: number, update: (desk: DeskCell) => DeskCell) {
   return week.map((cell) => (cell.id !== CELL_ID ? cell : { ...cell, desks: cell.desks.map((desk, deskIndex) => (deskIndex === index ? update(desk) : desk)) }))
@@ -102,17 +102,17 @@ describe('Q41-2 権威関数 resolveManualTeacherOverlap（オーナー決定 20
   it('手置き講師＋テンプレの別の講師 → 2 行。由来 manual-replaced・manualTeacher だけでも同じ', () => {
     expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: template })).toBe(true)
     expect(resolveManualTeacherOverlap({ existingTeacher: { ...MANUAL_TEACHER_B, manualTeacher: false, teacherAssignmentSource: 'manual-replaced' }, templateDesk: template })).toBe(true)
-    expect(resolveManualTeacherOverlap({ existingTeacher: { teacher: '倉島', manualTeacher: true }, templateDesk: template })).toBe(true)
+    expect(resolveManualTeacherOverlap({ existingTeacher: { teacher: '乙川', manualTeacher: true }, templateDesk: template })).toBe(true)
   })
   it('オーナー決定 2026-11-01（戻さない）: 講師だけのテンプレ机（旧 (c)・A-7）も 2 行。手で置いた生徒の有無（旧 (d)・A-6）は判定に入らない', () => {
     expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { teacher: '田村' } })).toBe(true)
     expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { teacher: '田村', lesson: undefined } })).toBe(true)
   })
   it('しない側（従来どおり）: QR 講師・削除記録・同じ講師（ID／登録名）・テンプレに講師なし', () => {
-    expect(resolveManualTeacherOverlap({ existingTeacher: { teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 's1' }, templateDesk: template })).toBe(false)
+    expect(resolveManualTeacherOverlap({ existingTeacher: { teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 's1' }, templateDesk: template })).toBe(false)
     expect(resolveManualTeacherOverlap({ existingTeacher: { teacher: '', teacherAssignmentSource: 'deleted' }, templateDesk: template })).toBe(false)
-    expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { ...template, teacher: '倉島' } })).toBe(false)
-    expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { ...template, teacher: 'tB' }, resolveAliases: (key) => (key === 'tB' || key === '倉島' ? ['tB', '倉島'] : [key]) })).toBe(false)
+    expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { ...template, teacher: '乙川' } })).toBe(false)
+    expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { ...template, teacher: 'tB' }, resolveAliases: (key) => (key === 'tB' || key === '乙川' ? ['tB', '乙川'] : [key]) })).toBe(false)
     expect(resolveManualTeacherOverlap({ existingTeacher: MANUAL_TEACHER_B, templateDesk: { ...template, teacher: '' } })).toBe(false)
   })
 })
@@ -137,15 +137,15 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
         expect(saved.summary.seatMerged).toBe(0)
         expect(saved.summary.manualTeacherPending).toBe(1)
         expect(saved.summary.manualTeacherReplaced).toBe(0)
-        expect(saved.studentNotes.filter((note) => note.kind === 'teacher-pending').map((note) => note.studentName)).toEqual(['倉島'])
+        expect(saved.studentNotes.filter((note) => note.kind === 'teacher-pending').map((note) => note.studentName)).toEqual(['乙川'])
         expect(buildTemplateDiffConfirmMessage(EFFECTIVE, saved.summary, { studentNotes: saved.studentNotes })).toContain('手で置いた講師の机をテンプレの講師と重ねて保留（緑）にする机: 1机')
-        expect(buildTemplateDiffConfirmMessage(EFFECTIVE, saved.summary, { studentNotes: saved.studentNotes })).toContain('講師 倉島: 手で置いた講師の机にテンプレの講師（田村）が入るため')
+        expect(buildTemplateDiffConfirmMessage(EFFECTIVE, saved.summary, { studentNotes: saved.studentNotes })).toContain('講師 乙川: 手で置いた講師の机にテンプレの講師（田村）が入るため')
         expect(buildTemplateDiffSavedMessage(EFFECTIVE, saved.summary)).toContain('重ねて保留（緑）にした机: 1机')
         // INV-13: 下段の講師は週データの消費者に出ない（講師日程表: B の日程表にこのコマの生徒は出ず、D の日程表に C が出る）
         expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual([])
         expect(teacherSheetPeople(saved.nextWeeks, 'tD')).toEqual(seat === 0 ? ['千葉'] : ['千葉', '青木'])
         // Q41-5: 講習の講師自動割当・QR 自己修復は下段の B を「そのコマに居る」と数える材料
-        expect(collectTemplatePendingLowerTeacherNames(saved.nextPendingDesks, CELL_ID)).toEqual(['倉島'])
+        expect(collectTemplatePendingLowerTeacherNames(saved.nextPendingDesks, CELL_ID)).toEqual(['乙川'])
         expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, NEW_ROWS, saved.addedSuppressedRegularLessonOccurrences)
         // 往復の正規化で下段の講師が残る（不正な値は捨てる）
         const roundTrip = normalizeTemplatePendingDeskMap(JSON.parse(JSON.stringify(saved.nextPendingDesks)))
@@ -177,20 +177,20 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
     expect(result.collapsed).toBe(true)
     expect(result.message).toContain('千葉 を取り下げ')
     expect(result.message).toContain(TEMPLATE_PENDING_MESSAGES.teacherChoiceRemains)
-    expect(result.message).not.toContain('講師を 倉島 に戻す')
+    expect(result.message).not.toContain('講師を 乙川 に戻す')
     expect(teacherSheetPeople(result.nextWeeks, 'tD')).toEqual(['青木'])
     expect(teacherSheetPeople(result.nextWeeks, 'tB')).toEqual([])
     expect(JSON.stringify({ weeks: saved.nextWeeks, pending: saved.nextPendingDesks })).toBe(before)
     // 講師だけの保留は自動では解けない（Q28 の settle は何もしない）・Q41-5 の「そのコマに居る講師」に数える・一覧に講師の理由で出る
     expect(settleTemplatePendingDesk({ weeks: result.nextWeeks, templatePendingDesks: result.nextTemplatePendingDesks, key }).status).toBe('unchanged')
-    expect(collectTemplatePendingLowerTeacherNames(result.nextTemplatePendingDesks, CELL_ID)).toEqual(['倉島'])
+    expect(collectTemplatePendingLowerTeacherNames(result.nextTemplatePendingDesks, CELL_ID)).toEqual(['乙川'])
     // Q31: 講師だけの保留も保留の机として数え、その日の休日設定・生徒を空にする・丸ごと振替を止める（regression-reviewer 2026-10-27 中-2・現行仕様を固定）
     expect(resolveTemplatePendingDateBlockReason(result.nextTemplatePendingDesks, result.nextWeeks, cellOf(result.nextWeeks).dateKey, '休日設定')).toContain('保留の机が 1 机')
     const listRow = buildTemplatePendingList(result.nextTemplatePendingDesks, result.nextWeeks)
     expect(listRow).toHaveLength(1)
-    expect(listRow[0].lowerLabels).toEqual(['講師 倉島'])
+    expect(listRow[0].lowerLabels).toEqual(['講師 乙川'])
     expect(listRow[0].upperLabels).toEqual(['青木（数）', '講師 田村'])
-    expect(listRow[0].reason).toBe(describeTemplatePendingTeacherReason('田村', '倉島'))
+    expect(listRow[0].reason).toBe(describeTemplatePendingTeacherReason('田村', '乙川'))
     expect(normalizeTemplatePendingDeskMap(JSON.parse(JSON.stringify(result.nextTemplatePendingDesks)))).toEqual(result.nextTemplatePendingDesks)
     expectFixpoint(result.nextWeeks, result.nextTemplatePendingDesks, NEW_ROWS, result.ledgers.suppressedRegularLessonOccurrences)
 
@@ -199,11 +199,11 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
     expect(manual.status).toBe('applied')
     if (manual.status !== 'applied') return
     const manualDesk = desk0(manual.nextWeeks)
-    expect([manualDesk.teacher, manualDesk.manualTeacher, manualDesk.teacherAssignmentSource, manualDesk.teacherAssignmentTeacherId]).toEqual(['倉島', true, 'manual', 'tB'])
+    expect([manualDesk.teacher, manualDesk.manualTeacher, manualDesk.teacherAssignmentSource, manualDesk.teacherAssignmentTeacherId]).toEqual(['乙川', true, 'manual', 'tB'])
     expect(ids(manualDesk)).toEqual(['sA', null])
     expect(manual.nextTemplatePendingDesks[key]).toBeUndefined()
     expect(manual.collapsed).toBe(true)
-    expect(manual.message).toBe('手入力の講師 倉島 を採用しました（テンプレの講師 田村 は外す）。1 行に戻しました。')
+    expect(manual.message).toBe('手入力の講師 乙川 を採用しました（テンプレの講師 田村 は外す）。1 行に戻しました。')
     expect(teacherSheetPeople(manual.nextWeeks, 'tB')).toEqual(['青木'])
     expect(teacherSheetPeople(manual.nextWeeks, 'tD')).toEqual([])
     expectFixpoint(manual.nextWeeks, manual.nextTemplatePendingDesks, NEW_ROWS, result.ledgers.suppressedRegularLessonOccurrences)
@@ -214,19 +214,19 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
     if (template.status !== 'applied') return
     expect(desk0(template.nextWeeks)).toEqual(desk0(result.nextWeeks))
     expect(template.nextTemplatePendingDesks[key]).toBeUndefined()
-    expect(template.message).toBe('テンプレの講師 田村 を採用しました（手で置いた講師 倉島 は外す）。1 行に戻しました。')
+    expect(template.message).toBe('テンプレの講師 田村 を採用しました（手で置いた講師 乙川 は外す）。1 行に戻しました。')
     expectFixpoint(template.nextWeeks, template.nextTemplatePendingDesks, NEW_ROWS, result.ledgers.suppressedRegularLessonOccurrences)
   })
 
   it('講師を先に選んでも生徒の保留は残る（講師と生徒は独立）: 手入力の講師を採用 → 机は B＋C・下段は A だけ（講師なし）→ 生徒の採用で B＋A の 1 行', () => {
     const saved = save(boardWith(MAKEUP_A), NEW_ROWS)
     const key = key0(saved.nextWeeks)
-    expect(buildTemplatePendingTeacherChoiceConfirm(desk0(saved.nextWeeks), saved.nextPendingDesks[key], 'manual')).toBe('手入力の講師 倉島 を採用します。テンプレの講師 田村 はこの机から外れます。この机の生徒は 倉島 の担当になります。よろしいですか？')
-    expect(buildTemplatePendingTeacherChoiceConfirm(desk0(saved.nextWeeks), saved.nextPendingDesks[key], 'template')).toBe('テンプレの講師 田村 を採用します。手で置いた講師 倉島 はこの机から外れます。よろしいですか？')
+    expect(buildTemplatePendingTeacherChoiceConfirm(desk0(saved.nextWeeks), saved.nextPendingDesks[key], 'manual')).toBe('手入力の講師 乙川 を採用します。テンプレの講師 田村 はこの机から外れます。この机の生徒は 乙川 の担当になります。よろしいですか？')
+    expect(buildTemplatePendingTeacherChoiceConfirm(desk0(saved.nextWeeks), saved.nextPendingDesks[key], 'template')).toBe('テンプレの講師 田村 を採用します。手で置いた講師 乙川 はこの机から外れます。よろしいですか？')
     const teacherFirst = resolve('adopt-existing-teacher', saved.nextWeeks, saved.nextPendingDesks)
     expect(teacherFirst.status).toBe('applied')
     if (teacherFirst.status !== 'applied') return
-    expect(desk0(teacherFirst.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(teacherFirst.nextWeeks).teacher).toBe('乙川')
     expect(ids(desk0(teacherFirst.nextWeeks))).toEqual(['sC', null])
     expect(teacherFirst.collapsed).toBe(false)
     expect(teacherFirst.message).toContain('生徒の保留は残っています。')
@@ -236,7 +236,7 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
     const students = resolve('adopt-existing', teacherFirst.nextWeeks, teacherFirst.nextTemplatePendingDesks, 0)
     expect(students.status).toBe('applied')
     if (students.status !== 'applied') return
-    expect(desk0(students.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(students.nextWeeks).teacher).toBe('乙川')
     expect(ids(desk0(students.nextWeeks))).toEqual(['sA', null])
     expect(students.nextTemplatePendingDesks[key]).toBeUndefined()
     expectFixpoint(students.nextWeeks, students.nextTemplatePendingDesks, NEW_ROWS, students.ledgers.suppressedRegularLessonOccurrences)
@@ -254,7 +254,7 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
     const manual = resolve('adopt-existing-teacher', result.nextWeeks, result.nextTemplatePendingDesks)
     expect(manual.status).toBe('applied')
     if (manual.status !== 'applied') return
-    expect(desk0(manual.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(manual.nextWeeks).teacher).toBe('乙川')
     expect(ids(desk0(manual.nextWeeks))).toEqual(['sA', 'sE'])
     expect(teacherSheetPeople(manual.nextWeeks, 'tB')).toEqual(['青木', '江藤'])
   })
@@ -263,15 +263,15 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
 
   it('保留中に B を別の机へ手で置いた形: 生徒の採用は講師に触れず通る・手入力の講師を採用は止まる（INV-01 の兄弟）', () => {
     const saved = save(boardWith(MAKEUP_A), NEW_ROWS)
-    const weeks = [mutateDesk(saved.nextWeeks[0], 1, (desk) => ({ ...desk, teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'manual' }))]
+    const weeks = [mutateDesk(saved.nextWeeks[0], 1, (desk) => ({ ...desk, teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'manual' }))]
     const result = resolve('adopt-existing', weeks, saved.nextPendingDesks)
     expect(result.status).toBe('applied')
     if (result.status !== 'applied') return
-    expect(cellOf(result.nextWeeks).desks.map((item) => item.teacher)).toEqual(['田村', '倉島'])
+    expect(cellOf(result.nextWeeks).desks.map((item) => item.teacher)).toEqual(['田村', '乙川'])
     expect(ids(desk0(result.nextWeeks))).toEqual(['sA', null])
     const blocked = resolve('adopt-existing-teacher', result.nextWeeks, result.nextTemplatePendingDesks)
     expect(blocked.status).toBe('blocked')
-    if (blocked.status === 'blocked') expect(blocked.message).toContain('講師 倉島 が同じコマの机 2 に居ます')
+    if (blocked.status === 'blocked') expect(blocked.message).toContain('講師 乙川 が同じコマの机 2 に居ます')
   })
 
   it('生徒の「テンプレを採用」: 下段の A は消え D＋C の机・講師 B は講師だけの保留に残る → テンプレの講師を採用で 1 行', () => {
@@ -327,16 +327,16 @@ describe('tp-56 case3: 手置き講師 B＋手で置いた生徒 A の机に、�
     expect(same.nextPendingDesks[key]?.lower.teacher).toEqual(MANUAL_TEACHER_B)
     expect(same.summary.manualTeacherPending).toBe(1)
     expectFixpoint(same.nextWeeks, same.nextPendingDesks, NEW_ROWS, [...suppressed, ...same.addedSuppressedRegularLessonOccurrences])
-    // 同じ講師（テンプレを倉島に）: 下段の講師は消え、上段は倉島（テンプレ由来）
+    // 同じ講師（テンプレを乙川に）: 下段の講師は消え、上段は乙川（テンプレ由来）
     const sameTeacherRows = [row('r0', 'tB', 'sC'), row('r1', 'tF')]
     const sameTeacher = resave(sameTeacherRows)
     expect(sameTeacher.nextPendingDesks[key]?.lower.teacher).toBeUndefined()
-    expect(desk0(sameTeacher.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(sameTeacher.nextWeeks).teacher).toBe('乙川')
     expect(sameTeacher.summary.manualTeacherPending).toBe(0)
     // 講師なし（テンプレの行を全部外す＝机 0 のテンプレ机が空）: 上段が空になり下段が机へ戻る → 講師 B
     const noTeacher = resave([])
     expect(noTeacher.nextPendingDesks[key]).toBeUndefined()
-    expect(desk0(noTeacher.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(noTeacher.nextWeeks).teacher).toBe('乙川')
     expect(ids(desk0(noTeacher.nextWeeks))).toEqual(['sA', null])
     // 講師だけ（田村だけ・生徒なし）: オーナー決定 2026-11-01（旧 Q41-13 のずらしは廃止）＝講師の衝突は保留のまま。
     // ★2026-11-05 改定（決定記録 64・tp-70）: 上段はテンプレの講師 D＋手で置いた A（上の行に残す）、下段は講師 B だけ。件数は manualTeacherPending・理由の行に「テンプレのこの机は講師だけ」。
@@ -439,16 +439,16 @@ describe('tp-64 兄弟: 講師だけの保留の再保存（Q41-8）', () => {
     // テンプレ机が空 → B が机へ（Q21-9）／テンプレも同じ講師 → 講師の重複は解消（保留は消える）
     const empty = save(adopted.nextWeeks[0], [], adopted.nextTemplatePendingDesks, saved.addedSuppressedRegularLessonOccurrences)
     expect(empty.nextPendingDesks[key]).toBeUndefined()
-    expect([desk0(empty.nextWeeks).teacher, desk0(empty.nextWeeks).manualTeacher]).toEqual(['倉島', true])
+    expect([desk0(empty.nextWeeks).teacher, desk0(empty.nextWeeks).manualTeacher]).toEqual(['乙川', true])
     const same = save(adopted.nextWeeks[0], [row('r0', 'tB', 'sC'), row('r1', 'tF')], adopted.nextTemplatePendingDesks, saved.addedSuppressedRegularLessonOccurrences)
     expect(same.nextPendingDesks[key]).toBeUndefined()
-    expect(desk0(same.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(same.nextWeeks).teacher).toBe('乙川')
   })
 })
 
-// 決定記録 66（オーナー決定 2026-11-05・確認リスト tp-59）: 手置き講師 X（倉島）の机 1 があるコマで、テンプレが同じコマの別の机 0 に X を生徒つきで置く。
-// 旧（Q21-9「テンプレ机に講師なし→手置き講師を残す」）: 机 0 と机 1 の両方に倉島が 1 行で出て緑にならなかった（講師日程表に 2 コマ＝INV-01 の懸念）。
-// 新: 机 0 は倉島で確定。机 1 は手で置いた生徒を上の行に残し、講師欄だけ「上＝講師なし／下＝倉島」の保留（緑）。
+// 決定記録 66（オーナー決定 2026-11-05・確認リスト tp-59）: 手置き講師 X（乙川）の机 1 があるコマで、テンプレが同じコマの別の机 0 に X を生徒つきで置く。
+// 旧（Q21-9「テンプレ机に講師なし→手置き講師を残す」）: 机 0 と机 1 の両方に乙川が 1 行で出て緑にならなかった（講師日程表に 2 コマ＝INV-01 の懸念）。
+// 新: 机 0 は乙川で確定。机 1 は手で置いた生徒を上の行に残し、講師欄だけ「上＝講師なし／下＝乙川」の保留（緑）。
 // 削除（第 2 版）: 決定記録 66（講師の 2 行）は §9-1 で取り消し（手入力が勝つ）。下の「第 2 版 §2-3」の §9-1 の行で固定。
 
 // ============================================================================
@@ -469,7 +469,7 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
     expect(ids(desk0(saved.nextWeeks))).toEqual(['sC', null])
     expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower).toEqual({ teacher: MANUAL_TEACHER_B })
     expect(saved.summary.manualTeacherPending).toBe(1)
-    expect(saved.studentNotes.filter((note) => note.kind === 'teacher-pending').map((note) => [note.studentName, note.detail])).toEqual([['倉島', '田村']])
+    expect(saved.studentNotes.filter((note) => note.kind === 'teacher-pending').map((note) => [note.studentName, note.detail])).toEqual([['乙川', '田村']])
     expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual([])
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, ROWS_D_C, saved.addedSuppressedRegularLessonOccurrences)
     const again = resaveSame(saved, ROWS_D_C)
@@ -493,43 +493,43 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
       const manual = resolve('adopt-existing-teacher', saved.nextWeeks, saved.nextPendingDesks)
       expect(manual.status).toBe('applied')
       if (manual.status !== 'applied') return
-      expect([desk0(manual.nextWeeks).teacher, desk0(manual.nextWeeks).manualTeacher]).toEqual(['倉島', true])
+      expect([desk0(manual.nextWeeks).teacher, desk0(manual.nextWeeks).manualTeacher]).toEqual(['乙川', true])
       expect(manual.nextTemplatePendingDesks[key0(saved.nextWeeks)]).toBeUndefined()
     })
   }
 
   it('§9-13: QR 提出で自動で入った講師も手入力 → テンプレの別の講師（D＋C）と講師欄 2 行（上＝D／下＝QR の B）。下段の QR 講師は講師日程表に出ない（INV-13）', () => {
-    const qrB: Partial<DeskCell> = { teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1', teacherAssignmentTeacherId: 'tB' }
+    const qrB: Partial<DeskCell> = { teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1', teacherAssignmentTeacherId: 'tB' }
     const week = mutateDesk(buildWeek(OLD_ROWS), 0, (desk) => ({ ...desk, ...qrB }))
     const saved = save(week, ROWS_D_C)
     expect(desk0(saved.nextWeeks).teacher).toBe('田村')
-    expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher).toMatchObject({ teacher: '倉島', teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1' })
+    expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher).toMatchObject({ teacher: '乙川', teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1' })
     expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual([])
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, ROWS_D_C, saved.addedSuppressedRegularLessonOccurrences)
   })
 
-  it('同じ講師（テンプレも倉島）: 講師欄は 2 行にしない（手置きのまま）', () => {
+  it('同じ講師（テンプレも乙川）: 講師欄は 2 行にしない（手置きのまま）', () => {
     const rows = [row('r0', 'tB', 'sC'), row('r1', 'tF')]
     const saved = save(mutateDesk(buildWeek(OLD_ROWS), 0, (desk) => ({ ...desk, ...MANUAL_TEACHER_B })), rows)
-    expect([desk0(saved.nextWeeks).teacher, desk0(saved.nextWeeks).manualTeacher]).toEqual(['倉島', true])
+    expect([desk0(saved.nextWeeks).teacher, desk0(saved.nextWeeks).manualTeacher]).toEqual(['乙川', true])
     expect(saved.nextPendingDesks[key0(saved.nextWeeks)]).toBeUndefined()
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
   })
 
-  // §9-1（決定記録 66 の「講師の 2 行」は取り消し）: 手置き講師 X（倉島）の机 1（手で置いた A）があるコマで、テンプレが机 0 に倉島＋C を置く → 手入力が勝つ。
+  // §9-1（決定記録 66 の「講師の 2 行」は取り消し）: 手置き講師 X（乙川）の机 1（手で置いた A）があるコマで、テンプレが机 0 に乙川＋C を置く → 手入力が勝つ。
   // 2026-11-10 オーナー決定・§9-1 改定（regression-reviewer M-1）: この行は previousRegularLessons を渡さない＝保存の直前の並べ直しを通らない差分反映単体の保険
-  // （合流できないとき＝手置きが勝つ）。本番の保存の結果（倉島の机は机 0 へ合流）は下の describe「本番経路」の「§9-1 の対」で固定する。assert は変えていない。
+  // （合流できないとき＝手置きが勝つ）。本番の保存の結果（乙川の机は机 0 へ合流）は下の describe「本番経路」の「§9-1 の対」で固定する。assert は変えていない。
   for (const withStudent of [true, false]) {
-    it(`【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-1: 手置き講師 倉島の机 1（${withStudent ? '手で置いた A つき' : '生徒なし'}）× テンプレが机 0 に倉島＋C → 机 0 に倉島を置かない（C は置く・講師欄は空）。理由の行・講師日程表に倉島は${withStudent ? ' A だけ' : '出ない'}・再保存・再マージで同じ`, () => {
+    it(`【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-1: 手置き講師 乙川の机 1（${withStudent ? '手で置いた A つき' : '生徒なし'}）× テンプレが机 0 に乙川＋C → 机 0 に乙川を置かない（C は置く・講師欄は空）。理由の行・講師日程表に乙川は${withStudent ? ' A だけ' : '出ない'}・再保存・再マージで同じ`, () => {
       const rows = [row('r0', 'tB', 'sC')]
       const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, ...MANUAL_TEACHER_B, lesson: withStudent ? { id: 'hand', studentSlots: [MAKEUP_A, null] as [StudentEntry | null, StudentEntry | null] } : undefined }))
       const saved = save(week, rows)
       const cell = cellOf(saved.nextWeeks)
       expect([cell.desks[0].teacher, ids(cell.desks[0])]).toEqual(['', ['sC', null]])
-      expect([cell.desks[1].teacher, cell.desks[1].manualTeacher, ids(cell.desks[1])]).toEqual(['倉島', true, withStudent ? ['sA', null] : []])
+      expect([cell.desks[1].teacher, cell.desks[1].manualTeacher, ids(cell.desks[1])]).toEqual(['乙川', true, withStudent ? ['sA', null] : []])
       expect(saved.nextPendingDesks).toEqual({})
-      expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
-      expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => [note.studentName, note.detail])).toEqual([['倉島', '2']])
+      expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
+      expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => [note.studentName, note.detail])).toEqual([['乙川', '2']])
       expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual(withStudent ? ['青木'] : [])
       expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
       const again = resaveSame(saved, rows)
@@ -538,61 +538,61 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
   }
 
   // 2026-11-10・§9-1 改定: 差分反映単体の保険（本番経路の対は下の「§9-1 の兄弟の対」）。
-  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-1 の兄弟: テンプレの別の机が倉島だけ（生徒なし）でも同じ＝その机に倉島を置かない。机 1 は倉島＋A の 1 行のまま', () => {
+  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-1 の兄弟: テンプレの別の机が乙川だけ（生徒なし）でも同じ＝その机に乙川を置かない。机 1 は乙川＋A の 1 行のまま', () => {
     const rows = [row('r0', 'tB')]
     const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, ...MANUAL_TEACHER_B, lesson: { id: 'hand', studentSlots: [MAKEUP_A, null] as [StudentEntry | null, StudentEntry | null] } }))
     const saved = save(week, rows)
     const cell = cellOf(saved.nextWeeks)
-    expect(cell.desks.map((desk) => desk.teacher)).toEqual(['', '倉島'])
+    expect(cell.desks.map((desk) => desk.teacher)).toEqual(['', '乙川'])
     expect(saved.nextPendingDesks).toEqual({})
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
   })
 
-  // §9-15（オーナー決定 2026-11-05・受け入れ条件 2-12）: 手置き講師 倉島の机 0 にテンプレが別の講師 田村を置き、さらに別の机 1 にテンプレの倉島が来る形は、
-  // 机 0 は倉島のまま（田村を置かず講師欄は 1 行）・机 1 にも倉島を置かない。理由の行は 2 つ。倉島は講師日程表に 1 回だけ。
-  // 2026-11-10・§9-1 改定（regression-reviewer M-1）: 机 0 は授業の手がかりの無い手置きの机なので、本番経路では倉島の机は机 1 へ合流する（下の「§9-15 の対」）。
-  // この行は並べ直しを通らない差分反映単体の保険（合流できないとき＝§9-15 で倉島のまま）。授業の手がかりがある §9-15 の机は本番経路でも倉島のまま（下の行で固定）。
-  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-15: 手置き 倉島の机 0 × テンプレが机 0 に田村＋C・机 1 に倉島＋X → 机 0 は倉島のまま（講師欄 1 行）・机 1 は講師なし。理由の行 2 つ・倉島は日程表に 1 回', () => {
+  // §9-15（オーナー決定 2026-11-05・受け入れ条件 2-12）: 手置き講師 乙川の机 0 にテンプレが別の講師 田村を置き、さらに別の机 1 にテンプレの乙川が来る形は、
+  // 机 0 は乙川のまま（田村を置かず講師欄は 1 行）・机 1 にも乙川を置かない。理由の行は 2 つ。乙川は講師日程表に 1 回だけ。
+  // 2026-11-10・§9-1 改定（regression-reviewer M-1）: 机 0 は授業の手がかりの無い手置きの机なので、本番経路では乙川の机は机 1 へ合流する（下の「§9-15 の対」）。
+  // この行は並べ直しを通らない差分反映単体の保険（合流できないとき＝§9-15 で乙川のまま）。授業の手がかりがある §9-15 の机は本番経路でも乙川のまま（下の行で固定）。
+  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-15: 手置き 乙川の机 0 × テンプレが机 0 に田村＋C・机 1 に乙川＋X → 机 0 は乙川のまま（講師欄 1 行）・机 1 は講師なし。理由の行 2 つ・乙川は日程表に 1 回', () => {
     const rows = [row('r0', 'tD', 'sC'), row('r1', 'tB', 'sX')]
     const saved = save(boardWith(MAKEUP_A, 0), rows)
     const cell = cellOf(saved.nextWeeks)
-    expect([cell.desks[0].teacher, cell.desks[0].manualTeacher]).toEqual(['倉島', true])
+    expect([cell.desks[0].teacher, cell.desks[0].manualTeacher]).toEqual(['乙川', true])
     expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher).toBeUndefined()
     // 席は §2-1: 生徒 1 の席は上＝テンプレの C／下＝手入力の A
     expect(ids(cell.desks[0])).toEqual(['sC', null])
     expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.lesson?.studentSlots[0]?.managedStudentId).toBe('sA')
     expect([cell.desks[1].teacher, ids(cell.desks[1])]).toEqual(['', ['sX', null]])
-    expect(saved.studentNotes.filter((note) => note.kind === 'teacher-kept' || note.kind === 'teacher-elsewhere').map((note) => [note.kind, note.studentName])).toEqual([['teacher-kept', '田村'], ['teacher-elsewhere', '倉島']])
-    expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+    expect(saved.studentNotes.filter((note) => note.kind === 'teacher-kept' || note.kind === 'teacher-elsewhere').map((note) => [note.kind, note.studentName])).toEqual([['teacher-kept', '田村'], ['teacher-elsewhere', '乙川']])
+    expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
     expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual(['千葉'])
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     const again = resaveSame(saved, rows)
     expect(cellOf(again.nextWeeks).desks).toEqual(cell.desks)
   })
 
-  // 段 3 × §9-15（統合 2026-11-05）: テンプレの別の机 1 の倉島がこのコマで休み → 休みの倉島は机に置かれない方が勝つ。テンプレはこのコマに倉島を置かないので
-  // §9-15 の前提（テンプレが別の机にも X を置く）が無く、机 0 は §2-3 の 2 行目どおり（上＝田村／下＝手置きの倉島・保留）。机 1 は講師なしで休みの記録が残る。
-  // 休みを §9-15 が見ないと、机 0 は倉島のまま田村を押さえてしまう（置かれない倉島を理由に W を消す）。反映・再マージ 2 回で不変（INV-03）。
-  it('§9-15 × 講師の休み: 机 1 の倉島が休み × テンプレが机 0 に田村・机 1 に倉島 → 机 1 に倉島は置かない（休みが勝つ）・机 0 は「倉島のまま」にしない（上＝田村／下＝倉島）', () => {
+  // 段 3 × §9-15（統合 2026-11-05）: テンプレの別の机 1 の乙川がこのコマで休み → 休みの乙川は机に置かれない方が勝つ。テンプレはこのコマに乙川を置かないので
+  // §9-15 の前提（テンプレが別の机にも X を置く）が無く、机 0 は §2-3 の 2 行目どおり（上＝田村／下＝手置きの乙川・保留）。机 1 は講師なしで休みの記録が残る。
+  // 休みを §9-15 が見ないと、机 0 は乙川のまま田村を押さえてしまう（置かれない乙川を理由に W を消す）。反映・再マージ 2 回で不変（INV-03）。
+  it('§9-15 × 講師の休み: 机 1 の乙川が休み × テンプレが机 0 に田村・机 1 に乙川 → 机 1 に乙川は置かない（休みが勝つ）・机 0 は「乙川のまま」にしない（上＝田村／下＝乙川）', () => {
     const rows = [row('r0', 'tD', 'sC'), row('r1', 'tB', 'sX')]
-    const restedOnDesk1 = mutateDesk(boardWith(MAKEUP_A, 0), 1, (desk) => ({ ...desk, teacher: '', teacherAssignmentTeacherId: undefined, teacherRest: { teacher: '倉島', teacherId: 'tB' } }))
+    const restedOnDesk1 = mutateDesk(boardWith(MAKEUP_A, 0), 1, (desk) => ({ ...desk, teacher: '', teacherAssignmentTeacherId: undefined, teacherRest: { teacher: '乙川', teacherId: 'tB' } }))
     const saved = save(restedOnDesk1, rows)
     const cell = cellOf(saved.nextWeeks)
-    expect(cell.desks[1]).toMatchObject({ teacher: '', teacherRest: { teacher: '倉島' } })
+    expect(cell.desks[1]).toMatchObject({ teacher: '', teacherRest: { teacher: '乙川' } })
     expect(cell.desks[0].teacher).toBe('田村')
-    expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher?.teacher).toBe('倉島')
+    expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher?.teacher).toBe('乙川')
     expect(saved.studentNotes.some((note) => note.kind === 'teacher-kept')).toBe(false)
-    expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(0)
+    expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(0)
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     expect(cellOf(resaveSame(saved, rows).nextWeeks).desks).toEqual(cell.desks)
   })
 
   // 2026-11-10・§9-1 改定: 差分反映単体の保険（本番経路の対は下の「§9-1×QR の対」＝合流する）。
-  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-1 × QR（§9-13）: QR の倉島の机 1 があるコマで、テンプレが机 0 に倉島＋C → 机 0 に倉島を置かない（QR の講師も手入力が勝つ）', () => {
+  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】§9-1 × QR（§9-13）: QR の乙川の机 1 があるコマで、テンプレが机 0 に乙川＋C → 机 0 に乙川を置かない（QR の講師も手入力が勝つ）', () => {
     const rows = [row('r0', 'tB', 'sC')]
-    const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1', teacherAssignmentTeacherId: 'tB' }))
+    const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1', teacherAssignmentTeacherId: 'tB' }))
     const saved = save(week, rows)
-    expect(cellOf(saved.nextWeeks).desks.map((desk) => desk.teacher)).toEqual(['', '倉島'])
+    expect(cellOf(saved.nextWeeks).desks.map((desk) => desk.teacher)).toEqual(['', '乙川'])
     expect(cellOf(saved.nextWeeks).desks[1].teacherAssignmentSource).toBe('schedule-registration')
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
   })
@@ -607,18 +607,18 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
     const elsewhereOrKept = (saved: ReturnType<typeof saveProd>) => saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere' || note.kind === 'teacher-kept').map((note) => [note.kind, note.studentName])
 
     for (const withStudent of [true, false]) {
-      it(`§9-1 の対（${withStudent ? '手で置いた A つき' : '生徒なし'}）: 手置きの倉島の机 1 × テンプレが机 0 に倉島＋C → 倉島の机は机 0 へ合流（講師欄は倉島の 1 行・C は置く${withStudent ? '・A は同じ席がぶつかるので下の行' : ''}）。講師なしの机が残らない・再マージで同じ`, () => {
+      it(`§9-1 の対（${withStudent ? '手で置いた A つき' : '生徒なし'}）: 手置きの乙川の机 1 × テンプレが机 0 に乙川＋C → 乙川の机は机 0 へ合流（講師欄は乙川の 1 行・C は置く${withStudent ? '・A は同じ席がぶつかるので下の行' : ''}）。講師なしの机が残らない・再マージで同じ`, () => {
         const rows = [row('r0', 'tB', 'sC')]
         const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, ...MANUAL_TEACHER_B, lesson: withStudent ? { id: 'hand', studentSlots: [MAKEUP_A, null] as [StudentEntry | null, StudentEntry | null] } : undefined }))
         const saved = saveProd(week, rows, OLD_ROWS)
         const cell = cellOf(saved.nextWeeks)
-        expect(cell.desks.map((desk) => desk.teacher)).toEqual(['倉島', ''])
+        expect(cell.desks.map((desk) => desk.teacher)).toEqual(['乙川', ''])
         expect([cell.desks[0].manualTeacher, ids(cell.desks[0])]).toEqual([true, ['sC', null]])
         const lower = saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower
         expect(lower?.teacher).toBeUndefined()
         expect(lower?.lesson?.studentSlots.map((student) => student?.managedStudentId ?? null) ?? []).toEqual(withStudent ? ['sA', null] : [])
         expect(Object.keys(saved.nextPendingDesks)).toHaveLength(withStudent ? 1 : 0)
-        expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+        expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
         expect(cell.desks.filter((desk) => !desk.teacher && ids(desk).some(Boolean))).toEqual([])
         expect(elsewhereOrKept(saved)).toEqual([])
         expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual(['千葉'])
@@ -626,53 +626,53 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
       })
     }
 
-    it('§9-1 の兄弟の対: テンプレの別の机が倉島だけ（生徒なし）→ 手置きの倉島＋A の机は机 0 へ合流して 1 行', () => {
+    it('§9-1 の兄弟の対: テンプレの別の机が乙川だけ（生徒なし）→ 手置きの乙川＋A の机は机 0 へ合流して 1 行', () => {
       const rows = [row('r0', 'tB')]
       const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, ...MANUAL_TEACHER_B, lesson: { id: 'hand', studentSlots: [MAKEUP_A, null] as [StudentEntry | null, StudentEntry | null] } }))
       const saved = saveProd(week, rows, OLD_ROWS)
       const cell = cellOf(saved.nextWeeks)
-      expect(cell.desks.map((desk) => desk.teacher)).toEqual(['倉島', ''])
+      expect(cell.desks.map((desk) => desk.teacher)).toEqual(['乙川', ''])
       expect(ids(cell.desks[0])).toEqual(['sA', null])
       expect(saved.nextPendingDesks).toEqual({})
       expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     })
 
-    it('§9-15 の対（授業の手がかりの無い手置きの机）: 手置きの倉島の机 0 × テンプレが机 0 に田村＋C・机 1 に倉島＋X → 倉島の机は机 1 へ合流（倉島の 1 行・X は置く・A は下の行）。机 0 は田村＋C。理由の行は出ない', () => {
+    it('§9-15 の対（授業の手がかりの無い手置きの机）: 手置きの乙川の机 0 × テンプレが机 0 に田村＋C・机 1 に乙川＋X → 乙川の机は机 1 へ合流（乙川の 1 行・X は置く・A は下の行）。机 0 は田村＋C。理由の行は出ない', () => {
       const rows = [row('r0', 'tD', 'sC'), row('r1', 'tB', 'sX')]
       const saved = saveProd(boardWith(MAKEUP_A, 0), rows, OLD_ROWS)
       const cell = cellOf(saved.nextWeeks)
-      expect(cell.desks.map((desk) => desk.teacher)).toEqual(['田村', '倉島'])
+      expect(cell.desks.map((desk) => desk.teacher)).toEqual(['田村', '乙川'])
       expect(ids(cell.desks[0])).toEqual(['sC', null])
       expect([cell.desks[1].manualTeacher, ids(cell.desks[1])]).toEqual([true, ['sX', null]])
       const lower1 = saved.nextPendingDesks[buildTemplatePendingDeskKey(CELL_ID, cell.desks[1].id)]?.lower
       expect(lower1?.lesson?.studentSlots[0]?.managedStudentId).toBe('sA')
       expect(lower1?.teacher).toBeUndefined()
-      expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+      expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
       expect(elsewhereOrKept(saved)).toEqual([])
       expect(teacherSheetPeople(saved.nextWeeks, 'tB')).toEqual(['山田'])
       expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     })
 
-    it('§9-15（授業の手がかりがある机）は本番経路でも倉島のまま: 田村のテンプレの授業に倉島を入れた机 0 × テンプレが机 0 に田村＋C・机 1 に倉島＋X → 机 0 は倉島の 1 行・机 1 は講師なし。理由の行 2 つ', () => {
+    it('§9-15（授業の手がかりがある机）は本番経路でも乙川のまま: 田村のテンプレの授業に乙川を入れた机 0 × テンプレが机 0 に田村＋C・机 1 に乙川＋X → 机 0 は乙川の 1 行・机 1 は講師なし。理由の行 2 つ', () => {
       const OLD_W = [row('r0', 'tD', 'sC'), row('r1', 'tF')]
       const rows = [row('r0', 'tD', 'sC'), row('r1', 'tB', 'sX')]
-      const week = mutateDesk(buildWeek(OLD_W), 0, (desk) => ({ ...desk, teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'manual-replaced', teacherAssignmentTeacherId: 'tB', lesson: { ...desk.lesson!, studentSlots: [desk.lesson!.studentSlots[0], MAKEUP_A] } }))
+      const week = mutateDesk(buildWeek(OLD_W), 0, (desk) => ({ ...desk, teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'manual-replaced', teacherAssignmentTeacherId: 'tB', lesson: { ...desk.lesson!, studentSlots: [desk.lesson!.studentSlots[0], MAKEUP_A] } }))
       const saved = saveProd(week, rows, OLD_W)
       const cell = cellOf(saved.nextWeeks)
-      expect([cell.desks[0].teacher, cell.desks[0].manualTeacher]).toEqual(['倉島', true])
+      expect([cell.desks[0].teacher, cell.desks[0].manualTeacher]).toEqual(['乙川', true])
       expect(ids(cell.desks[0])).toEqual(['sC', 'sA'])
       expect([cell.desks[1].teacher, ids(cell.desks[1])]).toEqual(['', ['sX', null]])
-      expect(elsewhereOrKept(saved)).toEqual([['teacher-kept', '田村'], ['teacher-elsewhere', '倉島']])
-      expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
+      expect(elsewhereOrKept(saved)).toEqual([['teacher-kept', '田村'], ['teacher-elsewhere', '乙川']])
+      expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
       expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     })
 
-    it('§9-1×QR の対: QR の倉島の机 1 × テンプレが机 0 に倉島＋C → QR の倉島の机は机 0 へ合流（QR の由来のまま 1 行・C は置く）', () => {
+    it('§9-1×QR の対: QR の乙川の机 1 × テンプレが机 0 に乙川＋C → QR の乙川の机は机 0 へ合流（QR の由来のまま 1 行・C は置く）', () => {
       const rows = [row('r0', 'tB', 'sC')]
-      const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1', teacherAssignmentTeacherId: 'tB' }))
+      const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1', teacherAssignmentTeacherId: 'tB' }))
       const saved = saveProd(week, rows, OLD_ROWS)
       const cell = cellOf(saved.nextWeeks)
-      expect(cell.desks.map((desk) => desk.teacher)).toEqual(['倉島', ''])
+      expect(cell.desks.map((desk) => desk.teacher)).toEqual(['乙川', ''])
       expect(cell.desks[0]).toMatchObject({ teacherAssignmentSource: 'schedule-registration', teacherAssignmentSessionId: 'ss1' })
       expect(ids(cell.desks[0])).toEqual(['sC', null])
       expect(saved.nextPendingDesks).toEqual({})
@@ -680,42 +680,42 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
     })
 
     // regression-reviewer M-2（2026-11-10）: 合流できないとき（行き先の机 B が保留〔2 行〕の机＝位置・机 ID を固定する机）。並べ直しは保留の机へ机を入れないので、
-    // 差分反映の §2-3（手置きが勝つ）が INV-01 を守る: 倉島は 1 机・B には倉島を置かない・理由の行（teacher-elsewhere）が出る。
+    // 差分反映の §2-3（手置きが勝つ）が INV-01 を守る: 乙川は 1 机・B には乙川を置かない・理由の行（teacher-elsewhere）が出る。
     // ★既知の制約（台帳 INV-01／INV-02 に記載）: このとき B のテンプレの生徒は講師なしで残る（保留を片づけてからテンプレを保存し直すと合流する）。
-    it('合流できないとき（B が保留の机）: 倉島は 1 机のまま・B に倉島を置かない・理由の行が出る・再マージ 2 回で同じ（既知の制約: B の生徒は講師なし）', () => {
+    it('合流できないとき（B が保留の机）: 乙川は 1 机のまま・B に乙川を置かない・理由の行が出る・再マージ 2 回で同じ（既知の制約: B の生徒は講師なし）', () => {
       // 準備: 机 0 を保留（上＝田村＋C／下＝手入力の振替 E・X）にする（差分反映単体で作る＝机番号のまま突き合わせて 2 行にする）
       const firstRows = [row('r0', 'tD', 'sC'), row('r1', 'tF')]
       const first = save(mutateDesk(buildWeek(OLD_ROWS), 0, (desk) => ({ ...desk, lesson: { id: 'hand_e', studentSlots: [entry('sE', { lessonType: 'makeup', makeupSourceDate: '2026-09-30' }), entry('sX', { lessonType: 'makeup', makeupSourceDate: '2026-09-30' })] } })), firstRows)
       expect(Object.keys(first.nextPendingDesks)).toEqual([key0(first.nextWeeks)])
-      // 2 回目: 机 1 に手置きの倉島＋A → テンプレは机 0 を倉島＋C に替える（机 0 は保留のまま＝合流できない）
+      // 2 回目: 机 1 に手置きの乙川＋A → テンプレは机 0 を乙川＋C に替える（机 0 は保留のまま＝合流できない）
       const rows = [row('r0', 'tB', 'sC')]
       const week = mutateDesk(first.nextWeeks[0], 1, (desk) => ({ ...desk, ...MANUAL_TEACHER_B, lesson: { id: 'hand', studentSlots: [MAKEUP_A, null] as [StudentEntry | null, StudentEntry | null] } }))
       const saved = saveProd(week, rows, firstRows, first.nextPendingDesks)
       const cell = cellOf(saved.nextWeeks)
       expect(cell.desks[0].id).toBe(desk0(first.nextWeeks).id)
-      expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
-      expect([cell.desks[1].teacher, cell.desks[1].manualTeacher, ids(cell.desks[1])]).toEqual(['倉島', true, ['sA', null]])
+      expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
+      expect([cell.desks[1].teacher, cell.desks[1].manualTeacher, ids(cell.desks[1])]).toEqual(['乙川', true, ['sA', null]])
       expect(cell.desks[0].teacher).toBe('')
-      expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => [note.studentName, note.detail])).toEqual([['倉島', '2']])
+      expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => [note.studentName, note.detail])).toEqual([['乙川', '2']])
       expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     })
 
-    // 2026-11-11 オーナー決定（§9-23・Issue #84）の兄弟: 別の講師 W（藤井＝tF）の授業に手で倉島を入れた机 1。新テンプレは W を外し、倉島を机 0（保留の机）に置く。
-    // 合流先が保留の机なので合流できない＝今までどおり（手置きが勝つ・B に倉島を置かない・理由の行が出る・既知の制約）。
-    it('Issue #84 の兄弟（合流先 B が保留の机）: W の授業に手で入れた倉島の机 1 × テンプレが W を外し保留の机 0 に倉島＋C → 合流しない。倉島は 1 机・B に倉島を置かない・理由の行が出る・再マージ 2 回で同じ', () => {
+    // 2026-11-11 オーナー決定（§9-23・Issue #84）の兄弟: 別の講師 W（藤井＝tF）の授業に手で乙川を入れた机 1。新テンプレは W を外し、乙川を机 0（保留の机）に置く。
+    // 合流先が保留の机なので合流できない＝今までどおり（手置きが勝つ・B に乙川を置かない・理由の行が出る・既知の制約）。
+    it('Issue #84 の兄弟（合流先 B が保留の机）: W の授業に手で入れた乙川の机 1 × テンプレが W を外し保留の机 0 に乙川＋C → 合流しない。乙川は 1 机・B に乙川を置かない・理由の行が出る・再マージ 2 回で同じ', () => {
       const firstRows = [row('r0', 'tD', 'sC'), row('r1', 'tF', 'sX')]
       const first = save(mutateDesk(buildWeek(OLD_ROWS), 0, (desk) => ({ ...desk, lesson: { id: 'hand_e', studentSlots: [entry('sE', { lessonType: 'makeup', makeupSourceDate: '2026-09-30' }), entry('sA', { lessonType: 'makeup', makeupSourceDate: '2026-09-30' })] } })), firstRows)
       expect(Object.keys(first.nextPendingDesks)).toEqual([key0(first.nextWeeks)])
       expect(ids(cellOf(first.nextWeeks).desks[1])).toEqual(['sX', null])
       const rows = [row('r0', 'tB', 'sC')]
-      const week = mutateDesk(first.nextWeeks[0], 1, (desk) => ({ ...desk, teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'manual-replaced', teacherAssignmentTeacherId: 'tB' }))
+      const week = mutateDesk(first.nextWeeks[0], 1, (desk) => ({ ...desk, teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'manual-replaced', teacherAssignmentTeacherId: 'tB' }))
       const saved = saveProd(week, rows, firstRows, first.nextPendingDesks)
       const cell = cellOf(saved.nextWeeks)
       expect(cell.desks[0].id).toBe(desk0(first.nextWeeks).id)
       expect(cell.desks[0].teacher).toBe('')
-      expect(cell.desks.filter((desk) => desk.teacher === '倉島')).toHaveLength(1)
-      expect([cell.desks[1].teacher, cell.desks[1].manualTeacher]).toEqual(['倉島', true])
-      expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => note.studentName)).toEqual(['倉島'])
+      expect(cell.desks.filter((desk) => desk.teacher === '乙川')).toHaveLength(1)
+      expect([cell.desks[1].teacher, cell.desks[1].manualTeacher]).toEqual(['乙川', true])
+      expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => note.studentName)).toEqual(['乙川'])
       expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, rows, saved.addedSuppressedRegularLessonOccurrences)
     })
   })
@@ -723,7 +723,7 @@ describe('第 2 版 §2-3: 講師欄は講師だけで決まる（手置き講�
 })
 
 // 第 2 版 段 3（spec-template-conflict-v2 §2-3 の表の 5 行目・§2-4・§9-7）: 講師の休み。テンプレの講師 D（田村）を休みにした机は講師なし（休みが勝つ）。
-// 休みの机に手置き講師 B（倉島）を置くと、テンプレの D は休みで置かないので講師欄は 2 行にならない（B の 1 行・休みの記録は残る）。
+// 休みの机に手置き講師 B（乙川）を置くと、テンプレの D は休みで置かないので講師欄は 2 行にならない（B の 1 行・休みの記録は残る）。
 // 休みを解除すると D が戻り、手置きの B とは講師欄 2 行（§2-3 の 2 行目）になる＝2 行にしないのは休みの記録のおかげ。反映・再マージ 2 回で不変（INV-03）。
 describe('講師の休み（§2-4）: 休みの記録は反映で消えない・休みの机に手で置いた講師は 1 行', () => {
   const restedBoard = (extra: Partial<DeskCell> = {}) => mutateDesk(buildWeek(NEW_ROWS), 0, (desk) => ({ ...restDeskTeacher(desk)!, ...extra }))
@@ -737,7 +737,7 @@ describe('講師の休み（§2-4）: 休みの記録は反映で消えない・
   })
   it('休みの机 0 に B を手で置く × 反映 → B の 1 行（講師欄 2 行にならない）・休みの記録は残る。C は B のページにだけ出る', () => {
     const saved = save(restedBoard(MANUAL_TEACHER_B), NEW_ROWS)
-    expect(desk0(saved.nextWeeks)).toMatchObject({ teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'manual', teacherRest: { teacher: '田村' } })
+    expect(desk0(saved.nextWeeks)).toMatchObject({ teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'manual', teacherRest: { teacher: '田村' } })
     expect(saved.nextPendingDesks).toEqual({})
     expect(saved.summary.manualTeacherPending).toBe(0)
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, NEW_ROWS, [])
@@ -749,7 +749,7 @@ describe('講師の休み（§2-4）: 休みの記録は反映で消えない・
     const saved = save(released, NEW_ROWS)
     expect(desk0(saved.nextWeeks)).toMatchObject({ teacher: '田村', manualTeacher: false })
     expect(desk0(saved.nextWeeks).teacherRest).toBeUndefined()
-    expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher).toMatchObject({ teacher: '倉島' })
+    expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower.teacher).toMatchObject({ teacher: '乙川' })
   })
   it('§9-19 休みの机に休んだ D 本人を手で置き直す → 休みは解除され、反映後は D の 1 行（保留なし）。再マージ 2 回で不変', () => {
     const replaced = mutateDesk(restedBoard({ teacher: '田村', manualTeacher: true, teacherAssignmentSource: 'manual', teacherAssignmentTeacherId: 'tD' }), 0, (desk) => { const next = { ...desk }; releaseTeacherRestIfSameTeacherPlaced(next); return next })
@@ -794,12 +794,12 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
     const week = mutateDesk(buildWeek(OLD_ROWS), 0, (desk) => ({ ...desk, ...MANUAL_TEACHER_B }))
     const saved = save(week, NEW_ROWS)
     const manual = adoptManual(saved.nextWeeks, saved.nextPendingDesks)
-    expect([desk0(manual.nextWeeks).teacher, desk0(manual.nextWeeks).manualTeacher]).toEqual(['倉島', true])
+    expect([desk0(manual.nextWeeks).teacher, desk0(manual.nextWeeks).manualTeacher]).toEqual(['乙川', true])
     expect(manual.nextTemplatePendingDesks[key0(manual.nextWeeks)]).toBeUndefined()
     expectFixpoint(manual.nextWeeks, manual.nextTemplatePendingDesks, NEW_ROWS, [])
     expectStable(manual.nextWeeks, manual.nextTemplatePendingDesks, NEW_ROWS)
     const again = resave(manual.nextWeeks, NEW_ROWS, manual.nextTemplatePendingDesks)
-    expect([desk0(again.nextWeeks).teacher, desk0(again.nextWeeks).manualTeacher, desk0(again.nextWeeks).teacherAssignmentTeacherId]).toEqual(['倉島', true, 'tB'])
+    expect([desk0(again.nextWeeks).teacher, desk0(again.nextWeeks).manualTeacher, desk0(again.nextWeeks).teacherAssignmentTeacherId]).toEqual(['乙川', true, 'tB'])
     expect(ids(desk0(again.nextWeeks))).toEqual(['sC', null])
     expect(teacherSheetPeople(again.nextWeeks, 'tB')).toEqual(['千葉'])
     expect(teacherSheetPeople(again.nextWeeks, 'tD')).toEqual([])
@@ -809,11 +809,11 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
     const saved = save(boardWith(MAKEUP_A, 0), NEW_ROWS)
     const key = key0(saved.nextWeeks)
     const manual = adoptManual(saved.nextWeeks, saved.nextPendingDesks)
-    expect(desk0(manual.nextWeeks).teacher).toBe('倉島')
+    expect(desk0(manual.nextWeeks).teacher).toBe('乙川')
     expect(manual.nextTemplatePendingDesks[key]?.lower.teacher).toBeUndefined()
     expect(ids({ id: 'x', teacher: '', lesson: manual.nextTemplatePendingDesks[key]?.lower.lesson })).toEqual(['sA', null])
     const again = resave(manual.nextWeeks, NEW_ROWS, manual.nextTemplatePendingDesks, saved.addedSuppressedRegularLessonOccurrences)
-    expect([desk0(again.nextWeeks).teacher, desk0(again.nextWeeks).manualTeacher, desk0(again.nextWeeks).teacherAssignmentSource]).toEqual(['倉島', true, 'manual'])
+    expect([desk0(again.nextWeeks).teacher, desk0(again.nextWeeks).manualTeacher, desk0(again.nextWeeks).teacherAssignmentSource]).toEqual(['乙川', true, 'manual'])
     expect(ids(desk0(again.nextWeeks))).toEqual(['sC', null])
     expect(again.nextPendingDesks[key]?.lower.teacher).toBeUndefined()
     expect(ids({ id: 'x', teacher: '', lesson: again.nextPendingDesks[key]?.lower.lesson })).toEqual(['sA', null])
@@ -825,7 +825,7 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
     const students = resolve('adopt-existing', again.nextWeeks, again.nextPendingDesks, 0)
     expect(students.status).toBe('applied')
     if (students.status !== 'applied') return
-    expect([desk0(students.nextWeeks).teacher, ...ids(desk0(students.nextWeeks))]).toEqual(['倉島', 'sA', null])
+    expect([desk0(students.nextWeeks).teacher, ...ids(desk0(students.nextWeeks))]).toEqual(['乙川', 'sA', null])
     expect(students.nextTemplatePendingDesks[key]).toBeUndefined()
   })
 
@@ -834,7 +834,7 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
       const rows = [row('r0', 'tD'), row('r1', 'tF')]
       const saved = save(boardWith(student, 0), rows)
       const manual = adoptManual(saved.nextWeeks, saved.nextPendingDesks)
-      expect([desk0(manual.nextWeeks).teacher, ...ids(desk0(manual.nextWeeks))]).toEqual(['倉島', 'sA', null])
+      expect([desk0(manual.nextWeeks).teacher, ...ids(desk0(manual.nextWeeks))]).toEqual(['乙川', 'sA', null])
       expectStable(manual.nextWeeks, manual.nextTemplatePendingDesks, rows)
     })
   }
@@ -843,7 +843,7 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
     const rows = [row('r0', 'tD'), row('r1', 'tF')]
     const saved = save(boardWith(SPECIAL_A, 0, MANUAL_TEACHER_B, 3), rows, {}, [], 3)
     const manual = adoptManual(saved.nextWeeks, saved.nextPendingDesks)
-    expect(cellOf(manual.nextWeeks).desks.map((desk) => desk.teacher)).toEqual(['倉島', '藤井', ''])
+    expect(cellOf(manual.nextWeeks).desks.map((desk) => desk.teacher)).toEqual(['乙川', '藤井', ''])
     expectFixpoint(manual.nextWeeks, manual.nextTemplatePendingDesks, rows, [], 3)
     const again = save(manual.nextWeeks[0], rows, manual.nextTemplatePendingDesks, [], 3)
     expect(cellOf(again.nextWeeks).desks).toEqual(cellOf(manual.nextWeeks).desks)
@@ -874,7 +874,7 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
     expect(other.summary.manualTeacherPending).toBe(1)
     // テンプレからこの机の講師を外す → B が机に 1 行で残り、取り下げの記録も外れる
     const cleared = resave(manual.nextWeeks, [], manual.nextTemplatePendingDesks)
-    expect([desk0(cleared.nextWeeks).teacher, desk0(cleared.nextWeeks).manualTeacher]).toEqual(['倉島', true])
+    expect([desk0(cleared.nextWeeks).teacher, desk0(cleared.nextWeeks).manualTeacher]).toEqual(['乙川', true])
     expect(cleared.nextPendingDesks[key]).toBeUndefined()
     expect(desk0(cleared.nextWeeks).templateTeacherDeclined).toBeUndefined()
     const back = resave(cleared.nextWeeks, NEW_ROWS, cleared.nextPendingDesks)
@@ -886,7 +886,7 @@ describe('講師欄の採用は次の反映でも残る（INV-02 / INV-03・tp-6
     const week = mutateDesk(buildWeek(OLD_ROWS), 0, (desk) => ({ ...desk, ...MANUAL_TEACHER_B }))
     const saved = save(week, NEW_ROWS)
     const manual = adoptManual(saved.nextWeeks, saved.nextPendingDesks)
-    expect(desk0(manual.nextWeeks).templateTeacherDeclined).toEqual({ teacher: '田村', teacherId: 'tD', adopted: { teacher: '倉島', teacherId: 'tB' } })
+    expect(desk0(manual.nextWeeks).templateTeacherDeclined).toEqual({ teacher: '田村', teacherId: 'tD', adopted: { teacher: '乙川', teacherId: 'tB' } })
     const roundTrip = JSON.parse(JSON.stringify(manual.nextWeeks)) as SlotCell[][]
     expectStable(roundTrip, manual.nextTemplatePendingDesks, NEW_ROWS)
     // 机 1（藤井・テンプレ由来）と同じ曜日の別の時限には記録が無い
@@ -919,7 +919,7 @@ describe('講師欄の採用の記録の兄弟（regression-reviewer 2026-11-07�
       const saved = save(week, TEACHER_ONLY_ROWS, {}, [], deskCount)
       expect(saved.nextPendingDesks[key0(saved.nextWeeks)]?.lower).toEqual({ teacher: MANUAL_TEACHER_B })
       const manual = adoptManualAt(saved.nextWeeks, saved.nextPendingDesks)
-      const expected = ['倉島', '藤井', ...Array.from({ length: deskCount - 2 }, () => '')]
+      const expected = ['乙川', '藤井', ...Array.from({ length: deskCount - 2 }, () => '')]
       expect(teacherNames(manual.nextWeeks)).toEqual(expected)
       expectFixpoint(manual.nextWeeks, manual.nextTemplatePendingDesks, TEACHER_ONLY_ROWS, [], deskCount)
       const again = save(manual.nextWeeks[0], TEACHER_ONLY_ROWS, manual.nextTemplatePendingDesks, [], deskCount)
@@ -947,12 +947,12 @@ describe('講師欄の採用の記録の兄弟（regression-reviewer 2026-11-07�
     const manual = adoptManualAt(saved.nextWeeks, saved.nextPendingDesks)
     const swapped = computeTeacherMove({ weeks: manual.nextWeeks, weekIndex: 0, cellId: CELL_ID, sourceDeskIndex: 0, targetDeskIndex: 1, teachers })
     if (swapped.status !== 'moved') throw new Error(`swap failed: ${swapped.status}`)
-    expect(teacherNames(swapped.nextWeeks)).toEqual(['藤井', '倉島'])
+    expect(teacherNames(swapped.nextWeeks)).toEqual(['藤井', '乙川'])
     const again = save(swapped.nextWeeks[0], NEW_ROWS, manual.nextTemplatePendingDesks)
     const cell = cellOf(again.nextWeeks)
     // 机 0: 手で入った藤井はテンプレの机 1 にも居る（§9-15）→ 机 0 は藤井のまま（記録ではなく §9-15 で残る）。机 1: テンプレの藤井は机 0 の手置きの藤井に譲り、
     // 手置きの B が講師欄に残る（テンプレ机 1 は講師だけ → §2-3「テンプレに講師なし」と同じ形）。どちらの机にも D は置かない。記録は消える。
-    expect(cell.desks.map((desk) => [desk.teacher, Boolean(desk.manualTeacher)])).toEqual([['藤井', true], ['倉島', true]])
+    expect(cell.desks.map((desk) => [desk.teacher, Boolean(desk.manualTeacher)])).toEqual([['藤井', true], ['乙川', true]])
     expect(again.nextPendingDesks).toEqual({})
     expect(cell.desks.map((desk) => desk.templateTeacherDeclined)).toEqual([undefined, undefined])
     expectFixpoint(again.nextWeeks, again.nextPendingDesks, NEW_ROWS, [])
@@ -965,7 +965,7 @@ describe('講師欄の採用の記録の兄弟（regression-reviewer 2026-11-07�
     const moved = computeTeacherMove({ weeks: manual.nextWeeks, weekIndex: 0, cellId: CELL_ID, sourceDeskIndex: 0, targetDeskIndex: 2, teachers })
     if (moved.status !== 'moved') throw new Error(`move failed: ${moved.status}`)
     const again = save(moved.nextWeeks[0], NEW_ROWS, manual.nextTemplatePendingDesks, [], 3)
-    expect(teacherNames(again.nextWeeks)).toEqual(['田村', '藤井', '倉島'])
+    expect(teacherNames(again.nextWeeks)).toEqual(['田村', '藤井', '乙川'])
     expect(ids(desk0(again.nextWeeks))).toEqual(['sC', null])
     expect(again.nextPendingDesks).toEqual({})
     expect(cellOf(again.nextWeeks).desks.map((desk) => desk.templateTeacherDeclined)).toEqual([undefined, undefined, undefined])
@@ -984,11 +984,11 @@ describe('講師欄の採用の記録の兄弟（regression-reviewer 2026-11-07�
     delete desk0(idLessWeeks).teacherAssignmentTeacherId
     expect(desk0(idLessWeeks).teacherAssignmentTeacherId).toBeUndefined()
     const manual = adoptManualAt(idLessWeeks, studentsFirst.nextTemplatePendingDesks, aliases)
-    expect(desk0(manual.nextWeeks).templateTeacherDeclined).toEqual({ teacher: '田村', teacherId: 'tD', adopted: { teacher: '倉島', teacherId: 'tB' } })
+    expect(desk0(manual.nextWeeks).templateTeacherDeclined).toEqual({ teacher: '田村', teacherId: 'tD', adopted: { teacher: '乙川', teacherId: 'tB' } })
     const renamed = teachers.map((teacher) => (teacher.id === 'tD' ? { ...teacher, name: '田村改' } : teacher))
     const suppressed = [...saved.addedSuppressedRegularLessonOccurrences, ...studentsFirst.ledgers.suppressedRegularLessonOccurrences]
     const again = computeTemplateDiffApplyForBoard({ weeks: manual.nextWeeks, classroomSettings: settings(), teachers: renamed, students, regularLessons: NEW_ROWS, effectiveStartDate: EFFECTIVE, suppressedRegularLessonOccurrences: suppressed, templatePendingDesks: manual.nextTemplatePendingDesks, createdAt: '2026-10-21T10:00:00.000Z', manualMakeupAdjustments: {}, scheduleCountAdjustments: [] })
-    expect([desk0(again.nextWeeks).teacher, desk0(again.nextWeeks).manualTeacher]).toEqual(['倉島', true])
+    expect([desk0(again.nextWeeks).teacher, desk0(again.nextWeeks).manualTeacher]).toEqual(['乙川', true])
     expect(ids(desk0(again.nextWeeks))).toEqual(['sA', null])
     expect(again.nextPendingDesks[key0(again.nextWeeks)]).toBeUndefined()
   })
@@ -998,9 +998,9 @@ describe('講師欄の採用の記録の兄弟（regression-reviewer 2026-11-07�
     const saved = save(week, NEW_ROWS)
     const manual = adoptManualAt(saved.nextWeeks, saved.nextPendingDesks)
     const rested = mutateDesk(manual.nextWeeks[0], 0, (desk) => restDeskTeacher(desk)!)
-    expect(desk0([rested]).teacherRest).toMatchObject({ teacher: '倉島' })
+    expect(desk0([rested]).teacherRest).toMatchObject({ teacher: '乙川' })
     const again = save(rested, NEW_ROWS, manual.nextTemplatePendingDesks)
-    expect(desk0(again.nextWeeks)).toMatchObject({ teacher: '田村', teacherRest: { teacher: '倉島' } })
+    expect(desk0(again.nextWeeks)).toMatchObject({ teacher: '田村', teacherRest: { teacher: '乙川' } })
     expect(desk0(again.nextWeeks).templateTeacherDeclined).toBeUndefined()
     expect(again.nextPendingDesks).toEqual({})
     expectFixpoint(again.nextWeeks, again.nextPendingDesks, NEW_ROWS, [])
@@ -1062,12 +1062,12 @@ describe('第 2 版 §2-3 × 埋め草「講師未割当」（講師の居ない
     expect(cellOf(again.nextWeeks).desks).toEqual(cell.desks)
   })
 
-  it('講師の居ない行の机（千葉）に手で倉島を置く → 倉島のまま 1 行（テンプレに講師は居ない＝§2-3「手置き講師 × テンプレに講師なし → そのまま」）・講師欄 2 行にしない・倉島の日程表に千葉・再保存と再マージで同じ', () => {
+  it('講師の居ない行の机（千葉）に手で乙川を置く → 乙川のまま 1 行（テンプレに講師は居ない＝§2-3「手置き講師 × テンプレに講師なし → そのまま」）・講師欄 2 行にしない・乙川の日程表に千葉・再保存と再マージで同じ', () => {
     const rows = [row('r0', '', 'sC')]
     const week = mutateDesk(buildWeek(rows), 0, (desk) => ({ ...desk, ...MANUAL_TEACHER_B }))
     const saved = save(week, rows)
     const cell = cellOf(saved.nextWeeks)
-    expect([cell.desks[0].teacher, cell.desks[0].manualTeacher, ids(cell.desks[0])]).toEqual(['倉島', true, ['sC', null]])
+    expect([cell.desks[0].teacher, cell.desks[0].manualTeacher, ids(cell.desks[0])]).toEqual(['乙川', true, ['sC', null]])
     expect(saved.nextPendingDesks).toEqual({})
     expect(saved.summary.manualTeacherPending).toBe(0)
     expect(notesNaming(saved, PLACEHOLDER)).toEqual([])
@@ -1089,12 +1089,12 @@ describe('第 2 版 §2-3 × 埋め草「講師未割当」（講師の居ない
     expectFixpoint(saved.nextWeeks, saved.nextPendingDesks, NEW_ROWS, saved.addedSuppressedRegularLessonOccurrences)
   })
 
-  // 2026-11-10・§9-1 改定（regression-reviewer M-1）: 差分反映単体の保険（並べ直しを通らない）。本番経路では倉島の机は合流するので理由の行は出ない
+  // 2026-11-10・§9-1 改定（regression-reviewer M-1）: 差分反映単体の保険（並べ直しを通らない）。本番経路では乙川の机は合流するので理由の行は出ない
   // （describe「本番経路」の「§9-1 の対」）。合流できないときの理由の行は同じ describe の「合流できないとき」で固定する。
-  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】兄弟（本物の講師の形は不変）: 手置きの倉島の机 1 × テンプレが机 0 に倉島＋千葉 → 従来どおり理由の行（teacher-elsewhere）が出る', () => {
+  it('【差分反映単体の保険（並べ直しを通らない・合流できないとき＝手置きが勝つ）】兄弟（本物の講師の形は不変）: 手置きの乙川の机 1 × テンプレが机 0 に乙川＋千葉 → 従来どおり理由の行（teacher-elsewhere）が出る', () => {
     const rows = [row('r0', 'tB', 'sC')]
     const week = mutateDesk(buildWeek(OLD_ROWS), 1, (desk) => ({ ...desk, ...MANUAL_TEACHER_B, lesson: undefined }))
     const saved = save(week, rows)
-    expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => [note.studentName, note.detail])).toEqual([['倉島', '2']])
+    expect(saved.studentNotes.filter((note) => note.kind === 'teacher-elsewhere').map((note) => [note.studentName, note.detail])).toEqual([['乙川', '2']])
   })
 })

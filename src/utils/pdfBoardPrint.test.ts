@@ -438,7 +438,7 @@ describe('exportBoardPdfSelection (html2canvas/jsPDF はモック)', () => {
       const box = document.createElement('td')
       const node = document.createElement('div')
       node.className = 'sa-teacher-name'
-      node.textContent = '白川智'
+      node.textContent = '甲野仁'
       box.appendChild(node)
       Object.defineProperty(node, 'clientWidth', { value: params.clientWidth, configurable: true })
       Object.defineProperty(node, 'scrollWidth', { value: params.scrollWidth ?? params.clientWidth, configurable: true })
@@ -475,7 +475,7 @@ describe('exportBoardPdfSelection (html2canvas/jsPDF はモック)', () => {
     it('寸法 0 の環境(jsdom)では false(初期値のまま・落ちない)', () => {
       const box = document.createElement('td')
       const node = document.createElement('div')
-      node.textContent = '白川智'
+      node.textContent = '甲野仁'
       box.appendChild(node)
       expect(singleLineTextOverflows(node, box)).toBe(false)
     })

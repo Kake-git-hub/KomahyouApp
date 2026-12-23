@@ -205,15 +205,15 @@ describe('scheduleViewMove: computeStudentMove 経由の移動セマンティク
 
   it('在席の席を選ぶと盤面同様に入れ替わる(相手が移動元へ振替で入る・resolveScheduleViewTargetSeat→computeStudentMove)', () => {
     const dragged = makeStudentEntry({ id: 'entry-drag', name: '山田', subject: '数', lessonType: 'makeup' })
-    const occupant = makeStudentEntry({ id: 'entry-occ', name: '中野', subject: '英', lessonType: 'regular', managedStudentId: 'stu-nakano' })
+    const occupant = makeStudentEntry({ id: 'entry-occ', name: '甲野', subject: '英', lessonType: 'regular', managedStudentId: 'stu-kouno' })
     const sourceCell = makeCell('2026-08-05', 1, [makeLessonDesk('佐藤', [dragged, null])])
-    const targetCell = makeCell('2026-08-05', 3, [makeLessonDesk('中川', [occupant, null])])
+    const targetCell = makeCell('2026-08-05', 3, [makeLessonDesk('丙山', [occupant, null])])
     const weeks: SlotCell[][] = [[sourceCell, targetCell]]
 
-    // 在席(中野)を選んだ想定。studentIndex を敢えて 1(空席側)で送っても occupantEntryId で席0に解決される。
+    // 在席(甲野)を選んだ想定。studentIndex を敢えて 1(空席側)で送っても occupantEntryId で席0に解決される。
     const resolved = resolveScheduleViewTargetSeat(targetCell, {
       targetDateKey: '2026-08-05', targetSlotNumber: 3, deskIndex: 0, studentIndex: 1,
-      deskId: targetCell.desks[0].id, deskTeacher: '中川', occupantEntryId: 'entry-occ',
+      deskId: targetCell.desks[0].id, deskTeacher: '丙山', occupantEntryId: 'entry-occ',
     })
     expect(resolved).toEqual({ ok: true, deskIndex: 0, studentIndex: 0 })
     if (!resolved.ok) return
@@ -234,7 +234,7 @@ describe('scheduleViewMove: computeStudentMove 経由の移動セマンティク
     expect(result.status).toBe('moved')
     if (result.status !== 'moved') return
     expect(result.message).toContain('入れ替え')
-    // 移動先席0 = 山田(移動してきた) / 移動元席0 = 中野(相手が移動元へ)
+    // 移動先席0 = 山田(移動してきた) / 移動元席0 = 甲野(相手が移動元へ)
     expect(result.nextWeeks[0].find((c) => c.id === targetCell.id)!.desks[0].lesson!.studentSlots[0]!.id).toBe('entry-drag')
     expect(result.nextWeeks[0].find((c) => c.id === sourceCell.id)!.desks[0].lesson!.studentSlots[0]!.id).toBe('entry-occ')
   })
@@ -444,39 +444,39 @@ describe('parseScheduleViewMoveMessage: 別タブからの移動要求メッセ�
 
 describe('resolveScheduleViewTargetSeat: 机・席の同一性での解決(並びのズレ/入れ替え対応)', () => {
   it('席の並びが日程表と盤面で食い違っても、実データの空き席へ解決する(空席なのに埋まっている扱いの根治)', () => {
-    // 盤面: 中川机は席0に中野(占有)・席1が空き。日程表(モーダル)は左=席0を空きと見せ deskIndex/studentIndex=0 を送ってくる。
+    // 盤面: 丙山机は席0に甲野(占有)・席1が空き。日程表(モーダル)は左=席0を空きと見せ deskIndex/studentIndex=0 を送ってくる。
     const cell = makeCell('2026-08-05', 3, [
-      makeLessonDesk('中川', [makeStudentEntry({ id: '中野-entry', name: '中野友莉花' }), null]),
+      makeLessonDesk('丙山', [makeStudentEntry({ id: '甲野-entry', name: '甲野友美子' }), null]),
     ])
     const resolved = resolveScheduleViewTargetSeat(cell, {
       targetDateKey: '2026-08-05', targetSlotNumber: 3, deskIndex: 0, studentIndex: 0,
-      deskId: cell.desks[0].id, deskTeacher: '中川',
+      deskId: cell.desks[0].id, deskTeacher: '丙山',
     })
     // 席0は占有なので、同じ机の実際の空き席(席1)へ解決される。
     expect(resolved).toEqual({ ok: true, deskIndex: 0, studentIndex: 1 })
   })
 
-  it('deskId が盤面と食い違っても、机の在席者(deskOccupantEntryIds)で正しい机を特定する(8/5 中川机の根治)', () => {
-    // 盤面: [0]=別の満席机, [1]=中川机(中野在席・席1空き)。モーダルの deskId は盤面と一致せず、positional=0 は満席。
+  it('deskId が盤面と食い違っても、机の在席者(deskOccupantEntryIds)で正しい机を特定する(8/5 丙山机の根治)', () => {
+    // 盤面: [0]=別の満席机, [1]=丙山机(甲野在席・席1空き)。モーダルの deskId は盤面と一致せず、positional=0 は満席。
     const cell = makeCell('2026-08-05', 3, [
-      makeLessonDesk('田村', [makeStudentEntry({ id: 'x' }), makeStudentEntry({ id: 'y' })]),
-      makeLessonDesk('中川', [makeStudentEntry({ id: '中野-entry', name: '中野友莉花' }), null]),
+      makeLessonDesk('丁田', [makeStudentEntry({ id: 'x' }), makeStudentEntry({ id: 'y' })]),
+      makeLessonDesk('丙山', [makeStudentEntry({ id: '甲野-entry', name: '甲野友美子' }), null]),
     ])
     const resolved = resolveScheduleViewTargetSeat(cell, {
       targetDateKey: '2026-08-05', targetSlotNumber: 3, deskIndex: 0, studentIndex: 0,
-      deskId: 'stale-id-not-in-board', deskTeacher: '中川', deskOccupantEntryIds: ['中野-entry'],
+      deskId: 'stale-id-not-in-board', deskTeacher: '丙山', deskOccupantEntryIds: ['甲野-entry'],
     })
-    // 在席者で中川机(index 1)を特定し、その空き席(席1)へ。
+    // 在席者で丙山机(index 1)を特定し、その空き席(席1)へ。
     expect(resolved).toEqual({ ok: true, deskIndex: 1, studentIndex: 1 })
   })
 
   it('在席生徒を選んだら(occupantEntryId)その生徒の席に解決する(=盤面の入れ替え)', () => {
     const cell = makeCell('2026-08-05', 3, [
-      makeLessonDesk('中川', [makeStudentEntry({ id: '中野-entry', name: '中野友莉花' }), makeStudentEntry({ id: '他', name: '他生徒' })]),
+      makeLessonDesk('丙山', [makeStudentEntry({ id: '甲野-entry', name: '甲野友美子' }), makeStudentEntry({ id: '他', name: '他生徒' })]),
     ])
     const resolved = resolveScheduleViewTargetSeat(cell, {
       targetDateKey: '2026-08-05', targetSlotNumber: 3, deskIndex: 0, studentIndex: 1,
-      deskId: cell.desks[0].id, deskTeacher: '中川', occupantEntryId: '中野-entry',
+      deskId: cell.desks[0].id, deskTeacher: '丙山', occupantEntryId: '甲野-entry',
     })
     expect(resolved).toEqual({ ok: true, deskIndex: 0, studentIndex: 0 })
   })
@@ -494,16 +494,16 @@ describe('resolveScheduleViewTargetSeat: 机・席の同一性での解決(並�
 
   it('空きも入れ替え対象も無ければ ok:false + 盤面の実席内容つきの理由(診断)', () => {
     const cell = makeCell('2026-08-05', 3, [
-      makeLessonDesk('中川', [makeStudentEntry({ id: 'p', name: '青木', subject: '数' }), makeStudentEntry({ id: 'q', name: '井上', subject: '英' })]),
+      makeLessonDesk('丙山', [makeStudentEntry({ id: 'p', name: '青木', subject: '数' }), makeStudentEntry({ id: 'q', name: '井上', subject: '英' })]),
     ])
     const resolved = resolveScheduleViewTargetSeat(cell, {
       targetDateKey: '2026-08-05', targetSlotNumber: 3, deskIndex: 0, studentIndex: 0,
-      deskId: cell.desks[0].id, deskTeacher: '中川',
+      deskId: cell.desks[0].id, deskTeacher: '丙山',
     })
     expect(resolved.ok).toBe(false)
     if (resolved.ok) return
     // 診断: どの机で何が埋まっているかを理由に含める。
-    expect(resolved.reason).toContain('中川')
+    expect(resolved.reason).toContain('丙山')
     expect(resolved.reason).toContain('青木')
     expect(resolved.reason).toContain('井上')
   })

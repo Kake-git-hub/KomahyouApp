@@ -606,7 +606,7 @@ export function planWholeDayTransferPlacements(params: {
       const lowerDeskIndex = replacedDesk ? targetCell.desks.indexOf(replacedDesk) : item.deskIndex
       const lowerSeat = replaced && replacedDesk ? replaced.targetSeatIndex : item.seatIndex
       const createdAt = params.createdAt ?? new Date().toISOString()
-      // ★オーナー決定 2026-11-01（テスト教室 6/29 4限 席14「山口が手置きで富樫がテンプレなのに逆に認識される」）: 緑 2 行は「上段＝テンプレ／下段＝手入力」。
+      // ★オーナー決定 2026-11-01（テスト教室 6/29 4限 席14「生徒Aが手置きで生徒Bがテンプレなのに逆に認識される」）: 緑 2 行は「上段＝テンプレ／下段＝手入力」。
       //   振替そのものを下段へ置くとこの関係が逆転し、下段のメニュー（手入力データを採用／削除／移動）の意味も逆になる。そこで、同じ机番号の机が
       //   まだ保留でなく、席に手入力の印（Q22・studentHasManualMark）を持つ生徒が居れば、その生徒を同じ机・同じ席の下段へ残し、その席へ振替を置く。
       //   望みの席（テンプレの席）→ もう一方の席の順。同じ振替元の日から丸ごと振替で来た振替（同じ組の写像）は押し出さない（それもテンプレ由来）。

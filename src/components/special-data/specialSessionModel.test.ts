@@ -82,7 +82,7 @@ describe('resolveSavedGroupClassParticipation (生徒日程表での集団登録
   })
 })
 
-// 「後から出席可能に変更」(黄色コマ・2026-07-18 塚田先生要望)。
+// 「後から出席可能に変更」(黄色コマ・2026-07-18 講師K要望)。
 // 実効不可 = unavailableSlots − reopenedSlots / 表示黄色 = unavailableSlots ∩ reopenedSlots。
 describe('resolveEffectiveUnavailableSlots / resolveReopenedUnavailableSlots', () => {
   it('reopenedSlots を実効不可から除外する(黄色化で赤警告が消え・自動割振の候補になる)', () => {

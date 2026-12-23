@@ -360,7 +360,7 @@ describe('Q41-13 のずらしの印は緑にしない（2026-11-05 オーナー�
   const shiftedCell = (): SlotCell => {
     const cell = boardCell()
     cell.desks = [
-      { id: `${CELL_ID}_desk_1`, teacher: '倉島', manualTeacher: true, teacherAssignmentSource: 'manual' },
+      { id: `${CELL_ID}_desk_1`, teacher: '乙川', manualTeacher: true, teacherAssignmentSource: 'manual' },
       { id: `${CELL_ID}_desk_2`, teacher: '田村', templateTeacherShift: { teacher: '田村', fromDeskIndex: 0 } },
       { id: `${CELL_ID}_desk_3`, teacher: '藤井', manualTeacher: true, teacherAssignmentSource: 'manual', templateTeacherShift: { teacher: '田村', fromDeskIndex: 0 } },
     ]

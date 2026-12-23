@@ -52,12 +52,12 @@ describe('summarizeSubmission', () => {
   it('token・氏名・通知済み判定・再通知可否をまとめる', () => {
     const row = summarizeSubmission('projects/p/databases/(default)/documents/lectureSubmissions/tok1', {
       personType: { stringValue: 'teacher' },
-      personName: { stringValue: '坂口' },
+      personName: { stringValue: '甲野' },
       sessionLabel: { stringValue: '冬期講習' },
       submittedAt: { stringValue: '2026-09-26T10:00:00.000Z' },
       notifiedAt: { stringValue: '2026-09-26T10:00:00.000Z' },
     }, '2026-09-26T09:00:00.000Z')
-    expect(row).toMatchObject({ token: 'tok1', personType: 'teacher', personName: '坂口', notified: true, wouldRenotify: true })
+    expect(row).toMatchObject({ token: 'tok1', personType: 'teacher', personName: '甲野', notified: true, wouldRenotify: true })
   })
   it('notifiedAt が submittedAt と違う(再提出)なら通知済みではない', () => {
     const row = summarizeSubmission('x/tok2', { submittedAt: { stringValue: '2026-09-26T11:00:00.000Z' }, notifiedAt: { stringValue: '2026-09-26T10:00:00.000Z' } }, '')

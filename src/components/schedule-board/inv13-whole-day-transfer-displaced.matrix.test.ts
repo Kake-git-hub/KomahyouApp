@@ -38,7 +38,7 @@ const TARGET_DATE = '2026-08-19' // 水
 const TODAY = new Date('2026-07-31T00:00:00')
 const CREATED_AT = '2026-10-25T09:00:00.000Z'
 
-const student: StudentRow = { id: 'student-1', name: '大槻 太郎', displayName: '大槻', email: 's1@example.com', entryDate: '2025-04-01', withdrawDate: '未定', birthDate: '2012-05-01' }
+const student: StudentRow = { id: 'student-1', name: '甲野 太郎', displayName: '甲野', email: 's1@example.com', entryDate: '2025-04-01', withdrawDate: '未定', birthDate: '2012-05-01' }
 const student2: StudentRow = { id: 'student-2', name: '鈴木 花子', displayName: '鈴木', email: 's2@example.com', entryDate: '2025-04-01', withdrawDate: '未定', birthDate: '2012-06-01' }
 const students = [student, student2]
 const teacher: TeacherRow = { id: 'teacher-1', name: '田中講師', email: 't1@example.com', entryDate: '2025-04-01', withdrawDate: '未定', subjectCapabilities: [{ subject: '数', maxGrade: '高3' }] }
@@ -51,7 +51,7 @@ const regularLesson: RegularLessonRow = {
 const settings: ClassroomSettings = { closedWeekdays: [], holidayDates: [], forceOpenDates: [], deskCount: 2 }
 
 function entry(overrides: Partial<StudentEntry> = {}): StudentEntry {
-  return { id: 'entry-1', name: '大槻 太郎', managedStudentId: 'student-1', grade: '中1', subject: '数', lessonType: 'regular', teacherType: 'normal', ...overrides }
+  return { id: 'entry-1', name: '甲野 太郎', managedStudentId: 'student-1', grade: '中1', subject: '数', lessonType: 'regular', teacherType: 'normal', ...overrides }
 }
 const trial = (seat: string) => entry({ id: `trial-${seat}`, name: '体験生', managedStudentId: undefined, lessonType: 'trial', manualAdded: true })
 const extra = () => entry({ id: 'extra-1', name: '鈴木 花子', managedStudentId: 'student-2', subject: '英', lessonType: 'extra', manualAdded: true })
@@ -109,7 +109,7 @@ describe('INV-02 マトリクス: 丸ごと振替で振替先の室長の手置�
       [desk('s0', '田中講師', [entry(), null]), desk('s1', '', null)],
       [desk('t0', '佐藤講師', [null, trial('a')]), desk('t1', '', null)],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'trial:体験生'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'trial:体験生'])
     expect(result.summary.displaced).toEqual({ keptCount: 1, shiftedCount: 0, pendingCount: 0, names: ['体験:体験生'] })
     expect(result.summary.clearedTrialCount).toBe(0)
     expect(pending).toEqual({})
@@ -123,7 +123,7 @@ describe('INV-02 マトリクス: 丸ごと振替で振替先の室長の手置�
       // 増コマは移送で来る生徒と別の生徒（同じ生徒なら INV-12 で下段へ回る＝別の行で固定）。
       [desk('t0', '', [entry({ id: 'extra-3', name: '別の子', managedStudentId: 'student-3', subject: '英', lessonType: 'extra', manualAdded: true }), null]), desk('t1', '', null), desk('t2', '', null)],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'makeup:鈴木 花子'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'makeup:鈴木 花子'])
     expect(liveNames(target.desks[1])).toEqual([])
     expect(liveNames(target.desks[2])).toEqual(['extra:別の子'])
     expect(result.summary.displaced).toMatchObject({ keptCount: 0, shiftedCount: 1, pendingCount: 0 })
@@ -136,7 +136,7 @@ describe('INV-02 マトリクス: 丸ごと振替で振替先の室長の手置�
       [desk('s0', '田中講師', [entry(), entry({ id: 'entry-2', name: '鈴木 花子', managedStudentId: 'student-2', subject: '英' })])],
       [desk('t0', '佐藤講師', [manualRegular(), null])],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'makeup:鈴木 花子'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'makeup:鈴木 花子'])
     const key = buildTemplatePendingDeskKey(target.id, 't0')
     expect(Object.keys(pending)).toEqual([key])
     expect(pending[key].lower.lesson?.studentSlots.map((s) => s?.name ?? null)).toEqual(['鈴木 花子', null])
@@ -158,7 +158,7 @@ describe('INV-02 マトリクス: 丸ごと振替で振替先の室長の手置�
       [desk('s0', '田中講師', [entry(), entry({ id: 'entry-2', name: '鈴木 花子', managedStudentId: 'student-2', subject: '英' })]), desk('s1', '', null)],
       [desk('t0', '', null), desk('t1', '佐藤講師', [extra(), null])],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'makeup:鈴木 花子'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'makeup:鈴木 花子'])
     expect(liveNames(target.desks[1])).toEqual([])
     const upperIds = target.desks.flatMap((d) => (d.lesson?.studentSlots ?? []).flatMap((s) => (s?.managedStudentId ? [s.managedStudentId] : [])))
     expect(upperIds.filter((id) => id === 'student-2')).toHaveLength(1)
@@ -232,7 +232,7 @@ describe('INV-02 マトリクス: 丸ごと振替で振替先の室長の手置�
       [desk('t0', '佐藤講師', [trial('a'), extra()])],
       { pending: null },
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎'])
     expect(result.summary.clearedTrialCount).toBe(1)
     expect(result.summary.clearedExtraCount).toBe(1)
     expect(result.summary.displaced).toBeUndefined()
@@ -276,7 +276,7 @@ describe('INV-13 マトリクス: 下段は盤面専用・不動点・Q28 で 1 
     expect(JSON.stringify(targetTwice)).toBe(JSON.stringify(targetOnce))
     expect(JSON.stringify(twice.find((c) => c.dateKey === SOURCE_DATE))).toBe(JSON.stringify(once.find((c) => c.dateKey === SOURCE_DATE)))
     expect(JSON.stringify(targetOnce.desks)).toBe(JSON.stringify(result.nextWeeks.flat().find((c) => c.dateKey === TARGET_DATE)!.desks))
-    expect(liveNames(targetOnce.desks[0])).toEqual(['makeup:大槻 太郎', 'makeup:鈴木 花子'])
+    expect(liveNames(targetOnce.desks[0])).toEqual(['makeup:甲野 太郎', 'makeup:鈴木 花子'])
     // 保留マップは再マージが触らない（別マップ）。
     expect(cloneTemplatePendingDeskMap(pending)).toEqual(pending)
   })
@@ -369,7 +369,7 @@ describe('INV-02 マトリクス 列「メモ」: 丸ごと振替で振替先の
       [desk('s0', '田中講師', [entry(), null])],
       [withMemo(desk('t0', '佐藤講師', null), [null, '持ち物確認'])],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎'])
     expect(target.desks[0].memoSlots).toEqual([null, '持ち物確認'])
     expect(result.summary.clearedMemoCount).toBe(0)
     expect(result.summary.displaced).toEqual({ keptCount: 1, shiftedCount: 0, pendingCount: 0, names: ['メモ:持ち物確認'], memoCount: 1, pendingMemoCount: 0 })
@@ -385,7 +385,7 @@ describe('INV-02 マトリクス 列「メモ」: 丸ごと振替で振替先の
       [desk('s0', '田中講師', [entry(), entry({ id: 'entry-2', name: '鈴木 花子', managedStudentId: 'student-2', subject: '英' })]), desk('s1', '', null), desk('s2', '佐藤講師', null)],
       [withMemo(desk('t0', '', null), ['欠席連絡あり', null]), desk('t1', '', null), desk('t2', '', null)],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'makeup:鈴木 花子'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'makeup:鈴木 花子'])
     expect(target.desks[0].memoSlots).toBeUndefined()
     expect(target.desks[1].memoSlots).toBeUndefined()
     expect(target.desks[2].memoSlots).toEqual(['欠席連絡あり', null])
@@ -400,7 +400,7 @@ describe('INV-02 マトリクス 列「メモ」: 丸ごと振替で振替先の
       [desk('s0', '田中講師', [entry(), entry({ id: 'entry-2', name: '鈴木 花子', managedStudentId: 'student-2', subject: '英' })])],
       [withMemo(desk('t0', '佐藤講師', null), [null, '20分遅刻'])],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'makeup:鈴木 花子'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'makeup:鈴木 花子'])
     expect(target.desks[0].memoSlots).toBeUndefined()
     const key = buildTemplatePendingDeskKey(target.id, 't0')
     expect(Object.keys(pending)).toEqual([key])
@@ -422,7 +422,7 @@ describe('INV-02 マトリクス 列「メモ」: 丸ごと振替で振替先の
       [desk('s0', '田中講師', [entry(), null])],
       [withMemo(desk('t0', '佐藤講師', [null, trial('a')]), ['連絡帳', null])],
     )
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎', 'trial:体験生'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎', 'trial:体験生'])
     const key = buildTemplatePendingDeskKey(target.id, 't0')
     expect(pending[key].lower.memoSlots).toEqual(['連絡帳', null])
     expect(result.summary.displaced).toEqual({ keptCount: 1, shiftedCount: 0, pendingCount: 1, names: ['体験:体験生', 'メモ:連絡帳'], memoCount: 1, pendingMemoCount: 1 })
@@ -436,7 +436,7 @@ describe('INV-02 マトリクス 列「メモ」: 丸ごと振替で振替先の
     // 振替元のメモは従来どおり机ごと移る（movedMemoCount）。振替先の体験とメモは同じ席に重ならず別の机へずれる。
     expect(target.desks[0].memoSlots).toEqual([null, '元の日のメモ'])
     expect(result.summary.movedMemoCount).toBe(1)
-    expect(liveNames(target.desks[0])).toEqual(['makeup:大槻 太郎'])
+    expect(liveNames(target.desks[0])).toEqual(['makeup:甲野 太郎'])
     expect(liveNames(target.desks[1])).toEqual(['trial:体験生'])
     expect(target.desks[1].memoSlots).toEqual(['先の日のメモ', null])
     expect(target.desks[1].lesson?.studentSlots[1]).toMatchObject({ id: 'trial-a' })
@@ -491,6 +491,6 @@ describe('INV-02 マトリクス 列「メモ」: 丸ごと振替で振替先の
     expect(settled.nextTemplatePendingDesks).toEqual({})
     const settledDesk = settled.nextWeeks.flat().find((c) => c.dateKey === TARGET_DATE)!.desks[0]
     expect(settledDesk.memoSlots).toEqual([null, '20分遅刻'])
-    expect(liveNames(settledDesk)).toEqual(['makeup:大槻 太郎'])
+    expect(liveNames(settledDesk)).toEqual(['makeup:甲野 太郎'])
   })
 })

@@ -74,7 +74,7 @@ const CELL: SlotCell = {
 function student(overrides: Partial<StudentEntry> = {}): StudentEntry {
   return {
     id: 'entry-1',
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',
@@ -89,7 +89,7 @@ function statusEntry(overrides: Partial<StudentStatusEntry> = {}): StudentStatus
     id: 'status-1',
     studentId: 'student-1',
     sourceManagedLesson: true,
-    name: '大槻 太郎',
+    name: '甲野 太郎',
     managedStudentId: 'student-1',
     grade: '中1',
     subject: '数',
@@ -211,7 +211,7 @@ describe('INV-06 マトリクス: 休日設定の記録保持（機能フラグ 
 })
 
 describe('INV-06 マトリクス: 記録保持は在庫会計を変えない', () => {
-  const roster = new Map<string, StudentRow>([['大槻 太郎', { id: 'student-1', name: '大槻 太郎' } as StudentRow]])
+  const roster = new Map<string, StudentRow>([['甲野 太郎', { id: 'student-1', name: '甲野 太郎' } as StudentRow]])
 
   function runHoliday(target: DeskCell, enabled: boolean) {
     const result = reconcileHolidayDeskStockReturns({
@@ -425,7 +425,7 @@ describe('INV-06 マトリクス: 休日セルの記録は再マージ(リロー
   })
 
   it('★再マージの前後で未消化振替の origin(休みにした振替コマの算出 origin)が変わらない', () => {
-    const roster = [{ id: 'student-1', name: '大槻 太郎', displayName: '大槻 太郎', email: '', entryDate: '2020-04-01', withdrawDate: '', birthDate: '2013-05-01' } as StudentRow]
+    const roster = [{ id: 'student-1', name: '甲野 太郎', displayName: '甲野 太郎', email: '', entryDate: '2020-04-01', withdrawDate: '', birthDate: '2013-05-01' } as StudentRow]
     const week = remerge([stubCell(HOLIDAY)], baseSettings)
     const cell = findCell(week, HOLIDAY)
     cell.desks[0] = {
@@ -666,7 +666,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
   type Ledgers = Parameters<typeof computeHolidayReleaseRestoration>[0]['ledgers']
 
-  const roster = new Map<string, StudentRow>([['大槻 太郎', { id: 'student-1', name: '大槻 太郎' } as StudentRow]])
+  const roster = new Map<string, StudentRow>([['甲野 太郎', { id: 'student-1', name: '甲野 太郎' } as StudentRow]])
   const resolveDisplayName = (name: string) => name
   const resolveStockId = (entry: StudentEntry) => entry.managedStudentId ?? roster.get(entry.name)?.id ?? `name:${entry.name}`
 
@@ -770,7 +770,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     expect(desk.teacher).toBe('田中講師')
     expect(desk.statusSlots).toBeUndefined()
     expect(released.ledgers).toEqual(before) // ★往復で台帳が完全一致（誤増も誤減も無い）
-    expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.removedMakeups).toEqual([])
     expect(released.skipped).toEqual([])
     // 復元した通常授業の抑止キーは呼び出し側で**積まない/外す**ためのもの。
@@ -787,7 +787,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     const released = runHolidayRelease(set.weeks, set.ledgers)
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined() // 別日のコマは消える
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]?.managedStudentId).toBe('student-1')
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
     expect(released.ledgers).toEqual(before) // 消化 −1 と origin 除去が打ち消し合う
   })
 
@@ -801,7 +801,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     }), null]
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
-    expect(released.skipped).toEqual([{ studentName: '大槻 太郎', reason: 'makeup-in-record' }])
+    expect(released.skipped).toEqual([{ studentName: '甲野 太郎', reason: 'makeup-in-record' }])
     expect(released.restoredStudentNames).toEqual([])
     expect(findDesk(released.nextWeeks, ALT_DATE).statusSlots?.[0]?.id).toBe('alt-attended') // 実施済みの授業は消さない
     expect(findDesk(released.nextWeeks, RELEASE_DATE).statusSlots?.[0]?.status).toBe('holiday') // 記録は残す
@@ -840,7 +840,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     }
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
-    expect(released.skipped).toEqual([{ studentName: '大槻 太郎', reason: 'seat-taken' }])
+    expect(released.skipped).toEqual([{ studentName: '甲野 太郎', reason: 'seat-taken' }])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]?.managedStudentId).toBe('student-2')
     expect(findDesk(released.nextWeeks, RELEASE_DATE).statusSlots?.[0]?.status).toBe('holiday')
     expect(released.ledgers).toEqual(set.ledgers)
@@ -862,13 +862,13 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     })
     expect(released.skipped).toEqual([])
     expect(released.restoredStudentNames).toEqual([])
-    expect(released.pendingRestoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.pendingRestoredStudentNames).toEqual(['甲野 太郎'])
     // 上段は席に居る生徒のまま・記録は消える・別日のコマは消える・台帳は往復で完全一致
     const desk = findDesk(released.nextWeeks, RELEASE_DATE)
     expect(desk.lesson?.studentSlots[0]?.managedStudentId).toBe('student-2')
     expect(desk.statusSlots).toBeUndefined()
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined()
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
     expect(released.ledgers).toEqual(before)
     // 下段: 同じ机・同じ席に通常授業として戻る。理由は休日解除。
     const key = buildTemplatePendingDeskKey(`${RELEASE_DATE}_1`, 'desk-1')
@@ -901,7 +901,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     const released = computeHolidayReleaseRestoration({
       weeks: set.weeks, dateKey: RELEASE_DATE, ledgers: set.ledgers, managedStudentByAnyName: roster, resolveDisplayName, resolveStockId, templatePendingDesks: fullLower,
     })
-    expect(released.skipped).toEqual([{ studentName: '大槻 太郎', reason: 'seat-taken' }])
+    expect(released.skipped).toEqual([{ studentName: '甲野 太郎', reason: 'seat-taken' }])
     expect(released.pendingRestoredStudentNames).toEqual([])
     expect(released.nextTemplatePendingDesks).toBe(fullLower)
     expect(findDesk(released.nextWeeks, RELEASE_DATE).statusSlots?.[0]?.status).toBe('holiday')
@@ -949,7 +949,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
   it('★(f-5・決定記録 59) 席に手で置いた振替が居れば、戻す通常授業が席（上段）へ戻り、振替は同じ机・同じ席の下段へ（記録は消え・台帳は往復で完全一致・抑止キーは外す）', () => {
     const { before, released, key } = releaseDisplacing(occupantMakeup())
     expect(released.skipped).toEqual([])
-    expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.displacedOccupantNames).toEqual(['別の子'])
     expect(released.pendingRestoredStudentNames).toEqual([])
     const desk = findDesk(released.nextWeeks, RELEASE_DATE)
@@ -960,7 +960,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     expect(desk.statusSlots).toBeUndefined()
     // 別日のコマは消え、台帳は休日設定前と完全一致（在庫の巻き戻しは席へ戻したときと同じ）
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined()
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
     expect(released.ledgers).toEqual(before)
     // 下段＝席に居た手入力の振替（中身はそのまま・由来は押し出し）
     expect(Object.keys(released.nextTemplatePendingDesks ?? {})).toEqual([key])
@@ -990,7 +990,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     const pending = { [buildTemplatePendingDeskKey(`${RELEASE_DATE}_1`, 'desk-1')]: { lower: { lesson: { id: 'lower-1', studentSlots: [null, student({ id: 'l2', name: '下段2', managedStudentId: 'student-3' })] } }, effectiveStartDate: RELEASE_DATE, createdAt: '2026-10-01T00:00:00.000Z', origin: { kind: 'whole-day-transfer-displaced', note: '前の保留' } } }
     const { released, key } = releaseDisplacing(occupantMakeup(), { pending })
     expect(released.displacedOccupantNames).toEqual([])
-    expect(released.pendingRestoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.pendingRestoredStudentNames).toEqual(['甲野 太郎'])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]).toMatchObject({ id: 'other_mk' })
     const lower = released.nextTemplatePendingDesks![key]
     expect(lower.lower.lesson?.studentSlots[0]).toMatchObject({ managedStudentId: 'student-1', manualAdded: true })
@@ -1069,7 +1069,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
   it('★(f-11・兄弟) もう一方の席に生徒が生きている形: 上段＝戻した通常授業＋もう一方の生徒（lesson は元のまま）・下段＝押し出した生徒。再マージ 2 回で生存数 1・形不変（INV-03 / INV-12）', () => {
     const { before, released, key } = releaseDisplacing(occupantMakeup(), { other: otherSeatManual() })
-    expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.displacedOccupantNames).toEqual(['別の子'])
     const desk = findDesk(released.nextWeeks, RELEASE_DATE)
     // もう一方の席が生きているので lesson は作り直さず（id は元のまま）、記録の席だけ戻した通常授業に差し替わる。
@@ -1095,7 +1095,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
   it('★(f-12・兄弟) 記録の席の生徒が印なし（テンプレの通常生徒）で、もう一方の席が手入力のとき: 押し出さず旧形（戻す通常授業を下段へ・holiday-release-seat-taken）。もう一方の席は動かない', () => {
     const { before, released, key } = releaseDisplacing(otherSeatTemplate(), { other: otherSeatManual() })
     expect(released.displacedOccupantNames).toEqual([])
-    expect(released.pendingRestoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.pendingRestoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.restoredStudentNames).toEqual([])
     expect(released.skipped).toEqual([])
     const desk = findDesk(released.nextWeeks, RELEASE_DATE)
@@ -1252,7 +1252,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
     const released = runHolidayRelease(set.weeks, afterPlacement)
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined()
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'special' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'special' }])
     expect(released.ledgers.manualLectureStockCounts).toEqual({ [lectureStockKey]: -1 })
     expect(released.ledgers.manualLectureStockOrigins).toEqual({})
   })
@@ -1307,9 +1307,9 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined() // 別日のコマは消える
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]).toMatchObject({ lessonType: 'makeup', makeupSourceDate: '2026-09-30' })
-    expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.ledgers).toEqual(ledgers) // 在庫中立(別日を消して再浮上・席を戻して再消化＝±0)
   })
 
@@ -1326,7 +1326,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     }), null]
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
-    expect(released.skipped).toEqual([{ studentName: '大槻 太郎', reason: 'makeup-in-record' }])
+    expect(released.skipped).toEqual([{ studentName: '甲野 太郎', reason: 'makeup-in-record' }])
     expect(released.restoredStudentNames).toEqual([])
     expect(findDesk(released.nextWeeks, ALT_DATE).statusSlots?.[0]?.id).toBe('alt-attended')
     expect(findDesk(released.nextWeeks, RELEASE_DATE).statusSlots?.[0]?.status).toBe('holiday')
@@ -1388,7 +1388,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     expect(desk.lesson?.studentSlots[0]).toMatchObject({ managedStudentId: 'student-1', subject: '数', lessonType: 'regular', manualAdded: true })
     expect(desk.statusSlots).toBeUndefined()
     expect(released.ledgers).toEqual(before) // ★往復で台帳が完全一致(誤増も誤減も無い)
-    expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.removedMakeups).toEqual([])
     expect(released.skipped).toEqual([])
     // ★兄弟監査: 手動追加はテンプレの出現ではないので抑止キーを返さない(呼び出し側が削除の抑止を外してしまうのを防ぐ)。
@@ -1404,7 +1404,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined() // 別日のコマは消える
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]).toMatchObject({ manualAdded: true, lessonType: 'regular' })
     expect(released.ledgers).toEqual(before) // origin を外す ＋ 消化が減る で ±0
   })
@@ -1419,7 +1419,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     }), null]
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
-    expect(released.skipped).toEqual([{ studentName: '大槻 太郎', reason: 'makeup-in-record' }])
+    expect(released.skipped).toEqual([{ studentName: '甲野 太郎', reason: 'makeup-in-record' }])
     expect(released.restoredStudentNames).toEqual([])
     expect(findDesk(released.nextWeeks, ALT_DATE).statusSlots?.[0]?.id).toBe('alt-attended')
     expect(findDesk(released.nextWeeks, RELEASE_DATE).statusSlots?.[0]?.status).toBe('holiday')
@@ -1462,7 +1462,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
     const released = runHolidayRelease(set.weeks, afterPlacement)
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined()
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'special' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'special' }])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]).toMatchObject({ lessonType: 'special', specialStockSource: 'manual', manualAdded: true })
     expect(released.ledgers.manualLectureStockCounts[lectureStockKey]).toBeUndefined() // 台帳は触らない
     expect(released.ledgers.manualLectureStockOrigins).toEqual({})
@@ -1571,9 +1571,9 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
     const released = runHolidayRelease(set.weeks, set.ledgers)
     expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined()
-    expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+    expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]).toMatchObject({ lessonType: 'makeup', makeupSourceDate: '2026-09-30' })
-    expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+    expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
     expect(released.ledgers).toEqual(ledgers) // 在庫中立(±0)
   })
 
@@ -1584,7 +1584,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
   //   解除は 'none' の在庫由来の振替を「別日に組んだコマ」まで検査して席へ戻す(行(i)(j)(m)と同じ経路・台帳は触らない)。
   describe('Issue #86: 在庫由来の振替の配置を休日にして、読み込み直してから解除しても台帳が一致する', () => {
     const SRC_DATE = '2026-09-30'
-    const STOCK_STUDENTS = [{ id: 'student-1', name: '大槻 太郎', displayName: '大槻 太郎', entryDate: '2020-01-01', withdrawDate: '', birthDate: '2012-05-01' } as unknown as StudentRow]
+    const STOCK_STUDENTS = [{ id: 'student-1', name: '甲野 太郎', displayName: '甲野 太郎', entryDate: '2020-01-01', withdrawDate: '', birthDate: '2012-05-01' } as unknown as StudentRow]
     const stockBalance = (weeks: SlotCell[][], manualAdjustments: Ledgers['manualMakeupAdjustments']) => buildMakeupStockEntries({
       students: STOCK_STUDENTS,
       teachers: [],
@@ -1620,7 +1620,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
         const released = runHolidayRelease(set.weeks, set.ledgers)
         expect(findDesk(released.nextWeeks, RELEASE_DATE).lesson?.studentSlots[0]).toMatchObject({ lessonType: 'makeup', makeupSourceDate: SRC_DATE })
-        expect(released.restoredStudentNames).toEqual(['大槻 太郎'])
+        expect(released.restoredStudentNames).toEqual(['甲野 太郎'])
         expect(released.ledgers).toEqual(before)
         expect(stockBalance(released.nextWeeks, released.ledgers.manualMakeupAdjustments)).toBe(0)
       })
@@ -1650,7 +1650,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
 
       const released = runHolidayRelease(set.weeks, reload(set.ledgers))
       expect(findDesk(released.nextWeeks, ALT_DATE).lesson).toBeUndefined()
-      expect(released.removedMakeups).toEqual([{ studentName: '大槻 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
+      expect(released.removedMakeups).toEqual([{ studentName: '甲野 太郎', dateKey: ALT_DATE, slotNumber: 2, lessonType: 'makeup' }])
       expect(released.ledgers).toEqual(before)
       expect(stockBalance(released.nextWeeks, released.ledgers.manualMakeupAdjustments)).toBe(0)
     })
@@ -1728,7 +1728,7 @@ describe('INV-06 マトリクス: 休日解除は休日設定の逆操作(席へ
     }])]]
 
     const released = runHolidayRelease(weeks, ledgers)
-    expect(released.skipped).toEqual([{ studentName: '大槻 太郎', reason: 'legacy-record' }])
+    expect(released.skipped).toEqual([{ studentName: '甲野 太郎', reason: 'legacy-record' }])
     expect(findDesk(released.nextWeeks, RELEASE_DATE).statusSlots?.[0]?.id).toBe('legacy-holiday')
     expect(released.ledgers).toEqual(ledgers)
   })

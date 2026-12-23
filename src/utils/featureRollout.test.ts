@@ -161,7 +161,7 @@ describe('featureRollout: parentPortalQr（保護者向け固定QR・サーバ�
 })
 
 describe('featureRollout: テスト教室(sandbox)は development-only 機能の対象に含める', () => {
-  // ★オーナー確定 2026-09-16: 「テスト教室(石川先生)は開発用教室と同じ扱いでいい」。
+  // ★オーナー確定 2026-09-16: 「テスト教室(担当の先生)は開発用教室と同じ扱いでいい」。
   //   したがって kind(development / sandbox)で機能の解放を分けない(docs/spec-multi-tenant.md §4-2-11)。
   //   kind の用途は resolveDevelopmentClassroomId(会社に 1 つの開発用教室を決める)だけ。
   // 経緯: 旧配線(盤面側が教室名だけを渡していた)ではテスト教室 test_classroom_20260507_dai で
