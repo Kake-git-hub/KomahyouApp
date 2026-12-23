@@ -365,6 +365,9 @@ async function writeMemo(seat: string, memo: string) {
   await press('menu-memo-save-button')
 }
 
+/** 盤面の中身(生徒・記録・講師・メモ)。 */
+const facts = (weeks: PersistedBoardState['weeks']) => ({ lessons: readLessons({ weeks } as PersistedBoardState), records: readRecords({ weeks } as PersistedBoardState), teachers: weeks.flat().map((cell) => cell.desks.map((desk) => desk.teacher)), memos: weeks.flat().map((cell) => cell.desks.map((desk) => desk.memoSlots?.join('|') ?? '')) })
+
 describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 120_000 }, () => {
   it('履歴は週を複製しない: 元に戻す・やり直しは、操作の前(戻す前)の週そのものへ戻す(保存通知の写しも作り直さない)', async () => {
     const memo = await expectOneSaveNotice(() => writeMemo(EMPTY_SEAT, '見学'))
