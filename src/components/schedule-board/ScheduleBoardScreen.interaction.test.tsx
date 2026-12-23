@@ -43,6 +43,7 @@ function deepFreeze<T>(value: T): T {
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // 2026-12-16(水)の日本時間 正午。UTC でも同じ日付なので、実行環境のタイムゾーンが UTC(CI)でも日本でも結果は同じ。
+// ★想定しているのは UTC と日本時間だけ。日付は実行環境のローカル時刻で決まるので、ほかのタイムゾーン(例: UTC-12)では日付や曜日がずれて落ちうる。
 // 今週 = 12/14〜12/20。デモ教室の盤面は先週・今週・来週の 3 週。
 const NOW = new Date('2026-12-16T12:00:00+09:00')
 const CLASSROOM_ID = 'interaction_test_classroom'
@@ -121,6 +122,16 @@ async function pickDate(testId: string, value: string) {
     // React は value の setter を差し替えているので、元の setter で入れてから input を発火する(手入力と同じ経路)。
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+/** プルダウンで 1 つ選ぶ(一覧に出ていない値は選べない)。 */
+async function choose(testId: string, value: string) {
+  const select = get(testId) as HTMLSelectElement
+  if (!Array.from(select.options).some((option) => option.value === value)) throw new Error(`${testId} に ${value} がありません(一覧: ${Array.from(select.options, (option) => option.value).join('・')})`)
+  await act(async () => {
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
 
@@ -354,6 +365,9 @@ async function writeMemo(seat: string, memo: string) {
   await press('menu-memo-save-button')
 }
 
+/** 盤面の中身(生徒・記録・講師・メモ)。 */
+const facts = (weeks: PersistedBoardState['weeks']) => ({ lessons: readLessons({ weeks } as PersistedBoardState), records: readRecords({ weeks } as PersistedBoardState), teachers: weeks.flat().map((cell) => cell.desks.map((desk) => desk.teacher)), memos: weeks.flat().map((cell) => cell.desks.map((desk) => desk.memoSlots?.join('|') ?? '')) })
+
 describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 30_000 }, () => {
   it('履歴は週を複製しない: 元に戻す・やり直しは、操作の前(戻す前)の週そのものへ戻す(保存通知の写しも作り直さない)', async () => {
     const memo = await expectOneSaveNotice(() => writeMemo(EMPTY_SEAT, '見学'))
@@ -415,7 +429,6 @@ describe('触らない週は複製せず共有し、共有した週を誰も書�
 
     // 履歴は 10 操作ぶん。1 つずつ戻すと各時点とまったく同じ盤面になり、やり直すと最後の盤面へ戻る。
     // (盤面は操作のたびに名簿・テンプレの再反映を通るので、生徒・記録・講師・メモで比べる)
-    const facts = (weeks: PersistedBoardState['weeks']) => ({ lessons: readLessons({ weeks } as PersistedBoardState), records: readRecords({ weeks } as PersistedBoardState), teachers: weeks.flat().map((cell) => cell.desks.map((desk) => desk.teacher)), memos: weeks.flat().map((cell) => cell.desks.map((desk) => desk.memoSlots?.join('|') ?? '')) })
     expect(states).toHaveLength(11)
     for (let index = states.length - 2; index >= 0; index -= 1) {
       expect(facts((await expectOneSaveNotice(() => press('undo-button'))).weeks)).toEqual(facts(states[index]))
@@ -424,5 +437,192 @@ describe('触らない週は複製せず共有し、共有した週を誰も書�
     for (let index = 1; index < states.length; index += 1) {
       expect(facts((await expectOneSaveNotice(() => press('redo-button'))).weeks)).toEqual(facts(states[index]))
     }
+  })
+})
+
+describe('凍らせた盤面の上で押す: 追加・編集・未消化へ戻す・別の週への移動・講師の設定・日付ごとの操作', { timeout: 30_000 }, () => {
+  const cellAt = (state: PersistedBoardState, cellId: string) => state.weeks.flat().find((cell) => cell.id === cellId)!
+  const studentAt = (state: PersistedBoardState, cellId: string, deskIndex: number, seat: number) => cellAt(state, cellId).desks[deskIndex].lesson?.studentSlots[seat]
+  const studentId = (name: string) => payload.students.find((student) => student.name === name)!.id
+  const onDate = (map: Record<string, string>, dateKey: string) => Object.fromEntries(Object.entries(map).filter(([seat]) => seat.startsWith(dateKey)))
+  const exceptDate = (map: Record<string, string>, ...dateKeys: string[]) => Object.fromEntries(Object.entries(map).filter(([seat]) => !dateKeys.some((dateKey) => seat.startsWith(dateKey))))
+
+  /** 押した結果、参照が変わった週が期待どおりかまで見る。 */
+  async function operate(weekIndexes: number[], action: () => Promise<void>) {
+    const saved = await expectOneSaveNotice(action)
+    expect(touchedWeeks()).toEqual(weekIndexes)
+    return saved
+  }
+
+  /** 元に戻すを 1 回押すと、渡した盤面の中身へ戻る。 */
+  async function expectUndoTo(weeks: PersistedBoardState['weeks']) {
+    expect(facts((await expectOneSaveNotice(() => press('undo-button'))).weeks)).toEqual(facts(weeks))
+  }
+
+  async function addStudent(seat: string, name: string, subject: string) {
+    await press(seatTestId(seat))
+    await press('menu-open-add-existing-student-button')
+    await choose('menu-add-student-select', studentId(name))
+    await choose('menu-add-subject-select', subject)
+    await press('menu-add-existing-student-confirm-button')
+  }
+
+  it('生徒の追加: 空席 → 生徒追加 → 生徒と科目を選んで追加すると、その席にだけ入る(未消化は増えない)', async () => {
+    const lessonsBefore = readLessons(payload.boardState!)
+    const saved = await operate([1], () => addStudent(EMPTY_SEAT, '生徒5', '算'))
+    expect(readLessons(saved)).toEqual({ ...lessonsBefore, [EMPTY_SEAT]: '生徒5 算' })
+    expect(readRecords(saved)).toEqual({})
+    expect(studentAt(saved, '2026-12-18_4', 2, 1)).toMatchObject({ managedStudentId: studentId('生徒5'), lessonType: 'regular', manualAdded: true })
+    expect(text(seatTestId(EMPTY_SEAT))).toContain('生徒5')
+    expect(await readMakeupStock()).toEqual([])
+    await expectUndoTo(payload.boardState!.weeks)
+    expect(readScreen()[EMPTY_SEAT]).toBeUndefined()
+  })
+
+  it('編集: 科目・講師区分・授業時間を変えて決定すると、その生徒だけが変わる(ほかの週の同じ生徒は変わらない)', async () => {
+    const lessonsBefore = readLessons(payload.boardState!)
+    const saved = await operate([1], async () => {
+      await press(seatTestId(STUDENT_SEAT))
+      await press('menu-edit-button')
+      await choose('menu-subject-select', '英')
+      await press('menu-teacher-type-substitute')
+      await press('menu-lesson-minutes-60')
+      await press('menu-edit-confirm-button')
+    })
+    expect(readLessons(saved)).toEqual({ ...lessonsBefore, [STUDENT_SEAT]: '生徒9 英' })
+    expect(studentAt(saved, '2026-12-17_4', 0, 0)).toMatchObject({ teacherType: 'substitute', noteSuffix: '60', lessonType: 'regular' })
+    expect(text(seatTestId(STUDENT_SEAT))).toContain('英')
+    await expectUndoTo(payload.boardState!.weeks)
+  })
+
+  it('未消化へ戻す: 席が空き、未消化振替に 1 件入る。元に戻すと両方戻る', async () => {
+    const saved = await operate([1], async () => {
+      await press(seatTestId(STUDENT_SEAT))
+      await press('menu-stock-button')
+    })
+    expect(readLessons(saved)).toEqual(without(readLessons(payload.boardState!), STUDENT_SEAT))
+    expect(readRecords(saved)).toEqual({})
+    expect(readScreen()[STUDENT_SEAT]).toBeUndefined()
+    expect(await readMakeupStock()).toEqual(['生徒9 (中1)+1'])
+    await expectUndoTo(payload.boardState!.weeks)
+    expect(await readMakeupStock()).toEqual([])
+  })
+
+  it('別の週への移動: 移動を選んで来週へ送り空席を押すと、今週と来週の 2 週だけが変わる', async () => {
+    const target = '2026-12-25_4-2-1'
+    const saved = await operate([1, 2], async () => {
+      await press(seatTestId(STUDENT_SEAT))
+      await press('menu-move-button')
+      await press('next-week-button')
+      await press(seatTestId(target))
+    })
+    expect(readLessons(saved)).toEqual({ ...without(readLessons(payload.boardState!), STUDENT_SEAT), [target]: '生徒9 数' })
+    expect(readRecords(saved)).toEqual({ [STUDENT_SEAT]: '生徒9 moved' })
+    expect(text('week-label')).toContain('12/21 - 12/27')
+    expect(text(seatTestId(target))).toContain('生徒9')
+    expect(await readMakeupStock()).toEqual([])
+    await expectUndoTo(payload.boardState!.weeks)
+  })
+
+  it('講師の設定: 講師を選んで保存・休み・休みの解除が、その机の講師だけを変える', async () => {
+    const cellId = '2026-12-17_4'
+    const teacherCell = `teacher-cell-${cellId}-0`
+    const teachersOf = (state: PersistedBoardState) => Object.fromEntries(state.weeks.flat().flatMap((cell) => cell.desks.map((desk, index) => [`${cell.id}-${index}`, desk.teacher])))
+    const teachersBefore = teachersOf(payload.boardState!)
+    const inCell = new Set(cellAt(payload.boardState!, cellId).desks.map((desk) => desk.teacher))
+    const teacher = payload.teachers.find((entry) => !inCell.has(entry.name))!
+
+    const changed = await operate([1], async () => {
+      await press(teacherCell)
+      await choose('teacher-select-input', teacher.name)
+      await press('teacher-select-confirm-button')
+    })
+    expect(teachersOf(changed)).toEqual({ ...teachersBefore, [`${cellId}-0`]: teacher.name })
+    expect(cellAt(changed, cellId).desks[0]).toMatchObject({ manualTeacher: true, teacherAssignmentTeacherId: teacher.id })
+    expect(readLessons(changed)).toEqual(readLessons(payload.boardState!))
+    expect(text(teacherCell)).toContain(teacher.name)
+
+    await expectUndoTo(payload.boardState!.weeks)
+
+    // 休み: 講師欄が空になり、生徒は残る。もう一度押すと記録が消え、再反映でテンプレの講師が戻る。
+    const teacherBefore = teachersBefore[`${cellId}-0`]
+    const toggleRest = async () => { await press(teacherCell); await press('teacher-rest-button') }
+    const rested = await operate([1], toggleRest)
+    expect(teachersOf(rested)).toEqual({ ...teachersBefore, [`${cellId}-0`]: '' })
+    expect(cellAt(rested, cellId).desks[0].teacherRest?.teacher).toBe(teacherBefore)
+    expect(readLessons(rested)).toEqual(readLessons(payload.boardState!))
+    expect(text(`teacher-rest-${cellId}-0`)).toContain(teacherBefore)
+    const released = await operate([1], toggleRest)
+    expect(cellAt(released, cellId).desks[0].teacherRest).toBeUndefined()
+    expect(find(`teacher-rest-${cellId}-0`)).toBeNull()
+    expect(teachersOf(latestState())).toEqual(teachersBefore)
+    expect(text(teacherCell)).toContain(teacherBefore)
+
+    await expectUndoTo(rested.weeks)
+    await expectUndoTo(payload.boardState!.weeks)
+  })
+
+  // 日付ごとの操作は全部の週を作り直すので、週の参照ではなく中身(その日だけが変わること)で見る。
+  it('休日設定と解除: その日の授業だけが未消化へ移り、解除すると元の席と在庫へ戻る', async () => {
+    const confirm = vi.fn((_message?: string) => true)
+    vi.stubGlobal('confirm', confirm)
+    const day = '2026-12-17'
+    const lessonsBefore = readLessons(payload.boardState!)
+    const dayLessons = onDate(lessonsBefore, day)
+    expect(Object.keys(dayLessons).length).toBeGreaterThan(5)
+
+    const closed = await expectOneSaveNotice(async () => { await press(`day-header-${day}`); await press('day-header-menu-holiday') })
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining(`${day} を休日にします`))
+    expect(settingsUpdates[settingsUpdates.length - 1].holidayDates).toEqual([day])
+    expect(readLessons(closed)).toEqual(exceptDate(lessonsBefore, day))
+    expect(readRecords(closed)).toEqual(Object.fromEntries(Object.entries(dayLessons).map(([seat, lesson]) => [seat, `${lesson.split(' ')[0]} holiday`])))
+    expect(await readMakeupStock()).toHaveLength(Object.keys(dayLessons).length)
+    // 一覧はテンプレからも数えるので、台帳(保存される側)も見る。
+    const ledger = (state: PersistedBoardState) => Object.values(state.manualMakeupAdjustments ?? {}).flat()
+    expect(ledger(closed)).toHaveLength(Object.keys(dayLessons).length)
+
+    // 休日の見出しはメニューを出さず、そのまま解除になる。
+    const opened = await expectOneSaveNotice(() => press(`day-header-${day}`))
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('休日設定を解除します'))
+    expect(settingsUpdates[settingsUpdates.length - 1].holidayDates).toEqual([])
+    expect(readLessons(opened)).toEqual(lessonsBefore)
+    expect(readRecords(opened)).toEqual({})
+    expect(ledger(opened)).toEqual([])
+    expect(await readMakeupStock()).toEqual([])
+
+    await expectUndoTo(closed.weeks)
+    await expectUndoTo(payload.boardState!.weeks)
+  })
+
+  it('丸ごと振替と解除: 振替元の日が空き、手で足した生徒ごと来週の同じ曜日へ移る。解除すると戻る', async () => {
+    const confirm = vi.fn((_message?: string) => true)
+    vi.stubGlobal('confirm', confirm)
+    const [source, target] = ['2026-12-17', '2026-12-24']
+    const lessonsBefore = readLessons(payload.boardState!)
+    const emptySeat = '2026-12-17_5-6-1'
+    const added = await operate([1], () => addStudent(emptySeat, '生徒5', '算'))
+
+    const transferred = await expectOneSaveNotice(async () => {
+      await press(`day-header-${source}`)
+      await press('day-header-menu-transfer')
+      expect(text('whole-day-transfer-banner')).toContain(source)
+      await press('next-week-button')
+      await press(`day-header-${target}`)
+    })
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(find('whole-day-transfer-banner')).toBeNull()
+    expect(onDate(readLessons(transferred), source)).toEqual({})
+    expect(readLessons(transferred)).toEqual({ ...exceptDate(lessonsBefore, source), [emptySeat.replace(source, target)]: '生徒5 算' })
+    expect(await readMakeupStock()).toEqual([])
+
+    const released = await expectOneSaveNotice(async () => {
+      await press(`day-header-${target}`)
+      await press('day-header-menu-transfer-release')
+    })
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(facts(released.weeks)).toEqual(facts(added.weeks))
+
+    await expectUndoTo(transferred.weeks)
+    await expectUndoTo(added.weeks)
   })
 })
