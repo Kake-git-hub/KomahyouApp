@@ -13,6 +13,9 @@
 ---
 
 ## 未リリース
+
+## v1.5.776 (2026-12-23)
+- test: 画面を押すテストの時間切れの上限を広げた（遅い機械で 30 秒を超えて誤って失敗したため・確認内容は不変）。
 - refactor: コマ表ファイルの計算部分の引っ越しを完了（作業 7 の 5 段目＝移動と欠席・自動割振、と全体のまとめ）。生徒・講師の移動と入れ替え・休みと振替の配置などを `boardMoveAbsence.ts`（宣言 32 個）、自動割振の点数と制約・警告の判定・講習の登録と解除を `boardAutoAssign.ts`（宣言 68 個）へ、本文を変えずに移した。全体では宣言 337 個を 7 ファイル（`boardFoundation.ts` / `boardManagedWeek.ts` / `boardWholeDayTransfer.ts` / `boardHolidayWithdraw.ts` / `boardTemplateReapply.ts` / `boardMoveAbsence.ts` / `boardAutoAssign.ts`）へ分け、`ScheduleBoardScreen.tsx` は 19360 行 → 10865 行。計算の直しで画面のファイル全体を触らずに済むようにするため。元のファイルの export 名は再 export で不変・テストの期待値も不変。関数の置き場所の案内（CLAUDE.md・`docs/spec-invariants.md`・`docs/test-strategy.md` ほか）を更新。挙動は不変（INV-01 / INV-02 / INV-03 / INV-06 / INV-09 / INV-12 / INV-13）
 - refactor: コマ表ファイルの計算部分の引っ越し 4 段目（テンプレ再反映・作業 7）。テンプレの保存（差分反映）の本体・保存前のテンプレの行の選び方・机の並びの復元・盤面を開いたときの初期の週・保留の机の解決（採用・下段を捨てる）の計算を `boardTemplateReapply.ts` へ、本文を変えずに移した（宣言 40 個・`ScheduleBoardScreen.tsx` は 14349 行 → 13276 行）。再マージの本体（`remergeBoardWeeksWithManagedData` / `mergeManagedWeek`）は丸ごと振替・退塾も使うので 1 段目の `boardManagedWeek.ts` のまま。元のファイルの export 名は再 export で不変。配線テストの読む範囲に移した先を足し、範囲が狭まる「無いこと」の検査 1 か所は画面と移した先の全体で調べるようにした（`templateSlotChangeFollow.wiring.test.ts`・期待値は変えていない）。挙動は不変（INV-01 / INV-02 / INV-03 / INV-06 / INV-12 / INV-13）
 - refactor: コマ表ファイルの計算部分の引っ越し 3 段目（休日と退塾・作業 7）。休日設定の記録への置き換え・休日解除の席への復元と抑止の鍵・退塾した生徒の掃除・その日の生徒を全コマ削除の計算を `boardHolidayWithdraw.ts` へ、本文を変えずに移した（宣言 17 個・`ScheduleBoardScreen.tsx` は 15284 行 → 14349 行）。在庫返却の本体 `reconcileHolidayDeskStockReturns` は丸ごと振替も使うので 1 段目の `boardFoundation.ts` のまま。元のファイルの export 名は再 export で不変。配線テストの読む範囲に移した先を足した（期待値は変えていない）。挙動は不変（INV-02 / INV-03 / INV-06 / INV-12）
@@ -20,10 +23,17 @@
 - refactor: コマ表ファイルの計算部分の引っ越し 1 段目（土台・作業 7）。週やコマの複製・鍵作り・在庫台帳の足し引き・席の状態などを `boardFoundation.ts`、管理データの週の生成と再マージを `boardManagedWeek.ts` へ、本文を変えずに移した（宣言 157 個・`ScheduleBoardScreen.tsx` は 19360 行 → 16156 行）。元のファイルの export 名は再 export で不変。ソースを読む配線テストは移した先も合わせて読む（`boardSource.fixture.ts`・層の向きは `boardSource.wiring.test.ts` で固定・期待値は変えていない）。挙動は不変（INV-01 / INV-02 / INV-06 / INV-12）
 - chore: コマ表の画面を実際に押すテストに 7 本を追加（生徒の追加・編集・未消化へ戻す・別の週への移動・講師の設定と休み・休日設定と解除・丸ごと振替と解除）。コマ表ファイルの計算部分を別ファイルへ移す前の安全網。アプリのコードは不変（`ScheduleBoardScreen.interaction.test.tsx`・INV-02 / INV-06）。
 
-## v1.5.773 (2026-12-23)
+## v1.5.775 (2026-12-23)
 - chore: コマ表の画面を実際に押すテストを追加（移動・休み・元に戻す・テンプレ保存の 4 操作で、画面の表示と App への保存通知の両方を確かめる・`ScheduleBoardScreen.interaction.test.tsx`）。ボタンと処理のつなぎ方の間違いを毎 push で見つけるため。アプリの動きは変わらない
 - feat: 変わった所だけ送る保存を全教室へ（`weeklySplitDeltaSave` を all-classrooms に・INV-14）。保存のたびに教室データ全体（約 8MB）を送るのをやめ、保存を速くするため。根拠は開発用教室の 2026-12-04 以降の記録（差分 19 件・最大 77KB・通信の合計の中央値 1302ms・失敗 0）とオーナー指示（2026-12-23）。旧形式の教室・初めて保存する教室・別会社・古い版の端末との混在で正しく保存できることをテストで固定（`saveClassroomSnapshotPartsSave.test.ts`）。戻し手順（`flag:rollback`）にこのフラグを追加、台帳の行を消し、確認リストは ds-1 を ds-2 に置き換え
 - refactor: 盤面の操作を軽くした（INV-02 / INV-06・挙動は不変）。生徒の移動・入れ替え・休み・削除・追加・メモ・講師の変更などは触る週だけを複製し、「元に戻す」の履歴は週を複製せず共有、操作の記録は前後が同じ週を読まない（要約の文は 1 文字も変わらない）。授業の履歴が長い教室ほど 1 操作ごとの計算が増えていたため（移動の計算・記録・履歴の合計 156 週で約 350ms → 約 2ms）。共有した週を誰も書き換えないことは、凍らせた盤面の上で操作列を流すテストで固定（`weekStructuralSharing.test.ts`・`ScheduleBoardScreen.interaction.test.tsx`・`operationTrace.test.ts`）
+
+## v1.5.774 (2026-12-23)
+- feat: 生徒日程表で、学年ごとの期間がある講習を「講習期間を表示」で選んで「最新表示」を押すと、選んだ生徒の期間で表示するようにした（オーナー要望 2026-12-23）。日付を手で入れたとき・学年の期間が無い講習・講師日程表・全員分の印刷は今までどおり。INV-09・INV-04（期間の判定は resolveStudentLecturePeriod の 1 本のまま）（scheduleHtml.ts・spec-special-session-submission §A-2-4・確認リスト gp-7・gp-5 の操作も書き換え）。
+
+## v1.5.773 (2026-12-23)
+- fix: 特別講習データの「学年ごとに期間を変える」で、足した学年の行のカレンダーにも「前月」「次月」を付けた（確認リスト gp-1 の要改善・受付 20261223-071844150）。押した行だけ月が変わり、講習データの形は不変。INV 該当なし（画面の表示月だけ）（SpecialSessionScreen.tsx・spec-special-session-submission §A-2-3）。
+- chore: 確認リストから OK の 29 件を外し、gp-1 を月送りの確認つきに、nc-2 を外した nc-1 に頼らない操作に書き換えた（版は据え置き）。進行中テーマ台帳も更新（分割保存の段階 C は 12/23 の保存の記録で判定がすべて合格・全教室へ出すかはオーナー判断待ち）（verificationChecklist.ts・developmentStatusLedger.ts）。
 
 ## v1.5.772 (2026-12-23)
 - chore: 使っていない初期データを撤去し（初期値は見本の名簿だけ。戻らないことを `src/noImportedMasterData.test.ts` で固定）、文書・コメント・テストに残っていた人名を「生徒A」「講師A」などへ伏せ字化。アプリの動きは変わらない（App.tsx ほか）

@@ -230,7 +230,7 @@ async function markAbsent() {
   await press('menu-absence-button')
 }
 
-describe('コマ表の画面を実際に押す', { timeout: 20_000 }, () => {
+describe('コマ表の画面を実際に押す', { timeout: 90_000 }, () => {
   it('開いただけでは「保存が要る」通知を出さず、画面はデモ教室の今週を出す', () => {
     expect(userNotices()).toEqual([])
     expect(text('week-label')).toContain('12/14 - 12/20')
@@ -365,10 +365,7 @@ async function writeMemo(seat: string, memo: string) {
   await press('menu-memo-save-button')
 }
 
-/** 盤面の中身(生徒・記録・講師・メモ)。 */
-const facts = (weeks: PersistedBoardState['weeks']) => ({ lessons: readLessons({ weeks } as PersistedBoardState), records: readRecords({ weeks } as PersistedBoardState), teachers: weeks.flat().map((cell) => cell.desks.map((desk) => desk.teacher)), memos: weeks.flat().map((cell) => cell.desks.map((desk) => desk.memoSlots?.join('|') ?? '')) })
-
-describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 30_000 }, () => {
+describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 120_000 }, () => {
   it('履歴は週を複製しない: 元に戻す・やり直しは、操作の前(戻す前)の週そのものへ戻す(保存通知の写しも作り直さない)', async () => {
     const memo = await expectOneSaveNotice(() => writeMemo(EMPTY_SEAT, '見学'))
     expect(touchedWeeks()).toEqual([1])
@@ -440,7 +437,7 @@ describe('触らない週は複製せず共有し、共有した週を誰も書�
   })
 })
 
-describe('凍らせた盤面の上で押す: 追加・編集・未消化へ戻す・別の週への移動・講師の設定・日付ごとの操作', { timeout: 30_000 }, () => {
+describe('凍らせた盤面の上で押す: 追加・編集・未消化へ戻す・別の週への移動・講師の設定・日付ごとの操作', { timeout: 120_000 }, () => {
   const cellAt = (state: PersistedBoardState, cellId: string) => state.weeks.flat().find((cell) => cell.id === cellId)!
   const studentAt = (state: PersistedBoardState, cellId: string, deskIndex: number, seat: number) => cellAt(state, cellId).desks[deskIndex].lesson?.studentSlots[seat]
   const studentId = (name: string) => payload.students.find((student) => student.name === name)!.id
