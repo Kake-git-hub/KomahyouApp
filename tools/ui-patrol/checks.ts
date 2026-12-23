@@ -45,7 +45,7 @@ export const PATROL_FINDING_CODES = [
   // inv06-holiday-record-retention.matrix.test.ts で固定)。室長から見ると手入力が消えるので知らせる。
   'holiday-memo-dropped',
   // 休日の解除で、その日の抑止キーが休日にする前と違う(info・仕様: 席へ戻した通常授業の鍵は外し、戻せなかった授業の鍵は積む＝
-  // ScheduleBoardScreen.tsx の resolveHolidayReleaseSuppressedOccurrences。盤面の机が同じかは別に止める)。
+  // boardHolidayWithdraw.ts の resolveHolidayReleaseSuppressedOccurrences。盤面の机が同じかは別に止める)。
   'holiday-release-suppression-changed',
   // 休日の解除で、科目だけ編集したテンプレの授業(休日の日のその時限に、テンプレと違う科目で座っている・記録がある生徒)のテンプレの科目の振替の抑止が残った
   // (info・仕様: 休日設定が collectHolidayTemplateSubjectSuppressions で積み、休日解除では外さない＝「科目がテンプレと違えば抑止 1 件」の規則・INV-06 2026-11-07・

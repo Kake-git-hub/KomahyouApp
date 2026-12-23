@@ -32,7 +32,7 @@
       **未来の退塾日は、その日を過ぎてから最初に盤面を開いた時点**で走る。既に過去に退塾済みの生徒に残っている
       今日以降の痕跡も同じ仕組みで消える（オーナー了承済み）。
       - 検出は純関数 `collectStudentWithdrawSweepTargets`（`studentWithdrawSweep.ts`）。掃除は従来どおり純関数
-        `computeStudentWithdrawSweep`（`ScheduleBoardScreen.tsx`）で、**対象者ぶんをまとめて適用し `commitWeeks` は 1 回**
+        `computeStudentWithdrawSweep`（`boardHolidayWithdraw.ts`）で、**対象者ぶんをまとめて適用し `commitWeeks` は 1 回**
         （Undo 1 回・保存待ちに載る）。**対象 0 なら何もしない**（開いただけで未保存にしない）。
       - 発火点は**盤面のマウント時と `students` 変更時**（基本データから戻った時）。日付をまたいで開きっぱなしのときは
         次のマウント／名簿変更で走る（タイマーは置かない）。**再マージ・読込の経路には混ぜない**（毎回走ると INV-03/INV-06 違反）。
