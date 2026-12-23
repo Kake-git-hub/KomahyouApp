@@ -125,7 +125,7 @@ export function buildStudentWithdrawConfirmation(params: {
   currentWithdrawDate: string
   stock?: StudentDeletionStock
   /**
-   * 盤面の退塾掃除が有効な教室か(機能フラグ studentWithdrawAutoSweep・2026-10-13 から全教室で ON)。
+   * 盤面の退塾掃除が有効な教室か(機能フラグ studentWithdrawAutoSweep・開発用教室限定で先行・2026-09-21)。
    * ★案内文が事実と食い違わないようにするための引数。OFF の教室では今日以降のコマ・記録は**消えない**
    *   (通常授業の剥がしだけ)ので「今日以降のコマと記録も消えます」と書いてはいけない。
    *   既定を false にしているのは「フラグを渡し忘れたら消えない側の案内になる」= 安全側に倒すため。

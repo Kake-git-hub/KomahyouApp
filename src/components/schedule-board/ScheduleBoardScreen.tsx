@@ -757,14 +757,13 @@ function resolveLectureConstraintGroupOrder(rules: AutoAssignRuleRow[]) {
     .sort((left, right) => left.orderIndex - right.orderIndex)
 }
 
-export function resolveSchoolGradeLabel(birthDate: string, today = new Date()): GradeLabel {
-  const [yearText, monthText, dayText] = birthDate.split('-')
+function resolveSchoolGradeLabel(birthDate: string, today = new Date()): GradeLabel {
+  const [yearText, monthText] = birthDate.split('-')
   const birthYear = Number(yearText)
   const birthMonth = Number(monthText)
-  const birthDay = Number(dayText)
 
   const schoolYear = resolveOperationalSchoolYear(today)
-  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth)
   const gradeNumber = schoolYear - enrollmentYear + 1
 
   if (gradeNumber <= 1) return '小1'
@@ -9611,7 +9610,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   const transferSourceRestDisplayEnabled = isFeatureEnabledForClassroom('transferSourceRestDisplay', { id: classroomStorageKey })
   // 退塾の自動掃除(オーナー確定 2026-09-20 夜・段階導入はレビュー指摘 2026-09-21)。ON の教室だけ、盤面が
   // 「退塾日を過ぎているのに痕跡が残る生徒」を検出して今日以降のコマ・記録を確認なしで消す(自動保存に載る)。
-  // 2026-10-13 から全教室で ON。OFF に戻した教室は従来どおり通常授業の剥がしだけ。退塾生徒の一覧名・行ロック・取り込みガードは
+  // OFF の教室(本番3教室)は従来どおり通常授業の剥がしだけ。退塾生徒の一覧名・行ロック・取り込みガードは
   // フラグに依らず全教室で有効(確認モーダルの本文だけ App→BasicDataScreen 側でフラグに応じて出し分ける)。
   const studentWithdrawAutoSweepEnabled = isFeatureEnabledForClassroom('studentWithdrawAutoSweep', { id: classroomStorageKey })
   // テンプレ保存の差分反映＋保留(Issue #72・spec-template-behavior §H・オーナー確定 2026-09-29・開発用教室のみ)。
@@ -17172,8 +17171,8 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   // 「退塾ボタンが命令を出す」方式をやめ、**盤面が『退塾日を過ぎているのに消去開始日以降に痕跡が残る生徒』を
   // 検出して掃除する**方式(オーナー確定: 日付入力で退塾日を入れた場合も、未来の退塾日がその日を過ぎた場合も、
   // 確認ダイアログなしで同じ消去が走る)。検出＋掃除は純関数 applyStudentWithdrawSweepToBoard。
-  // ★フラグ studentWithdrawAutoSweep(2026-09-21 レビュー指摘・2026-10-13 から全教室で ON)が OFF の教室では**一切走らせない**。
-  //   確認なしの自動削除＋自動保存なので、OFF に戻した教室は従来どおり「退塾生徒の通常授業の剥がしだけ」に保つ。
+  // ★フラグ studentWithdrawAutoSweep(開発用教室限定・2026-09-21 レビュー指摘)が OFF の教室では**一切走らせない**。
+  //   確認なしの自動削除＋自動保存なので、本番3教室は従来どおり「退塾生徒の通常授業の剥がしだけ」に保つ。
   // ★掃除の入力は「再マージ適用後の最新 weeks」(applyStudentWithdrawSweepToBoard のコメント参照・INV-02)。
   //   ここで古い weeks を明示値で commit すると、同じ flush で再マージが加えた別の生徒の改名反映が落ちる。
   // ★発火点は**マウント時と students 変更時**(基本データから戻った時)。日付をまたいで開きっぱなしのときは

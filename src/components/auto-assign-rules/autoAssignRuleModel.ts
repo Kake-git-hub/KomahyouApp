@@ -243,8 +243,8 @@ export function backfillMissingAutoAssignRules(rules: AutoAssignRuleRow[]): Auto
   return [...rules, ...missingRules.map((rule) => ({ ...rule }))]
 }
 
-function getEnrollmentYear(birthYear: number, birthMonth: number, birthDay: number) {
-  return resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
+function getEnrollmentYear(birthYear: number, birthMonth: number) {
+  return resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth)
 }
 
 export function resolveReferenceSchoolYear(referenceDate: string) {
@@ -263,7 +263,7 @@ export function resolveStudentGradeLabel(birthDate: string, referenceDate: strin
   if (!birthYear || !birthMonth || !birthDay) return ''
 
   const schoolYear = resolveReferenceSchoolYear(referenceDate)
-  const gradeNumber = schoolYear - getEnrollmentYear(birthYear, birthMonth, birthDay) + 1
+  const gradeNumber = schoolYear - getEnrollmentYear(birthYear, birthMonth) + 1
 
   if (gradeNumber <= 1) return '小1'
   if (gradeNumber === 2) return '小2'

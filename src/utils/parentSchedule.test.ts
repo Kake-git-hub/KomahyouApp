@@ -233,10 +233,6 @@ describe('isParentStudentActiveOnDate', () => {
     const earlyBorn = { entryDate: '', withdrawDate: '', birthDate: '2008-02-10' }
     expect(isParentStudentActiveOnDate(earlyBorn, '2026-03-31')).toBe(true)
     expect(isParentStudentActiveOnDate(earlyBorn, '2026-04-01')).toBe(false)
-    // 4/1 生まれも早生まれと同じ学年・4/2 生まれから次の学年(2026-12-23)
-    expect(isParentStudentActiveOnDate({ birthDate: '2008-04-01' }, '2026-03-31')).toBe(true)
-    expect(isParentStudentActiveOnDate({ birthDate: '2008-04-01' }, '2026-04-01')).toBe(false)
-    expect(isParentStudentActiveOnDate({ birthDate: '2008-04-02' }, '2026-04-01')).toBe(true)
   })
 
   it("スラッシュ日付・'未定'・欠損を受け、生年月日が空/不正なら卒業判定しない", () => {
@@ -250,7 +246,7 @@ describe('isParentStudentActiveOnDate', () => {
   it('PARITY: 権威 isActiveOnDate / hasGraduatedHighSchool と全組合せで一致する', () => {
     const entryDates = ['', '未定', '2026-09-01', '2026/9/1', '2026-09-15']
     const withdrawDates = ['', '未定', '2026-09-10', '2026/9/10', '2026-09-30']
-    const birthDates = ['', '2007-08-01', '2008-02-10', '2008-03-31', '2008-04-01', '2008-04-02', '2011-06-15', '2007/8/1', '2007-13-40']
+    const birthDates = ['', '2007-08-01', '2008-02-10', '2008-04-01', '2011-06-15', '2007/8/1', '2007-13-40']
     const dateKeys = ['2026-03-31', '2026-04-01', '2026-08-31', '2026-09-01', '2026-09-10', '2026-09-11', '2026-09-15', '2026-09-30', '2026-10-01']
     let checked = 0
     for (const entryDate of entryDates) {
@@ -1008,7 +1004,7 @@ describe('buildParentScheduleView K-3: 出力に載せない情報', () => {
 
 describe('PARITY: 権威関数との一致', () => {
   it('学年→科目正規化が resolveGradeLabelFromBirthDate + resolveDisplayedSubjectForGrade と一致する(テンプレ補完)', () => {
-    const birthDates = ['2020-04-01', '2019-04-02', '2015-10-02', '2014-03-31', '2014-04-01', '2014-04-02', '2013-04-10', '2011-06-15', '2010-02-01', '2008-04-01', '2007-08-01']
+    const birthDates = ['2020-04-01', '2019-04-02', '2015-10-02', '2014-03-31', '2013-04-10', '2011-06-15', '2010-02-01', '2008-04-01', '2007-08-01']
     const dateKeys = ['2026-03-30', '2026-04-06', '2026-09-14', '2027-03-29', '2027-04-05']
     for (const birthDate of birthDates) {
       for (const dateKey of dateKeys) {

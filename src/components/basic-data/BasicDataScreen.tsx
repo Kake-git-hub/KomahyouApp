@@ -57,7 +57,7 @@ type BasicDataScreenProps = {
   // フラグ parentPortalQr(featureRollout)の評価結果。OFF の教室では QR ボタン・モーダルを一切出さない(§H)。
   parentPortalQrEnabled?: boolean
   /**
-   * フラグ studentWithdrawAutoSweep(featureRollout・2026-10-13 から全教室で ON)の評価結果。
+   * フラグ studentWithdrawAutoSweep(featureRollout・開発用教室限定で先行・2026-09-21)の評価結果。
    * この画面では**退塾確認モーダルの本文の出し分けだけ**に使う(OFF の教室では今日以降のコマ・記録は消えないので、
    * 「消えます」と案内すると事実と食い違う)。「退塾生徒」への改名・退塾後の行ロック・削除文言・Excel 取り込みの
    * 退塾済み行ガードは**フラグに依らず全教室で有効**なので、ここでゲートしてはいけない。
