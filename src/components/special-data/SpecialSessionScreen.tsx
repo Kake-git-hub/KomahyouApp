@@ -709,6 +709,23 @@ function LectureGradePeriodsEditor({ testIdPrefix, open, onToggle, rows, onChang
   const overall = baseComplete ? computeLectureOverallPeriod(base, rows) : null
   const newSchoolYearText = overall ? describeNewSchoolYearGrades(overall, rows.flatMap((row) => row.grades)) : ''
   const updateRow = (index: number, nextRow: LectureGradePeriodRow) => onChangeRows(rows.map((row, rowIndex) => (rowIndex === index ? nextRow : row)))
+  // 行ごとの表示月(画面だけの状態・講習データには書かない)。押していない行は undefined のまま上のカレンダーの月に従う。
+  const [rowStartMonths, setRowStartMonths] = useState<(string | undefined)[]>([])
+  const shiftRowMonth = (index: number, delta: number) => setRowStartMonths((current) => {
+    const next = Array.from({ length: Math.max(current.length, index + 1) }, (_, rowIndex) => current[rowIndex])
+    next[index] = shiftMonthKey(next[index] ?? visibleStartMonth, delta)
+    return next
+  })
+  const removeRow = (index: number) => {
+    // 後ろの行の表示月も 1 つ詰める。
+    setRowStartMonths((current) => current.filter((_, rowIndex) => rowIndex !== index))
+    onChangeRows(rows.filter((_, rowIndex) => rowIndex !== index))
+  }
+  const addRow = () => {
+    // 足す行に、前にその位置にあった行の表示月が残らないようにする。
+    setRowStartMonths((current) => current.slice(0, rows.length))
+    onChangeRows([...rows, { grades: [], startDate: '', endDate: '' }])
+  }
 
   return (
     <section className="special-session-grade-periods" data-testid={`${testIdPrefix}-grade-periods`}>
@@ -749,10 +766,14 @@ function LectureGradePeriodsEditor({ testIdPrefix, open, onToggle, rows, onChang
               </div>
               <div className="special-session-picker-head">
                 <p>{row.startDate && row.endDate ? `${formatDateLabel(row.startDate)} 〜 ${formatDateLabel(row.endDate)}` : row.startDate ? `${formatDateLabel(row.startDate)} を開始日にしました。終了日を選択してください。` : 'この行の開始日と終了日を順にクリックしてください。'}</p>
-                <button className="secondary-button slim" type="button" onClick={() => onChangeRows(rows.filter((_, rowIndex) => rowIndex !== index))} data-testid={`${testIdPrefix}-grade-period-${index}-remove`}>この行を消す</button>
+                <div className="basic-data-row-actions">
+                  <button className="secondary-button slim" type="button" onClick={() => shiftRowMonth(index, -1)} data-testid={`${testIdPrefix}-grade-period-${index}-prev-month`}>前月</button>
+                  <button className="secondary-button slim" type="button" onClick={() => shiftRowMonth(index, 1)} data-testid={`${testIdPrefix}-grade-period-${index}-next-month`}>次月</button>
+                  <button className="secondary-button slim" type="button" onClick={() => removeRow(index)} data-testid={`${testIdPrefix}-grade-period-${index}-remove`}>この行を消す</button>
+                </div>
               </div>
               <DateCalendar
-                visibleStartMonth={visibleStartMonth}
+                visibleStartMonth={rowStartMonths[index] ?? visibleStartMonth}
                 selectedDates={[row.startDate, row.endDate].filter(Boolean)}
                 onDateClick={(date) => updateRow(index, { ...row, ...selectPeriodRangeDate(row, date) })}
                 rangeStart={row.startDate}
@@ -763,7 +784,7 @@ function LectureGradePeriodsEditor({ testIdPrefix, open, onToggle, rows, onChang
             </div>
           ))}
           <div className="basic-data-row-actions">
-            <button className="secondary-button slim" type="button" onClick={() => onChangeRows([...rows, { grades: [], startDate: '', endDate: '' }])} data-testid={`${testIdPrefix}-grade-period-add`}>＋ 別の期間を足す</button>
+            <button className="secondary-button slim" type="button" onClick={addRow} data-testid={`${testIdPrefix}-grade-period-add`}>＋ 別の期間を足す</button>
           </div>
           {newSchoolYearText ? <p className="special-session-grade-periods-note" data-testid={`${testIdPrefix}-grade-periods-new-school-year`}>{newSchoolYearText}</p> : null}
           {overall ? (
