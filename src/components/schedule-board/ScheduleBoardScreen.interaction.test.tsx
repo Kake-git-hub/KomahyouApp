@@ -20,6 +20,26 @@ vi.mock('../../utils/pdf', async (importOriginal) => ({
   exportTemplateOverwriteReport: exportReport,
 }))
 
+// 触らない週は、操作の前後の盤面と「元に戻す」の履歴が同じ参照を共有する(2026-12-23・操作の計算量)。だから誰もその場で書き換えないことが前提。
+// 操作のたびに通る操作の記録へ渡る「前の盤面・次の盤面」(state そのもの)を受け取ったところで全部凍らせ、後の操作が書き換えたら例外で落ちるようにする。
+const { boards } = vi.hoisted(() => ({ boards: [] as Array<{ previous: readonly unknown[]; next: readonly unknown[] }> }))
+vi.mock('../../utils/operationTrace', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../utils/operationTrace')>()
+  const record = (previous: readonly unknown[], next: readonly unknown[]) => { boards.push({ previous: deepFreeze(previous), next: deepFreeze(next) }) }
+  return {
+    ...original,
+    summarizeBoardCommitForTrace: (input: Parameters<typeof original.summarizeBoardCommitForTrace>[0]) => { record(input.previousWeeks, input.nextWeeks); return original.summarizeBoardCommitForTrace(input) },
+    summarizeWeeksDiff: (previous: Parameters<typeof original.summarizeWeeksDiff>[0], next: Parameters<typeof original.summarizeWeeksDiff>[1]) => { record(previous, next); return original.summarizeWeeksDiff(previous, next) },
+  }
+})
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    Object.values(value).forEach(deepFreeze)
+  }
+  return value
+}
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // 2026-12-16(水)の日本時間 正午。UTC でも同じ日付なので、実行環境のタイムゾーンが UTC(CI)でも日本でも結果は同じ。
@@ -42,6 +62,7 @@ function Host() {
   const [lessons, setLessons] = useState(payload.regularLessons)
   const [board, setBoard] = useState<PersistedBoardState | null>(payload.boardState)
   const [handleBoardStateChange] = useState(() => (state: PersistedBoardState, meta?: { userInitiated: boolean }) => {
+    deepFreeze(state.weeks)
     notices.push({ state, userInitiated: meta?.userInitiated })
     setBoard(state)
   })
@@ -158,10 +179,12 @@ beforeEach(async () => {
   vi.setSystemTime(NOW)
   window.localStorage.clear()
   exportReport.mockClear()
+  boards.length = 0
   notices = []
   settingsUpdates = []
   payload = buildDemoClassroomPayload({ now: NOW, classroomId: CLASSROOM_ID, workspaceKey: 'main' }).payload
   regularLessons = payload.regularLessons
+  deepFreeze(payload.boardState!.weeks)
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -176,6 +199,7 @@ afterEach(async () => {
   container?.remove()
   root = null
   container = null
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -307,5 +331,98 @@ describe('コマ表の画面を実際に押す', { timeout: 20_000 }, () => {
     await press('next-week-button')
     expect(text(seatTestId('2026-12-23_4-0-1'))).toContain('生徒4')
     expect(readScreen()['2026-12-24_3-0-0']).toBeUndefined()
+  })
+})
+
+// ---- 触らない週の共有(凍らせた盤面の上で操作列を流す) ----
+
+/** 直前の操作で参照が変わった週の番号。 */
+function touchedWeeks() {
+  const { previous, next } = boards[boards.length - 1]
+  expect(next).toHaveLength(previous.length)
+  return next.flatMap((week, index) => (week === previous[index] ? [] : [index]))
+}
+
+async function writeMemo(seat: string, memo: string) {
+  await press(seatTestId(seat))
+  await press('menu-open-memo-button')
+  const input = get('menu-memo-textarea') as HTMLTextAreaElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, memo)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await press('menu-memo-save-button')
+}
+
+describe('触らない週は複製せず共有し、共有した週を誰も書き換えない', { timeout: 30_000 }, () => {
+  it('履歴は週を複製しない: 元に戻す・やり直しは、操作の前(戻す前)の週そのものへ戻す(保存通知の写しも作り直さない)', async () => {
+    const memo = await expectOneSaveNotice(() => writeMemo(EMPTY_SEAT, '見学'))
+    expect(touchedWeeks()).toEqual([1])
+    const before = boards[boards.length - 1].previous
+
+    // 確定のたびに名簿・テンプレの再反映が全部の週を作り直すので、戻す直前の盤面とは比べない。戻した先が操作の前の週そのものかを見る。
+    const settled = latestState()
+    const undone = await expectOneSaveNotice(() => press('undo-button'))
+    boards[boards.length - 1].next.forEach((week, index) => expect(week).toBe(before[index]))
+    expect(undone.weeks[0]).toBe(memo.weeks[0])
+    expect(undone.weeks[2]).toBe(memo.weeks[2])
+    expect(readScreen()[EMPTY_SEAT]).toBeUndefined()
+
+    const redone = await expectOneSaveNotice(() => press('redo-button'))
+    expect(redone.weeks.map((week, index) => week === settled.weeks[index])).toEqual([true, true, true])
+    expect(readScreen()[EMPTY_SEAT]).toContain('見学')
+  })
+
+  it('移動 → 入れ替え → 休み → 解除 → 削除 → 元に戻す → やり直し → 別の週の操作 → 全部戻す → 全部やり直す', async () => {
+    vi.stubGlobal('confirm', () => true)
+    window.confirm = () => true
+    const snapshot = (state: PersistedBoardState) => structuredClone(state.weeks)
+    const states = [snapshot(payload.boardState!)]
+    const operate = async (weekIndex: number, action: () => Promise<void>) => {
+      const saved = await expectOneSaveNotice(action)
+      expect(touchedWeeks()).toEqual([weekIndex])
+      states.push(snapshot(saved))
+      return saved
+    }
+
+    // 今週(1 番目の週)
+    await operate(1, moveStudent)
+    const swapped = await operate(1, async () => {
+      await press(seatTestId('2026-12-17_4-0-1'))
+      await press('menu-move-button')
+      await press(seatTestId('2026-12-18_4-2-0'))
+    })
+    expect(readLessons(swapped)['2026-12-18_4-2-0']).toContain('生徒14')
+    expect(readLessons(swapped)['2026-12-17_4-0-1']).toContain('生徒20')
+    const student4 = seatTestId('2026-12-17_3-0-0')
+    await operate(1, async () => { await press(student4); await press('menu-absence-button') })
+    await operate(1, async () => { await press(student4); await press('menu-clear-absence-button') })
+    const deleted = await operate(1, async () => { await press(student4); await press('menu-delete-button') })
+    expect(readLessons(deleted)['2026-12-17_3-0-0']).toBeUndefined()
+
+    const undone = await expectOneSaveNotice(() => press('undo-button'))
+    expect(readLessons(undone)['2026-12-17_3-0-0']).toContain('生徒4')
+    expect(readLessons(await expectOneSaveNotice(() => press('redo-button')))).toEqual(readLessons(deleted))
+
+    // 来週(2 番目の週)
+    await press('next-week-button')
+    const next4 = seatTestId('2026-12-24_3-0-0')
+    await operate(2, async () => { await press(next4); await press('menu-attendance-button') })
+    await operate(2, async () => { await press('teacher-cell-2026-12-24_4-0'); await press('teacher-delete-button') })
+    await operate(2, () => writeMemo('2026-12-25_4-2-1', '見学'))
+    await operate(2, async () => { await press('day-header-2026-12-25'); await press('day-header-menu-clear-students') })
+    await operate(2, async () => { await press('board-sort-menu-button'); await press('board-sort-pack-button') })
+
+    // 履歴は 10 操作ぶん。1 つずつ戻すと各時点とまったく同じ盤面になり、やり直すと最後の盤面へ戻る。
+    // (盤面は操作のたびに名簿・テンプレの再反映を通るので、生徒・記録・講師・メモで比べる)
+    const facts = (weeks: PersistedBoardState['weeks']) => ({ lessons: readLessons({ weeks } as PersistedBoardState), records: readRecords({ weeks } as PersistedBoardState), teachers: weeks.flat().map((cell) => cell.desks.map((desk) => desk.teacher)), memos: weeks.flat().map((cell) => cell.desks.map((desk) => desk.memoSlots?.join('|') ?? '')) })
+    expect(states).toHaveLength(11)
+    for (let index = states.length - 2; index >= 0; index -= 1) {
+      expect(facts((await expectOneSaveNotice(() => press('undo-button'))).weeks)).toEqual(facts(states[index]))
+    }
+    expect((get('undo-button') as HTMLButtonElement).disabled).toBe(true)
+    for (let index = 1; index < states.length; index += 1) {
+      expect(facts((await expectOneSaveNotice(() => press('redo-button'))).weeks)).toEqual(facts(states[index]))
+    }
   })
 })

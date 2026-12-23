@@ -144,6 +144,28 @@ function indexDesks(weeks: SlotCell[][]): Map<string, { cell: SlotCell; desk: De
 }
 
 /**
+ * 前後の両方に同じ参照で入っている週を比較から外す(2026-12-23・操作の計算量)。同じ物は同じ文字になるので、要約は全部の週を読んだときと変わらない。
+ * 机は「日付・時限・机番」で引き、同じ日が 2 つの週に重なると後の週が勝つ。外す週の日がほかの週にもあるときは結果が変わりうるので、外さずに全部比べる。
+ */
+function excludeSharedWeeks(previousWeeks: SlotCell[][], nextWeeks: SlotCell[][]): { previousWeeks: SlotCell[][]; nextWeeks: SlotCell[][] } {
+  const all = { previousWeeks, nextWeeks }
+  const previousSet = new Set(previousWeeks)
+  const shared = new Set(nextWeeks.filter((week) => previousSet.has(week)))
+  if (shared.size === 0) return all
+  const weekByDate = new Map<string, SlotCell[]>()
+  for (const week of new Set([...previousWeeks, ...nextWeeks])) {
+    for (const cell of week) {
+      // 壊れた盤面(机の並びが無い)は今までどおり「(差分要約に失敗)」にするため、外さずに全部比べる。
+      if (!Array.isArray(cell.desks)) return all
+      const owner = weekByDate.get(cell.dateKey)
+      if (owner && owner !== week && (shared.has(owner) || shared.has(week))) return all
+      weekByDate.set(cell.dateKey, week)
+    }
+  }
+  return { previousWeeks: previousWeeks.filter((week) => !shared.has(week)), nextWeeks: nextWeeks.filter((week) => !shared.has(week)) }
+}
+
+/**
  * 前後の盤面を比較し、変わった机だけを「日付 限 机番: 前 → 後」で列挙した1行要約を返す。
  * 変化が無ければ空文字。比較は表示に効く項目(講師・生徒・出欠・メモ)の文字列化で行う。
  */
@@ -157,8 +179,9 @@ export function summarizeWeeksDiff(previousWeeks: SlotCell[][], nextWeeks: SlotC
 }
 
 function summarizeWeeksDiffUnsafe(previousWeeks: SlotCell[][], nextWeeks: SlotCell[][]): string {
-  const before = indexDesks(previousWeeks)
-  const after = indexDesks(nextWeeks)
+  const compared = excludeSharedWeeks(previousWeeks, nextWeeks)
+  const before = indexDesks(compared.previousWeeks)
+  const after = indexDesks(compared.nextWeeks)
   const keys = new Set<string>([...before.keys(), ...after.keys()])
   const changes: string[] = []
   const sortedKeys = [...keys].sort()

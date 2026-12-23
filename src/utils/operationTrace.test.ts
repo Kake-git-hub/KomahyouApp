@@ -162,6 +162,56 @@ describe('operationTrace: リングバッファと要約', () => {
   })
 })
 
+describe('operationTrace: 前後が同じ参照の週は読まない(2026-12-23・操作の計算量)', () => {
+  /** 机の中身を読んだ回数を数える週(時間ではなく回数で固定する)。 */
+  function countedWeek(cells: SlotCell[]) {
+    const counter = { reads: 0 }
+    const countDesk = (entry: DeskCell) => new Proxy(entry, { get: (target, key) => { counter.reads += 1; return Reflect.get(target, key) } })
+    return { week: cells.map((entry) => ({ ...entry, desks: entry.desks.map(countDesk) })), counter }
+  }
+  const day = (index: number) => new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10)
+  const weekAt = (index: number, name = `生徒${index}`) => [cell(day(index), 1, [desk('講師1', [student(name), null])]), cell(day(index), 2, [desk('講師2', [null, null])])]
+  /** 参照を共有しない写しで作った答え(=全部の週を読む答え)と 1 文字も違わない。 */
+  function expectSameAsFullRead(previous: SlotCell[][], next: SlotCell[][]) {
+    const summary = summarizeWeeksDiff(previous, next)
+    expect(summary).toBe(summarizeWeeksDiff(structuredClone(previous), structuredClone(next)))
+    return summary
+  }
+
+  it('156 週のうち 1 週だけ変えたら、残り 155 週の机は 1 度も読まない(要約は同じ)', () => {
+    const counted = Array.from({ length: 156 }, (_, index) => countedWeek(weekAt(index)))
+    const previous = counted.map((entry) => entry.week)
+    const next = previous.slice()
+    next[100] = weekAt(100, '生徒X')
+    const summary = summarizeWeeksDiff(previous, next)
+    expect(counted.reduce((total, entry, index) => total + (index === 100 ? 0 : entry.counter.reads), 0)).toBe(0)
+    expect(counted[100].counter.reads).toBeGreaterThan(0)
+    expect(summary).toBe(`${day(100)} 1限 机1: 講師1: 生徒100#s-生徒100(通常 数) / 空 → 講師1: 生徒X#s-生徒X(通常 数) / 空`)
+  })
+
+  it('週の追加・削除・並び替え・差し替えが混ざっても、全部の週を読んだ答えと 1 文字も違わない', () => {
+    const weeks = Array.from({ length: 6 }, (_, index) => weekAt(index))
+    const [w0, w1, w2, w3, w4, w5] = weeks
+    expect(expectSameAsFullRead(weeks, [...weeks])).toBe('')
+    expect(expectSameAsFullRead(weeks, [w5, w4, w3, w2, w1, w0])).toBe('')
+    expect(expectSameAsFullRead(weeks, [weekAt(9), ...weeks])).toContain('(机なし) →')
+    expect(expectSameAsFullRead(weeks, [w0, w1, w3, w4, w5])).toContain('→ (机なし)')
+    expect(expectSameAsFullRead(weeks, [w4, weekAt(2, '生徒Y'), w0, weekAt(8), w5])).toContain('生徒Y')
+    expect(expectSameAsFullRead([], weeks)).not.toBe('')
+    expect(expectSameAsFullRead(weeks, [])).not.toBe('')
+  })
+
+  it('同じ日が 2 つの週に重なっていても(後の週が勝つ)、全部の週を読んだ答えと同じ', () => {
+    const shared = weekAt(0)
+    const overlap = weekAt(0, '生徒Z')
+    const other = weekAt(1)
+    expectSameAsFullRead([shared, other], [shared, overlap, other])
+    expectSameAsFullRead([shared, other], [overlap, shared, other])
+    expectSameAsFullRead([shared, overlap], [overlap, shared])
+    expectSameAsFullRead([shared, overlap, other], [shared, other])
+  })
+})
+
 describe('operationTrace: 教室ごとの記録と localStorage 永続化', () => {
   beforeEach(() => {
     clearOperationTraceMemory()

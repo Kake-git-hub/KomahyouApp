@@ -972,6 +972,23 @@ export function cloneWeeksForActiveWeek(weeks: SlotCell[][], activeWeekIndex: nu
   return next
 }
 
+// 2026-12-23(操作の計算量): 複数の週に触る操作(別の週からの移動・日付で指定する操作)用。指定した週だけ複製し、ほかの週は参照を維持する。
+// 重複・範囲外の番号は無視する。★戻り値で書き換えてよいのは指定した週だけ。ほかの週は前の盤面・履歴・保存通知のキャッシュと共有している。
+export function cloneWeeksAt(weeks: SlotCell[][], weekIndexes: readonly number[]): SlotCell[][] {
+  const next = weeks.slice()
+  for (const weekIndex of new Set(weekIndexes)) {
+    if (weekIndex >= 0 && weekIndex < weeks.length) next[weekIndex] = cloneWeek(weeks[weekIndex])
+  }
+  return next
+}
+
+// 「元に戻す／やり直し」の履歴に積む盤面。週は複製せず参照を共有する(以前は 1 操作ごとに全週を複製していた・2026-12-23)。
+// ★前提(INV-02): 盤面の state に入った週は、どの操作もその場で書き換えない(必ず複製した週を書き換える)。破ると履歴が書き換わり「元に戻す」で戻らない。
+//   weekStructuralSharing.test.ts と ScheduleBoardScreen.interaction.test.tsx が、全部凍らせた盤面の上で操作列を流して固定する。
+export function snapshotWeeksForHistory(weeks: SlotCell[][]): SlotCell[][] {
+  return weeks.slice()
+}
+
 // onBoardStateChange(publish)用の週クローン。published weeks は App 側で読み取り専用に扱われる
 // (署名生成 / スナップショット保存 / 日程表popup参照 などいずれも非破壊。コード監査済み)、かつ
 // 盤面側も normalizedWeeks を描画専用に扱い破壊しない。applyClassroomAvailability の出力週は
@@ -6884,7 +6901,10 @@ export function computeStudentMove(params: {
   let sourceDateKey = ''
   let sourceSlotNumber = 0
 
-  const nextWeeks = cloneWeeks(weeks)
+  // 複製するのは移動先（表示中）の週と移動元の週だけ。移動元の週は下と同じ権威関数で先に決める（複製の前後で中身は同じなので同じ席に当たる）。
+  // 以降で書き換えるのは移動先のコマと、id が移動元と同じコマだけなので、その id のコマがある週はすべて複製に含める。
+  const sourceCellBeforeMove = findStudentMoveSource(weeks.flat(), movingStudentId, params.sourceSeat)?.cell
+  const nextWeeks = cloneWeeksAt(weeks, [weekIndex, ...weeks.flatMap((week, index) => (week.some((cell) => cell.id === sourceCellBeforeMove?.id) ? [index] : []))])
   const nextCells = nextWeeks[weekIndex]
 
   // 移動元は選んだ席で決める（同じ id の授業が 2 つあると id だけでは前の時限を取る・findStudentMoveSource）。
@@ -7293,7 +7313,7 @@ export function computeMakeupStockPlacement(params: {
   resolveDisplayName: (name: string) => string
 }): ComputeMakeupStockPlacementResult {
   const { cellId, deskIndex, studentIndex, placementEntry, managedStudentByAnyName, resolveDisplayName } = params
-  const nextWeeks = cloneWeeks(params.weeks)
+  const nextWeeks = cloneWeeksForActiveWeek(params.weeks, params.weekIndex)
   const targetCell = nextWeeks[params.weekIndex]?.find((cell) => cell.id === cellId)
   const targetDesk = targetCell?.desks[deskIndex]
   if (!targetCell || !targetDesk) return { status: 'missing' }
@@ -7470,7 +7490,7 @@ export function computeTeacherMove(params: {
     return { status: 'cancelled', message: '同じ机へドロップしたため、講師の移動は行いませんでした。' }
   }
 
-  const nextWeeks = cloneWeeks(weeks)
+  const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
   const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === cellId)
   if (!targetCell) {
     return { status: 'cancelled', message: '移動先のコマが見つかりませんでした。' }
@@ -7958,7 +7978,8 @@ export function computeClearStudentsOnDate(params: {
   returnedCount: number
 } {
   const { dateKey } = params
-  const nextWeeks = cloneWeeks(params.weeks)
+  // 書き換えるのは dateKey のコマだけ（下のループ）なので、その日を含む週だけ複製する。
+  const nextWeeks = cloneWeeksAt(params.weeks, params.weeks.flatMap((week, index) => (week.some((cell) => cell.dateKey === dateKey) ? [index] : [])))
   let clearedCount = 0
   let returnedCount = 0
   let nextScheduleCountAdjustments = params.scheduleCountAdjustments
@@ -8654,13 +8675,13 @@ export function computePendingLowerStudentMove(params: {
 
   // 元の机（上段・出欠記録・メモ・講師）をそのまま戻し、移した生徒の id を元に戻す。
   let nextWeeks = replaceTemplatePendingBoardDesk(result.nextWeeks, sourceLocation, sourceLocation.desk)
-  nextWeeks = nextWeeks.map((week) => week.map((cell) => (cell.id !== params.cellId ? cell : {
+  nextWeeks = nextWeeks.map((week) => (!week.some((cell) => cell.id === params.cellId) ? week : week.map((cell) => (cell.id !== params.cellId ? cell : {
     ...cell,
     desks: cell.desks.map((desk) => (!desk.lesson?.studentSlots.some((student) => student?.id === temporaryId) ? desk : {
       ...desk,
       lesson: { ...desk.lesson, studentSlots: desk.lesson.studentSlots.map((student) => (student?.id === temporaryId ? { ...student, id: lowerStudent.id } : student)) as [StudentEntry | null, StudentEntry | null] },
     })),
-  })))
+  }))))
 
   const { nextEntry } = removeTemplatePendingLowerStudents(found.entry, [params.source.lowerIndex])
   const updatedMap = { ...params.templatePendingDesks, [found.key]: nextEntry }
@@ -13572,7 +13593,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     sourceSpecialSessionSubjectDelta?: SpecialSessionSubjectDelta,
     sourceTemplatePendingDesks: TemplatePendingDeskMap = templatePendingDesks,
   ): HistoryEntry => ({
-    weeks: cloneWeeks(sourceWeeks),
+    weeks: snapshotWeeksForHistory(sourceWeeks),
     weekIndex: sourceWeekIndex,
     selectedCellId: sourceCellId,
     selectedDeskIndex: sourceDeskIndex,
@@ -13764,7 +13785,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     const currentTeacherMenu = teacherMenu
     if (!currentTeacherMenu || !teacherMenuContext) return
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === currentTeacherMenu.cellId)
     const targetDesk = targetCell?.desks[currentTeacherMenu.deskIndex]
     if (!targetCell || !targetDesk) return
@@ -13809,7 +13830,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
     const currentTeacherMenu = teacherMenu
     if (!currentTeacherMenu || !teacherMenuContext) return
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === currentTeacherMenu.cellId)
     const targetDesk = targetCell?.desks[currentTeacherMenu.deskIndex]
     if (!targetCell || !targetDesk) return
@@ -14408,7 +14429,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       return
     }
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === cellId)
     const targetDesk = targetCell?.desks[deskIndex]
     if (!targetCell || !targetDesk) return
@@ -16035,7 +16056,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       return
     }
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === studentMenu.cellId)
     const targetDesk = targetCell?.desks[studentMenu.deskIndex]
     if (!targetCell || !targetDesk) return
@@ -16173,7 +16194,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       return
     }
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === studentMenu.cellId)
     const targetDesk = targetCell?.desks[studentMenu.deskIndex]
     if (!targetCell || !targetDesk) return
@@ -16240,7 +16261,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   const handleConfirmEdit = () => {
     if (!studentMenu || !menuStudent || !editStudentDraft) return
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === studentMenu.cellId)
     const targetDesk = targetCell?.desks[studentMenu.deskIndex]
     const targetStudent = targetDesk?.lesson?.studentSlots[studentMenu.studentIndex]
@@ -16307,7 +16328,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   const handleSaveMemo = () => {
     if (!studentMenu || studentMenu.mode !== 'memo') return
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === studentMenu.cellId)
     const targetDesk = targetCell?.desks[studentMenu.deskIndex]
     if (!targetCell || !targetDesk) return
@@ -16533,7 +16554,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   const handleStoreStudent = () => {
     if (!studentMenu || !menuStudent) return
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === studentMenu.cellId)
     const targetDesk = targetCell?.desks[studentMenu.deskIndex]
     const targetLesson = targetDesk?.lesson
@@ -17471,7 +17492,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       return
     }
 
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === studentMenu.cellId)
     const targetDesk = targetCell?.desks[studentMenu.deskIndex]
     const targetLesson = targetDesk?.lesson
@@ -17839,7 +17860,7 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
   // 並べ替えの適用範囲は「テンプレ画面=テンプレ全体」「盤面=表示中の週だけ」に限定する
   // (オーナー確認 2026-08-16)。他の週には触れない。
   const handleBoardSort = (mode: BoardSortMode) => {
-    const nextWeeks = cloneWeeks(weeks)
+    const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
     const nextCells = nextWeeks[weekIndex]
 
     // spec-template-behavior Q31（Issue #72・第 1 段 (C)・フラグ ON の教室だけ）: 保留（2 行）の机は位置・机 ID・中身を固定し、
