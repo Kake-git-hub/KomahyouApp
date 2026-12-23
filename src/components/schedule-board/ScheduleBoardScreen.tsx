@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { compareStudentsByCurrentGradeThenName, formatStudentSelectionLabel, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, isActiveOnDate, isDeskTeacherWithdrawnOnDate, isExternalStudentRow, resolveCurrentStudentGradeLabel, resolveScheduledStatus, resolveTeacherRosterStatus, type GradeCeiling, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from '../basic-data/basicDataModel'
+import { compareStudentsByCurrentGradeThenName, formatStudentSelectionLabel, getReferenceDateKey, getStudentDisplayName, getTeacherDisplayName, isActiveOnDate, isDeskTeacherWithdrawnOnDate, isExternalStudentRow, resolveCurrentStudentGradeLabel, resolveScheduledStatus, resolveTeacherRosterStatus, type StudentRow, type StudentWithdrawRemovedLesson, type TeacherRow } from '../basic-data/basicDataModel'
 import { getJstTodayDateKey } from '../../utils/jstDate'
-import type { AutoAssignRuleKey, AutoAssignRuleRow, AutoAssignTarget } from '../auto-assign-rules/autoAssignRuleModel'
-import { isHiddenAutoAssignRule, resolveForbiddenPeriods, resolvePeriodPriorityOrder, resolveRuleCategory } from '../auto-assign-rules/autoAssignRuleModel'
+import type { AutoAssignRuleKey, AutoAssignRuleRow } from '../auto-assign-rules/autoAssignRuleModel'
+import { resolveForbiddenPeriods, resolvePeriodPriorityOrder, resolveRuleCategory } from '../auto-assign-rules/autoAssignRuleModel'
 import { isRegularLessonParticipantActiveOnDate, normalizeRegularLessonNote, resolveOperationalSchoolYear, type RegularLessonRow } from '../basic-data/regularLessonModel'
 import { buildRegularLessonsFromTemplate, setTemplateEditorDeskTeacher, canSetTemplateEditorNoCompanion, clearTemplateEditorNoCompanion, dropTemplateEditorNoCompanionOnStudentChange, resolveTemplateEditorMoveNoCompanionBlock, resolveTemplateEmptySeatClickBlock, setTemplateEditorNoCompanion, buildRegularLessonTemplateWorkbook, buildTemplateBoardCells, convertTemplateCellsToTemplate, copyBoardCellsForTemplate, filterTemplateParticipantsForReferenceDate, listTemplateStartDatesFromWorkbook, normalizeRegularLessonTemplate, parseRegularLessonTemplateWorkbook, resolveTemplateDiffBaseline, type RegularLessonTemplate } from '../regular-template/regularLessonTemplate'
 import { deriveStudentDeletionStockSummary, type StudentDeletionStockSummary } from '../basic-data/deleteGuard'
 import type { ReopenSlotTarget, SpecialSessionRow } from '../special-data/specialSessionModel'
-import { resolveEffectiveUnavailableSlots, resolveGroupClassParticipation, resolveLectureSubjectDuration, selectStudentFacingSpecialSessions } from '../special-data/specialSessionModel'
+import { resolveEffectiveUnavailableSlots, resolveGroupClassParticipation, selectStudentFacingSpecialSessions } from '../special-data/specialSessionModel'
 import { GroupAttendanceModal } from './GroupAttendanceModal'
 import { useStableCallback } from '../../utils/useStableCallback'
 import { startLongPressDragSession, type LongPressDragSession } from './longPressDrag'
@@ -22,24 +22,23 @@ import {
   buildLectureStockEntries,
   buildLectureStockKey,
   buildLecturePendingItemsByEntryKey,
-  parseLectureStockKey,
   sumLectureStockRequestedCount,
   excludeWithdrawnStudentStockEntries,
   type LectureStockPendingItem,
 } from './lectureStock'
 import { cloneGroupClassEntryMap, groupClassBandTimeLabels, groupClassEntryKey, groupClassSubjects, type GroupClassBand, type GroupClassEntry, type GroupClassEntryMap, type GroupClassSubject } from './groupClass'
-import { buildOutstandingAbsenceEntries, buildMakeupStockEntries, buildMakeupStockKey, buildOriginToken, collectMakeupOriginDatesByKey, normalizeMakeupOriginMapKeys, parseOriginSlotNumberFromLabel, resolveRemainingOriginToken, toOutstandingMakeupOriginEntries, type MakeupStockEntry, type ManualMakeupOrigin } from './makeupStock'
+import { buildOutstandingAbsenceEntries, buildMakeupStockEntries, buildMakeupStockKey, buildOriginToken, collectMakeupOriginDatesByKey, normalizeMakeupOriginMapKeys, toOutstandingMakeupOriginEntries, type MakeupStockEntry, type ManualMakeupOrigin } from './makeupStock'
 import { resolveSelectedLecturePlacementItem, type LecturePlacementSelectionKey } from './lectureStockPlacement'
 import { resolveClosedDayStudentPlacementBlock, resolveStudentMoveClosedDayBlock } from './closedDayPlacementGuard'
 import { findStudentMoveSource, type StudentMoveSourceSeat } from './studentMoveSource'
 import { getWeekStart, LESSON_TYPES_WITH_MINUTES, lessonTypeLabels, resolveLessonMinutesNoteSuffix, shiftDate, teacherTypeLabels } from './mockData'
 import { packSortCellDesks, seatSortCells, type BoardSortMode } from './deskSort'
 export { packSortCellDesks } from './deskSort'
-import type { DeskCell, DeskLesson, EditedFromRegular, GradeLabel, LessonType, SlotCell, StudentEntry, StudentStatusEntry, StudentStatusKind, SubjectLabel, TeacherType } from './types'
+import type { DeskCell, GradeLabel, LessonType, SlotCell, StudentEntry, StudentStatusEntry, StudentStatusKind, SubjectLabel, TeacherType } from './types'
 import { PARENT_ABSENCE_TARGET_NOT_FOUND_MESSAGE, PARENT_ABSENCE_TARGET_PENDING_LOWER_MESSAGE, resolveParentAbsenceTarget, shouldProcessParentAbsenceRequest, type ParentAbsenceRequest, type ParentAbsenceRequestResult, type ParentAbsenceTarget } from './parentAbsenceTarget'
 import { buildStudentWithdrawSweepMessage } from './studentWithdrawSweep'
 import { buildAutoAssignResultMessage, buildHolidayReleaseResultMessage, buildWholeDayTransferResultMessage, joinResultNotes } from './boardResultMessages'
-import { alignTeacherIdentityWithRemerge, buildTemplateDiffConfirmDetail, buildTemplateDiffConfirmHeadline, buildTemplateDiffSavedHeadline, type TemplateDiffStudentNote, buildTemplateDiffSavedMessage, isTemplateManagedLesson, shouldSeatSurviveRemerge, TEMPLATE_DIFF_PREVIEW_BUSY_MESSAGE, buildTeacherAliasResolver, resolveTemplateReportMode, type TemplateDiffApplySummary } from './templateDiffApply'
+import { buildTemplateDiffConfirmDetail, buildTemplateDiffConfirmHeadline, buildTemplateDiffSavedHeadline, type TemplateDiffStudentNote, buildTemplateDiffSavedMessage, TEMPLATE_DIFF_PREVIEW_BUSY_MESSAGE, buildTeacherAliasResolver, resolveTemplateReportMode, type TemplateDiffApplySummary } from './templateDiffApply'
 import { appendTemplateTransferMakeupOrigin, removeTemplateTransferMakeupOrigin } from './templateTransferFollow'
 import { buildTemplateDefinitionDiffLines, clampTemplateEffectiveStartDateToToday, describeTemplateDiffScope, diffRegularLessonRowsBySlot, diffTemplateDefinitions, resolveDefaultTemplateDiffApplyScope, resolveDefaultTemplateEffectiveStartDate, resolveTemplateDiffSlotFilter, resolveTemplateSchoolYear, type TemplateDefinitionDiff, type TemplateDiffApplyScope, type TemplateDiffScopeNote } from './templateDefinitionDiff'
 import {
@@ -50,31 +49,27 @@ import {
   hasTemplatePendingLowerSeatContent,
   isTemplatePendingTeacherOnly,
   isTemplatePendingSeatLinked,
-  removeTemplatePendingLowerStudents,
   resolveTemplatePendingDateBlockReason,
   resolveTemplatePendingBandSeat,
   resolveTemplatePendingLandingBlock,
-  settleTemplatePendingDesk,
   settleTemplatePendingDesksAfterCommit,
   splitTemplatePendingLowerSeat,
   TEMPLATE_PENDING_MESSAGES,
 } from './templatePendingResolution'
-import { hasDeskSeatContent } from './teacherDragSource'
 import { resolveOpenedPendingRowHighlight, type TemplatePendingPressedRow } from './templatePendingRowHighlight'
-import { resolveStudentOrigin, stampPlacementOrigins } from './placementOrigin'
+import { stampPlacementOrigins } from './placementOrigin'
 import { formatDeskTeacherLabel, hasRealDeskTeacher } from '../../utils/deskTeacherLabel'
-import { resolveSameDayMoveSourceSlot } from './templateConflictRules'
-import { computeToggleDeskTeacherRest, hasDeskTeacherRest, isTeacherRestedInCell, releaseTeacherRestInCellIfSameTeacherPlaced } from './teacherRest'
+import { computeToggleDeskTeacherRest, hasDeskTeacherRest } from './teacherRest'
 import { resolveManualTeacherAssignmentSource, setManualTeacherAssignment } from './deskTeacherAssignment'
 import { applyChecklistPrepOps, checklistPrepNeedsTemplate, isChecklistPrepSequenceItemId, pickChecklistPrepProfileStudent, resolveChecklistPrepStep, shouldProcessChecklistPrepRequest, CHECKLIST_PREP_DESK_SHORTAGE_MESSAGE, CHECKLIST_PREP_JUMP_FAILED_MESSAGE, CHECKLIST_PREP_MAX_JUMPS, type ChecklistPrepRequest, type ChecklistPrepRequestProgress, type ChecklistPrepRequestResult } from './checklistPrep'
 import type { ChecklistPrepFacts } from '../../utils/verificationChecklist'
-import { buildChecklistPrepSequenceFailedMessage, buildChecklistPrepSequenceMessage, isChecklistPrepSequenceComplete, planChecklistPrepSequenceStep, recordChecklistPrepSequenceTemplateSaved, resolveChecklistPrepSequenceStartBlock, summarizeChecklistPrepSequenceProgress, type ChecklistPrepBoardOperations, type ChecklistPrepSequenceState } from './checklistPrepSequence'
+import { buildChecklistPrepSequenceFailedMessage, buildChecklistPrepSequenceMessage, isChecklistPrepSequenceComplete, planChecklistPrepSequenceStep, recordChecklistPrepSequenceTemplateSaved, resolveChecklistPrepSequenceStartBlock, summarizeChecklistPrepSequenceProgress, type ChecklistPrepSequenceState } from './checklistPrepSequence'
 import { buildChecklistPrepCleanupMessage, buildChecklistPrepDoneMessage, buildChecklistPrepTemplateFailedMessage, completeChecklistPrepFacts, isChecklistPrepStudent, planChecklistPrepCleanup, prepareChecklistPrepTemplateSave, resolveChecklistPrepCleanupBlock, resolveChecklistPrepCleanupEffectiveStartDate, resolveChecklistPrepTemplatePhaseBlock, resolveChecklistPrepTemplatePhaseTiming, CHECKLIST_PREP_CLEANUP_NOTHING_MESSAGE, type ChecklistPrepTemplatePhase, type ChecklistPrepTemplateSaveResult } from './checklistPrepTemplate'
 import { isDevelopmentClassroom } from '../../utils/developmentClassroom'
-import { buildTemplatePendingDeskKey, buildTemplatePendingDesksPayload, cloneTemplatePendingDeskMap, collectTemplatePendingDeskIdsInCell, hasTemplatePendingDesks, normalizeTemplatePendingDeskMap, pruneTemplatePendingDesksOnOrAfter, resolveTemplateDiffApplyActive, type TemplatePendingDeskMap, collectTemplatePendingLowerTeacherNames } from './templatePendingDesks'
+import { buildTemplatePendingDeskKey, buildTemplatePendingDesksPayload, cloneTemplatePendingDeskMap, collectTemplatePendingDeskIdsInCell, hasTemplatePendingDesks, normalizeTemplatePendingDeskMap, pruneTemplatePendingDesksOnOrAfter, resolveTemplateDiffApplyActive, type TemplatePendingDeskMap } from './templatePendingDesks'
 import { buildTemplatePendingList, type TemplatePendingListRow } from './templatePendingList'
-import { findWholeDayTransferPairForDate, isWholeDayPairExpandedStudent } from './wholeDayTransferPair'
-import type { ClassroomSettings, StudentScheduleRequest, TeacherAutoAssignItem, TeacherAutoAssignRequest } from '../../App'
+import { findWholeDayTransferPairForDate } from './wholeDayTransferPair'
+import type { ClassroomSettings, StudentScheduleRequest, TeacherAutoAssignRequest } from '../../App'
 import type { ManualLectureStockOrigin, PersistedBoardState, ScheduleCountAdjustmentEntry } from '../../types/appState'
 import type { PairConstraintRow } from '../../types/pairConstraint'
 import { resolvePairConstraintCategory } from '../../types/pairConstraint'
@@ -89,7 +84,7 @@ import { formatWeeklyScheduleTitle, openAllScheduleHtml, openStudentScheduleHtml
 import { findScheduleViewMoveSource, findScheduleViewTargetCell, resolveScheduleViewTargetSeat, type ScheduleViewMoveSeat, type ScheduleViewMoveSource } from '../schedule-view/scheduleViewMove'
 import { allStudentSubjectOptions, getSelectableStudentSubjectsForGrade, resolveDisplayedSubjectForGrade, resolveGradeLabelFromBirthDate } from '../../utils/studentGradeSubject'
 import { isFeatureEnabledForClassroom } from '../../utils/featureRollout'
-import { clearNoCompanionRelease, computeNoCompanionSeatToggle, doesOperationAddNoCompanionViolation, isNoCompanionActive, isSeatClosedByNoCompanion, NO_COMPANION_MOVE_BLOCKED_MESSAGE, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, resolveNoCompanionViolationWarning, wouldPlacementBreakNoCompanion } from './noCompanion'
+import { computeNoCompanionSeatToggle, isSeatClosedByNoCompanion, NO_COMPANION_SEAT_BLOCKED_MESSAGE, resolveNoCompanionMemoBlock, resolveNoCompanionPlacementBlock, resolveNoCompanionSeatMenu, resolveNoCompanionViolationWarning, wouldPlacementBreakNoCompanion } from './noCompanion'
 import { isDateAssignableForLectureItem, isLectureOutsideAllowedPeriods, resolveCrossSessionAssignableSessions } from './lectureCrossSessionAssign'
 import { resolveStudentLecturePeriod, type LecturePeriod } from '../special-data/lectureGradePeriods'
 import { SearchableSelect } from '../common/SearchableSelect'
@@ -112,8 +107,6 @@ import {
   applyHistoryEntry,
   cloneWeeks,
   cloneWeeksForActiveWeek,
-  cloneWeeksAt,
-  findWeekIndexesWithCell,
   snapshotWeeksForHistory,
   cloneWeeksForPublish,
   type ScheduleRangePreference,
@@ -127,7 +120,6 @@ import {
   consumeManualLectureStockOrigin,
   appendMakeupOrigin,
   removeMakeupOrigin,
-  clearMakeupOrigins,
   removeStudentFromDeskLesson,
   setDeskStudentStatus,
   appendLectureStockCount,
@@ -138,8 +130,6 @@ import {
   type HolidayStockLedgers,
   materializeDisplacedStatusEntryIntoLedgers,
   reconcileHolidayDeskStockReturns,
-  appendSuppressedRegularLessonOccurrence,
-  removeSuppressedRegularLessonOccurrence,
   appendSuppressedRegularLessonOccurrences,
   removeSuppressedRegularLessonOccurrences,
   cloneScheduleCountAdjustments,
@@ -148,33 +138,21 @@ import {
   buildStudentWarningLocationKey,
   resolveOriginalRegularDate,
   resolveLessonMakeupOriginSlotNumber,
-  resolveTemplateSubjectMakeupOrigin,
-  ensureTemplateSubjectMakeupSuppression,
   computeDeletedLessonMakeupSuppressions,
   computeStoredLessonMakeupLedgers,
-  resolveWholeDayPairMovedOwnLessonKeys,
   resolveSuppressedRegularLessonOccurrenceKeys,
-  resolveSuppressedRegularLessonOccurrenceKey,
   parseOriginSlotNumber,
   normalizeLessonPlacement,
-  prepareStudentForMove,
   formatStockOriginLabel,
-  resolveSelectedMakeupOrigin,
   resolveStockComparableStudentKey,
   findDuplicateStudentInCellByKey,
   resolveDeskLabel,
   buildStudentStatusEntry,
-  buildMovedSourceStatusEntry,
   buildStudentEntryFromStatus,
   clearStudentStatusFromDesk,
   isStaleSeatMarkerStatus,
   hasMemoInStudentSlot,
   isStudentSlotBlocked,
-  hasRecordedStatusSlots,
-  isDeletedTeacherTombstone,
-  extractDeskTeacherBlock,
-  applyDeskTeacherBlock,
-  backfillDeskTeacherAssignmentId,
 } from './boardFoundation'
 import {
   remergeBoardWeeksWithManagedData,
@@ -215,13 +193,82 @@ import {
   createInitialBoardSnapshot,
   type TemplatePendingResolutionLedgers,
   type TemplatePendingResolutionMode,
-  locateTemplatePendingBoardDesk,
-  replaceTemplatePendingBoardDesk,
   liveTemplatePendingStudents,
   planTemplatePendingAdoptExisting,
   buildTemplatePendingDuplicateAdoptConfirm,
   computePendingDeskResolution,
 } from './boardTemplateReapply'
+import {
+  type ReopenPlacementCheck,
+  type ReopenTargetWithLabel,
+  collectReopenTargetsForPlacements,
+  buildReopenConfirmMessage,
+  collectStudentMoveLandingPlacements,
+  removeLecturePendingItemFromStockState,
+  applyStudentEdit,
+  resolveRemovedLessonOccurrenceKeysFor,
+  getStockStudentKeyFromEntryKey,
+  resolveParentMakeupPlacement,
+  computeStudentMove,
+  computeStudentAbsentMark,
+  computeMakeupStockPlacement,
+  CHECKLIST_PREP_BOARD_OPERATIONS,
+  teacherMoveInvolvesStudents,
+  computeTeacherMove,
+  computePendingLowerStudentMove,
+  collectPendingLowerMoveLandingPlacements,
+} from './boardMoveAbsence'
+import {
+  type AutoAssignScorePart,
+  type MakeupAutoAssignPendingItem,
+  type AutoAssignCandidate,
+  type LectureAutoAssignCandidate,
+  type MakeupAutoAssignCandidate,
+  type AutoAssignCandidateSearchResult,
+  type LectureAutoAssignCandidateSearchResult,
+  buildMakeupAutoAssignPendingItems,
+  type LectureConstraintGroupKey,
+  forcedAutoAssignRuleKeys,
+  canTeacherHandleStudentSubject,
+  isAutoAssignRuleApplicable,
+  isSubjectCapabilityConstraintApplicable,
+  isStudentUnavailableAtSlot,
+  resolveTeacherLectureSlotMark,
+  type LessonPatternRuleKey,
+  resolveLessonPatternWarnings,
+  hasAdjacentSameSubjectLesson,
+  resolveSubjectDiversityWarnings,
+  buildForcedConstraintScoreParts,
+  compareAutoAssignCandidateOrder,
+  resolveLectureConstraintGroupOrder,
+  collectStudentRegularTeacherIds,
+  collectStudentRegularTeacherIdsFromWeeks,
+  resolveSessionLectureNoteSuffix,
+  buildDatePriorityScore,
+  buildDateSpacingRegularityScore,
+  buildDateCoverageScore,
+  buildMinimumGapScore,
+  isDateWithinRange,
+  computeSpecialSessionDateDistance,
+  buildStudentOccurrencesByDateIndex,
+  shouldWarnRegularTeachersOnly,
+  shouldWarnTwoStudentsPerTeacher,
+  shouldWarnForbiddenPeriod,
+  resolvePairConstraintWarningSeverity,
+  shouldExcludeAutoAssignCandidateByConstraint,
+  shouldProcessStudentScheduleRequest,
+  shouldProcessTeacherAutoAssignRequest,
+  resolveUnassignRequestMissingAction,
+  removeStudentAssignmentsFromSpecialSession,
+  resolveNewlyUnsubmittedSessionStudents,
+  checkScheduleViewMoveRangeWithinCap,
+  ensureWeeksCoverDateRange,
+  applyTeacherAutoAssignRequest,
+  reconcileSubmittedTeacherPlacements,
+  resolvePostLectureAutoAssignView,
+  resolveApplicableLessonLimitRule,
+  resolveApplicableLessonLimit,
+} from './boardAutoAssign'
 export {
   type SpecialSessionSubjectDelta,
   type HistoryEntry,
@@ -349,6 +396,76 @@ export {
   buildTemplatePendingDuplicateAdoptConfirm,
   computePendingDeskResolution,
 } from './boardTemplateReapply'
+export {
+  type ReopenPlacementCheck,
+  type ReopenTargetWithLabel,
+  collectReopenTargetsForPlacements,
+  buildReopenConfirmMessage,
+  collectStudentMoveLandingPlacements,
+  removeLecturePendingItemFromStockState,
+  applyStudentEditDraft,
+  applyStudentEdit,
+  resolveRemovedLessonOccurrenceKeyFor,
+  resolveRemovedLessonOccurrenceKeysFor,
+  resolveParentMakeupPlacement,
+  repackTeacherOnlyDesks,
+  type ComputeStudentMoveResult,
+  computeStudentMove,
+  type StudentAbsentMarkLedgers,
+  type ComputeStudentAbsentMarkResult,
+  computeStudentAbsentMark,
+  type ComputeMakeupStockPlacementResult,
+  computeMakeupStockPlacement,
+  CHECKLIST_PREP_BOARD_OPERATIONS,
+  type ComputeTeacherMoveResult,
+  teacherMoveInvolvesStudents,
+  computeTeacherMove,
+  type ComputePendingLowerStudentMoveResult,
+  computePendingLowerStudentMove,
+  collectPendingLowerMoveLandingPlacements,
+} from './boardMoveAbsence'
+export {
+  type MakeupAutoAssignPendingItem,
+  buildMakeupAutoAssignPendingItems,
+  canTeacherHandleStudentSubject,
+  isAutoAssignRuleApplicable,
+  isSubjectCapabilityConstraintApplicable,
+  isLectureOutsideSessionPeriod,
+  isStudentUnavailableAtSlot,
+  resolveTeacherLectureSlotMark,
+  type LessonPatternRuleKey,
+  type LessonPatternOccurrence,
+  resolveLessonPatternWarnings,
+  hasAdjacentSameSubjectLesson,
+  type SubjectDiversityOccurrence,
+  resolveSubjectDiversityWarnings,
+  buildForcedConstraintScoreParts,
+  collectStudentRegularTeacherIds,
+  collectStudentRegularTeacherIdsFromWeeks,
+  buildStudentOccurrencesByDateIndex,
+  shouldWarnRegularTeachersOnly,
+  shouldWarnTwoStudentsPerTeacher,
+  shouldWarnForbiddenPeriod,
+  resolvePairConstraintWarningSeverity,
+  shouldExcludeAutoAssignCandidateByConstraint,
+  clearTeacherAssignment,
+  setScheduleRegistrationTeacherAssignment,
+  shouldProcessStudentScheduleRequest,
+  shouldProcessTeacherAutoAssignRequest,
+  consumeTeacherAutoAssignRequest,
+  consumeStudentScheduleRequest,
+  resolveUnassignRequestMissingAction,
+  enqueueStudentScheduleRequest,
+  consumeStudentScheduleRequestQueue,
+  removeStudentAssignmentsFromSpecialSession,
+  resolveNewlyUnsubmittedSessionStudents,
+  SCHEDULE_VIEW_MOVE_MAX_EXTENSION_WEEKS,
+  checkScheduleViewMoveRangeWithinCap,
+  ensureWeeksCoverDateRange,
+  applyTeacherAutoAssignRequest,
+  reconcileSubmittedTeacherPlacements,
+  resolvePostLectureAutoAssignView,
+} from './boardAutoAssign'
 // コマ時間の定義は slotTimes.ts が正本(配布用共有画面と共通)。ここで再定義しない。
 
 // テンプレモードで BoardGrid に渡す安定した空配列（毎レンダリングの新規 [] を避け memo を効かせる）
@@ -487,68 +604,6 @@ type TemplateHistoryEntry = {
   cells: SlotCell[]
 }
 
-type AutoAssignScorePart = {
-  label: string
-  value: number
-  detail: string
-  applicable?: boolean
-  satisfied?: boolean
-}
-
-export type MakeupAutoAssignPendingItem = {
-  subject: SubjectLabel
-  makeupSourceDate?: string
-  makeupSourceLabel?: string
-  makeupSourceReasonLabel?: string
-}
-
-// 講習・振替の自動割振候補は matchedItem の型だけが異なる。規則評価の共有(下記
-// findBestAutoAssignCandidate)で同一構造を扱うため、共通のジェネリックを正本にする。
-type AutoAssignCandidate<TItem> = {
-  weekIndex: number
-  cell: SlotCell
-  deskIndex: number
-  studentIndex: number
-  desk: DeskCell
-  teacher: TeacherRow
-  matchedItem: TItem
-  scoreVector: number[]
-  scoreParts: AutoAssignScorePart[]
-}
-
-type LectureAutoAssignCandidate = AutoAssignCandidate<LectureStockPendingItem>
-type MakeupAutoAssignCandidate = AutoAssignCandidate<MakeupAutoAssignPendingItem>
-
-type AutoAssignCandidateSearchResult<TItem> = {
-  bestCandidate: AutoAssignCandidate<TItem> | null
-  topCandidates: AutoAssignCandidate<TItem>[]
-  evaluatedCandidateCount: number
-}
-
-type LectureAutoAssignCandidateSearchResult = AutoAssignCandidateSearchResult<LectureStockPendingItem>
-
-// 振替ストック(科目別 raw)を「振るい順(古い origin から・balance 個)」で自動割振の pending items に展開する。
-// 各 item は固定の振替元(makeupSourceDate/Label/ReasonLabel)を持ち、配置で1つ消費するたびに次の origin を使う。
-// 回帰防止: balance を超えて生成しない(= 盤面再計算ベースの残数を超えて置かない保証)。
-export function buildMakeupAutoAssignPendingItems(
-  rawEntries: Array<Pick<MakeupStockEntry,
-    'subject' | 'balance' | 'remainingOriginDates' | 'remainingOriginLabels' | 'remainingOriginReasonLabels' | 'nextOriginDate' | 'nextOriginLabel' | 'nextOriginReasonLabel'>>,
-): MakeupAutoAssignPendingItem[] {
-  const items: MakeupAutoAssignPendingItem[] = []
-  for (const raw of rawEntries) {
-    const count = Math.max(0, raw.balance)
-    for (let index = 0; index < count; index += 1) {
-      items.push({
-        subject: raw.subject as SubjectLabel,
-        makeupSourceDate: raw.remainingOriginDates[index] ?? raw.nextOriginDate ?? undefined,
-        makeupSourceLabel: raw.remainingOriginLabels[index] ?? raw.nextOriginLabel ?? undefined,
-        makeupSourceReasonLabel: raw.remainingOriginReasonLabels[index] ?? raw.nextOriginReasonLabel ?? undefined,
-      })
-    }
-  }
-  return items
-}
-
 type AutoAssignDebugReport = {
   title: string
   // ルール対応率の各行（例: "科目対応講師: 100% (3/3)"）
@@ -556,8 +611,6 @@ type AutoAssignDebugReport = {
   // 割り振れなかったコマ数（0 のときは「割り当て不可」メッセージを出さない）
   unassignedCount: number
 }
-
-type LectureConstraintGroupKey = 'two-students' | 'lesson-limit' | 'lesson-pattern' | 'day-spacing' | 'time-preference' | 'subject-diversity'
 type StockActionModalState =
   | { type: 'lecture'; entryKey: string }
   | { type: 'makeup'; entryKey: string }
@@ -579,312 +632,6 @@ const editableLessonTypes: LessonType[] = ['extra', 'regular', 'makeup', 'specia
 const editableTeacherTypes: TeacherType[] = ['normal', 'substitute', 'outside']
 const interactionLockStorageKey = 'schedule-shared:interaction-lock'
 const interactionLockStaleMs = 5000
-const forcedAutoAssignRuleKeys = new Set<AutoAssignRuleKey>(['forbidFirstPeriod', 'regularTeachersOnly', 'subjectCapableTeachersOnly'])
-const lectureConstraintGroupDefinitions: Array<{ key: LectureConstraintGroupKey; orderKey: AutoAssignRuleKey; ruleKeys: AutoAssignRuleKey[] }> = [
-  { key: 'two-students', orderKey: 'preferTwoStudentsPerTeacher', ruleKeys: ['preferTwoStudentsPerTeacher'] },
-  { key: 'lesson-limit', orderKey: 'maxOneLesson', ruleKeys: ['maxOneLesson', 'maxTwoLessons', 'maxThreeLessons'] },
-  { key: 'lesson-pattern', orderKey: 'allowTwoConsecutiveLessons', ruleKeys: ['allowTwoConsecutiveLessons', 'requireBreakBetweenLessons', 'connectRegularLessons'] },
-  { key: 'day-spacing', orderKey: 'preferDateConcentration', ruleKeys: ['preferDateConcentration', 'preferNextDayOrLater'] },
-  { key: 'time-preference', orderKey: 'preferLateAfternoon', ruleKeys: ['preferLateAfternoon'] },
-  { key: 'subject-diversity', orderKey: 'diversifySubjects', ruleKeys: ['diversifySubjects'] },
-]
-const gradeCeilingOrder: Record<GradeCeiling, number> = { 小: 1, 中: 2, 高1: 3, 高2: 4, 高3: 5 }
-
-function resolveGradeCeiling(grade: GradeLabel): GradeCeiling {
-  if (grade.startsWith('小')) return '小'
-  if (grade.startsWith('中')) return '中'
-  return grade as GradeCeiling
-}
-
-export function canTeacherHandleStudentSubject(teacher: TeacherRow, subject: SubjectLabel, grade: GradeLabel) {
-  const studentGradeCeiling = resolveGradeCeiling(grade)
-  return teacher.subjectCapabilities.some((capability) => (
-    (
-      capability.subject === subject
-      || ((capability.subject === '数' || capability.subject === '算') && (subject === '数' || subject === '算'))
-      || (subject === '算国' && (capability.subject === '国' || capability.subject === '数' || capability.subject === '算'))
-      || (subject === '理社' && (capability.subject === '理' || capability.subject === '社'))
-      || ((subject === '生' || subject === '物' || subject === '化') && capability.subject === '理')
-    )
-    && gradeCeilingOrder[capability.maxGrade] >= gradeCeilingOrder[studentGradeCeiling]
-  ))
-}
-
-function matchesAutoAssignTarget(target: AutoAssignTarget, studentId: string, studentGrade: GradeLabel) {
-  if (target.type === 'all') return true
-  if (target.type === 'grade') return target.grade === studentGrade
-  return target.studentIds.includes(studentId)
-}
-
-// 非表示ルール（登校日集約/分散）は対象設定が残っていても適用しない（画面から外せないため）。
-export function isAutoAssignRuleApplicable(rule: AutoAssignRuleRow | undefined, studentId: string, studentGrade: GradeLabel) {
-  if (!rule || isHiddenAutoAssignRule(rule.key) || rule.targets.length === 0) return false
-  if (rule.excludeTargets.some((target) => matchesAutoAssignTarget(target, studentId, studentGrade))) return false
-  return rule.targets.some((target) => matchesAutoAssignTarget(target, studentId, studentGrade))
-}
-
-// 性能最適化(挙動不変): isApplicable は isAutoAssignRuleApplicable と同値のメモ化版を注入するための引数。
-// 既定値は従来の直接呼び出しで、判定結果は注入有無で変わらない。
-export function isSubjectCapabilityConstraintApplicable(autoAssignRuleByKey: Map<AutoAssignRuleKey, AutoAssignRuleRow>, studentId: string, studentGrade: GradeLabel, isApplicable: typeof isAutoAssignRuleApplicable = isAutoAssignRuleApplicable) {
-  return isApplicable(autoAssignRuleByKey.get('subjectCapableTeachersOnly'), studentId, studentGrade)
-}
-
-// 講習(special)が講習期間外のコマに置かれているか(絶対制約「講習期間内割振」の違反判定)。
-export function isLectureOutsideSessionPeriod(dateKey: string, session: { startDate: string; endDate: string } | null | undefined): boolean {
-  if (!session) return false
-  return dateKey < session.startDate || dateKey > session.endDate
-}
-
-// 生徒の出席不可コマに授業が置かれているか(絶対制約「出席可能コマのみ」の違反判定)。slotKey = `${dateKey}_${slotNumber}`。
-export function isStudentUnavailableAtSlot(unavailableSlots: Set<string> | null | undefined, slotKey: string): boolean {
-  return Boolean(unavailableSlots?.has(slotKey))
-}
-
-// 講習コマの講師選択セレクターに付ける出席可否記号(オーナー要望 2026-07-09・全教室)。
-// そのコマの日が講習期間内(いずれかの specialSession の [startDate,endDate] に含まれる)で、
-// かつその講師が出席不可コマを提出済み(countSubmitted=true)のときのみ記号を返す:
-//   - 出席可能(その slot が unavailableSlots に無い) → '○'
-//   - 出席不可(その slot が unavailableSlots に有る) → '×'
-// 未提出(teacherInputs 無し / countSubmitted=false)や講習期間外は '' (記号なし)。
-// 講習期間は重複不可(spec A3)なので該当セッションは高々1つ。slotKey = `${dateKey}_${slotNumber}`。
-export function resolveTeacherLectureSlotMark(params: {
-  specialSessions: SpecialSessionRow[]
-  teacherId: string
-  dateKey: string
-  slotNumber: number
-}): '○' | '×' | '' {
-  const { specialSessions, teacherId, dateKey, slotNumber } = params
-  const session = specialSessions.find((entry) => !isLectureOutsideSessionPeriod(dateKey, entry))
-  if (!session) return ''
-  const input = session.teacherInputs[teacherId]
-  if (!input || !input.countSubmitted) return ''
-  const slotKey = `${dateKey}_${slotNumber}`
-  // 実効不可で判定する: 「出席可能に変更」(reopenedSlots・黄色)済みのコマは ○(可能)扱い(2026-07-18)。
-  return resolveEffectiveUnavailableSlots(input).includes(slotKey) ? '×' : '○'
-}
-
-// ==== 「後から出席可能に変更」(黄色コマ・2026-07-18 講師K要望) ====
-// 生徒の配置/移動/入替/手動追加/日程表D&Dが「実効不可コマ」に着地するとき、確認ダイアログで承認を取り、
-// 承認されたコマを reopenedSlots(出席可能に変更)へラチェット追記するための純関数群。
-// 判定は必ず実効不可(unavailableSlots − reopenedSlots)の集合で行う(変換済みコマは再確認しない)。
-
-export type ReopenPlacementCheck = {
-  managedStudentId: string | null | undefined
-  displayName: string
-  dateKey: string
-  slotNumber: number
-}
-
-export type ReopenTargetWithLabel = ReopenSlotTarget & { displayName: string; dateKey: string; slotNumber: number }
-
-// 着地コマの一覧から「黄色化(=確認)が必要」なものを抽出する。studentUnavailableSlotsById は実効不可の集合。
-export function collectReopenTargetsForPlacements(params: {
-  placements: ReopenPlacementCheck[]
-  studentUnavailableSlotsById: Map<string, Set<string>>
-}): ReopenTargetWithLabel[] {
-  const results: ReopenTargetWithLabel[] = []
-  const seen = new Set<string>()
-  for (const placement of params.placements) {
-    if (!placement.managedStudentId) continue
-    const slotKey = `${placement.dateKey}_${placement.slotNumber}`
-    if (!params.studentUnavailableSlotsById.get(placement.managedStudentId)?.has(slotKey)) continue
-    const dedupeKey = `${placement.managedStudentId}|${slotKey}`
-    if (seen.has(dedupeKey)) continue
-    seen.add(dedupeKey)
-    results.push({
-      personType: 'student',
-      personId: placement.managedStudentId,
-      slotKey,
-      displayName: placement.displayName,
-      dateKey: placement.dateKey,
-      slotNumber: placement.slotNumber,
-    })
-  }
-  return results
-}
-
-export function buildReopenConfirmMessage(targets: Array<Pick<ReopenTargetWithLabel, 'displayName' | 'dateKey' | 'slotNumber'>>): string {
-  const formatSlotLabel = (dateKey: string, slotNumber: number) => {
-    const [, month, day] = dateKey.split('-')
-    return `${Number(month)}/${Number(day)} ${slotNumber}限`
-  }
-  const labels = targets.map((target) => `${target.displayName}: ${formatSlotLabel(target.dateKey, target.slotNumber)}`)
-  // 2 行（オーナー指示 2026-10-25）。戻せない注意だけは残す。
-  return `出席不可で提出されたコマへの配置です（${labels.join('、')}）。\nこのコマを「出席可能(黄色)」に変えて配置しますか？（不可には戻せません）`
-}
-
-// 移動/入れ替えの着地コマを列挙する(移動生徒→移動先、入れ替え相手→移動元)。
-// computeStudentMove の分岐・順序は変更しない(回帰防止)。着地が「今いるコマと同じ」場合は対象外
-// (既存配置の置き直しで確認を出さない=リリース時の既存配置は自動変換しない・オーナー確定 2026-07-18)。
-export function collectStudentMoveLandingPlacements(params: {
-  weeks: SlotCell[][]
-  cells: SlotCell[]
-  movingStudentId: string
-  cellId: string
-  deskIndex: number
-  studentIndex: number
-  managedStudentByAnyName: Map<string, StudentRow>
-  resolveBoardStudentDisplayName: (name: string) => string
-  /** 移動元として選んだ席（同じ id の授業が 2 つあっても選んだ方の着地で確認する・findStudentMoveSource）。 */
-  sourceSeat?: StudentMoveSourceSeat | null
-}): ReopenPlacementCheck[] {
-  const { weeks, cells, movingStudentId, cellId, deskIndex, studentIndex, managedStudentByAnyName, resolveBoardStudentDisplayName } = params
-  const targetCell = cells.find((cell) => cell.id === cellId)
-  if (!targetCell) return []
-
-  const resolveManagedId = (entry: StudentEntry): string | null => {
-    if (entry.managedStudentId) return entry.managedStudentId
-    const byName = managedStudentByAnyName.get(entry.name) ?? managedStudentByAnyName.get(resolveBoardStudentDisplayName(entry.name))
-    return byName?.id ?? null
-  }
-
-  // 移動元は computeStudentMove と同じ権威関数で決める（選んだ席・無ければ id で最初の授業）。
-  const movingSource = findStudentMoveSource(weeks.flat(), movingStudentId, params.sourceSeat)
-  const movingEntry: StudentEntry | null = movingSource?.student ?? null
-  const sourceCell: SlotCell | null = movingSource?.cell ?? null
-
-  const placements: ReopenPlacementCheck[] = []
-  const isSameSlot = (left: SlotCell | null, right: SlotCell) => Boolean(left && left.dateKey === right.dateKey && left.slotNumber === right.slotNumber)
-  if (movingEntry && !isSameSlot(sourceCell, targetCell)) {
-    placements.push({
-      managedStudentId: resolveManagedId(movingEntry),
-      displayName: resolveBoardStudentDisplayName(movingEntry.name),
-      dateKey: targetCell.dateKey,
-      slotNumber: targetCell.slotNumber,
-    })
-  }
-  const swapPartner = targetCell.desks[deskIndex]?.lesson?.studentSlots[studentIndex] ?? null
-  if (swapPartner && swapPartner.id !== movingStudentId && sourceCell && !isSameSlot(sourceCell, targetCell)) {
-    placements.push({
-      managedStudentId: resolveManagedId(swapPartner),
-      displayName: resolveBoardStudentDisplayName(swapPartner.name),
-      dateKey: sourceCell.dateKey,
-      slotNumber: sourceCell.slotNumber,
-    })
-  }
-  return placements
-}
-
-export type LessonPatternRuleKey = 'allowTwoConsecutiveLessons' | 'requireBreakBetweenLessons' | 'connectRegularLessons'
-export type LessonPatternOccurrence = { occurrenceKey: string; slotNumber: number; lessonType: LessonType }
-
-// 授業パターン系ルール(2コマ連続 / 一コマ空け / 通常連結)の違反占有コマを算出する純粋関数。
-// executeMoveStudent 同様、巨大な警告 useMemo のインライン判定を挙動不変で切り出してテスト可能にする。
-// 戻り値 = 警告対象 occurrenceKey の配列(空=違反なし)。同日2コマ未満は常に空(回帰: 一コマだけなら一コマ空け違反を出さない)。
-export function resolveLessonPatternWarnings(sameDayOccurrences: LessonPatternOccurrence[], ruleKey: LessonPatternRuleKey): string[] {
-  if (sameDayOccurrences.length < 2) return []
-
-  const occurrencesWithAdjacentLesson = sameDayOccurrences.filter((entry) => sameDayOccurrences.some((other) => entry.occurrenceKey !== other.occurrenceKey && Math.abs(entry.slotNumber - other.slotNumber) === 1))
-  const occurrencesWithOneSlotBreak = sameDayOccurrences.filter((entry) => sameDayOccurrences.some((other) => entry.occurrenceKey !== other.occurrenceKey && Math.abs(entry.slotNumber - other.slotNumber) === 2))
-  const occurrencesAdjacentToRegularLesson = sameDayOccurrences.filter((entry) => sameDayOccurrences.some((other) => entry.occurrenceKey !== other.occurrenceKey && other.lessonType === 'regular' && Math.abs(entry.slotNumber - other.slotNumber) === 1))
-
-  if (ruleKey === 'allowTwoConsecutiveLessons' && occurrencesWithAdjacentLesson.length === 0) {
-    return sameDayOccurrences.map((entry) => entry.occurrenceKey)
-  }
-  if (ruleKey === 'requireBreakBetweenLessons') {
-    if (occurrencesWithAdjacentLesson.length > 0) {
-      return occurrencesWithAdjacentLesson.map((entry) => entry.occurrenceKey)
-    }
-    if (occurrencesWithOneSlotBreak.length === 0) {
-      return sameDayOccurrences.map((entry) => entry.occurrenceKey)
-    }
-  }
-  if (ruleKey === 'connectRegularLessons' && occurrencesAdjacentToRegularLesson.length === 0) {
-    return sameDayOccurrences.map((entry) => entry.occurrenceKey)
-  }
-  return []
-}
-
-// 科目分散ルール(diversifySubjects): 同日の隣接コマ(±1時限)に同じ科目の授業(通常・講習・振替を問わず)があるか。
-// 自動割振スコアで「隣接同一科目」の候補を不利にするための純粋判定。
-export function hasAdjacentSameSubjectLesson(
-  existingLessons: Array<{ slotNumber: number; subject: SubjectLabel }>,
-  slotNumber: number,
-  subject: SubjectLabel,
-): boolean {
-  return existingLessons.some((lesson) => Math.abs(lesson.slotNumber - slotNumber) === 1 && lesson.subject === subject)
-}
-
-export type SubjectDiversityOccurrence = { occurrenceKey: string; slotNumber: number; lessonType: LessonType; subject: SubjectLabel }
-
-// 科目分散ルールの違反占有コマを算出する純粋関数(盤面警告用)。
-// 隣接(±1時限)に同一科目の授業(通常含む)があるコマのうち、割振り対象(通常授業以外)だけを警告する。
-// 通常授業はコマ表テンプレ由来の固定配置のため違反扱いしない(指定時限禁止・通常講師のみと同じ扱い)。
-export function resolveSubjectDiversityWarnings(sameDayOccurrences: SubjectDiversityOccurrence[]): string[] {
-  if (sameDayOccurrences.length < 2) return []
-  return sameDayOccurrences
-    .filter((entry) => entry.lessonType !== 'regular')
-    .filter((entry) => sameDayOccurrences.some((other) => (
-      other.occurrenceKey !== entry.occurrenceKey
-      && other.subject === entry.subject
-      && Math.abs(other.slotNumber - entry.slotNumber) === 1
-    )))
-    .map((entry) => entry.occurrenceKey)
-}
-
-function compareScoreVectors(left: number[], right: number[]) {
-  const length = Math.max(left.length, right.length)
-  for (let index = 0; index < length; index += 1) {
-    const difference = (right[index] ?? 0) - (left[index] ?? 0)
-    if (difference !== 0) return difference
-  }
-  return 0
-}
-
-export function buildForcedConstraintScoreParts(params: {
-  firstPeriodRuleApplied: boolean
-  firstPeriodPreferred: boolean
-  subjectCapableRuleApplied: boolean
-  subjectCapablePreferred: boolean
-  regularTeacherRuleApplied: boolean
-  regularTeacherPreferred: boolean
-}) {
-  const forcedScores = [
-    params.firstPeriodPreferred ? 1 : 0,
-    params.subjectCapablePreferred ? 1 : 0,
-    params.regularTeacherPreferred ? 1 : 0,
-  ]
-  return [
-    {
-      label: '絶対事項合計',
-      value: forcedScores.reduce((total, score) => total + score, 0),
-      detail: '指定時限回避・科目対応・通常担当講師の合計',
-    },
-    {
-      // ⑧: デバッグレポート集計ラベル(autoAssignDebugLabelOrder)と一致させる（旧「1限回避」）。
-      label: '指定時限回避',
-      value: forcedScores[0] ?? 0,
-      detail: !params.firstPeriodRuleApplied ? '対象ルールなし' : params.firstPeriodPreferred ? '満たす' : '指定時限のため優先度低め',
-      applicable: params.firstPeriodRuleApplied,
-      satisfied: params.firstPeriodRuleApplied ? params.firstPeriodPreferred : false,
-    },
-    {
-      label: '科目対応講師',
-      value: forcedScores[1] ?? 0,
-      detail: !params.subjectCapableRuleApplied ? '対象ルールなし' : params.subjectCapablePreferred ? '満たす' : '科目対応外のため優先度低め',
-      applicable: params.subjectCapableRuleApplied,
-      satisfied: params.subjectCapableRuleApplied ? params.subjectCapablePreferred : false,
-    },
-    {
-      label: '通常担当講師',
-      value: forcedScores[2] ?? 0,
-      detail: !params.regularTeacherRuleApplied ? '対象ルールなし' : params.regularTeacherPreferred ? '満たす' : '通常担当外',
-      applicable: params.regularTeacherRuleApplied,
-      satisfied: params.regularTeacherRuleApplied ? params.regularTeacherPreferred : false,
-    },
-  ]
-}
-
-function compareAutoAssignCandidateOrder<T extends { scoreVector: number[]; cell: SlotCell; deskIndex: number; studentIndex: number }>(left: T, right: T) {
-  const scoreCompare = compareScoreVectors(left.scoreVector, right.scoreVector)
-  if (scoreCompare !== 0) return scoreCompare
-
-  const dateCompare = left.cell.dateKey.localeCompare(right.cell.dateKey)
-  if (dateCompare !== 0) return dateCompare
-  if (left.cell.slotNumber !== right.cell.slotNumber) return left.cell.slotNumber - right.cell.slotNumber
-  if (left.deskIndex !== right.deskIndex) return left.deskIndex - right.deskIndex
-  return left.studentIndex - right.studentIndex
-}
 
 function createInteractionLockToken(surface: InteractionSurface) {
   return `${surface}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -942,16 +689,6 @@ function getInteractionSurfaceLabel(surface: InteractionSurface) {
   if (surface === 'student') return '生徒日程表'
   if (surface === 'teacher') return '講師日程表'
   return 'コマ表'
-}
-
-function resolveLectureConstraintGroupOrder(rules: AutoAssignRuleRow[]) {
-  return lectureConstraintGroupDefinitions
-    .map((group) => {
-      const orderIndex = rules.findIndex((rule) => rule.key === group.orderKey)
-      // 新ルール追加(例: 科目分散)より前に保存された rules 配列にキーが無い場合は最下位に置く(-1 だと最上位に化けるため)。
-      return { ...group, orderIndex: orderIndex < 0 ? Number.MAX_SAFE_INTEGER : orderIndex }
-    })
-    .sort((left, right) => left.orderIndex - right.orderIndex)
 }
 
 function formatWeekScheduleTitle(cells: Array<{ dateKey: string }>) {
@@ -1130,335 +867,6 @@ function writeStoredScheduleRange(viewType: 'student' | 'teacher', range: Schedu
   }
 }
 
-// 「通常講師のみ」ルール用: 与えた通常授業(年度で絞り込み済を想定)から、その生徒の担当講師IDを曜日問わず集める。
-// spec-auto-assign-rules ⑧「通常講師のみ＝その生徒の通常授業担当講師だけに制限」。曜日で絞らないため、
-// 講習が通常授業と別曜日でも その生徒の通常授業担当講師なら対象になる(旧:曜日限定で別曜日だと空集合→無効化していた回帰の修正)。
-export function collectStudentRegularTeacherIds(lessons: RegularLessonRow[], studentId: string, dateKey: string): Set<string> {
-  const teacherIds = new Set<string>()
-  for (const lesson of lessons) {
-    if (lesson.student1Id === studentId && isRegularLessonParticipantActiveOnDate(lesson, dateKey)) teacherIds.add(lesson.teacherId)
-    if (lesson.student2Id === studentId && isRegularLessonParticipantActiveOnDate(lesson, dateKey)) teacherIds.add(lesson.teacherId)
-  }
-  return teacherIds
-}
-
-// 「通常講師のみ」ルール用(回帰修正 2026-06-22): その生徒の通常授業担当講師を「実際の盤面」から特定する。
-// 自動割振が探索する盤面(persisted/テンプレ反映済)は、基本データの通常授業を編集した後でも盤面に保持された
-// 構成＝ユーザーが見ている『テンプレでの組み合わせ』を反映する。ライブ regularLessons 配列だけで判定すると
-// 盤面と食い違い、別曜日の講習がその生徒の通常講師に割り振られない(スコア加点されない)不具合があった。
-// 盤面の通常授業スロット(lessonType==='regular')でその生徒が座っているデスクの担当講師IDを集める。
-// 生徒の同定・講師IDの解決は呼び出し側の関数を注入し、自動割振の他処理と同一の判定にする。
-export function collectStudentRegularTeacherIdsFromWeeks(
-  weeks: SlotCell[][],
-  studentKey: string,
-  resolveStudentKey: (student: StudentEntry) => string,
-  resolveDeskTeacherId: (desk: DeskCell, dateKey: string) => string | null,
-): Set<string> {
-  const teacherIds = new Set<string>()
-  for (const week of weeks) {
-    for (const cell of week) {
-      for (let deskIndex = 0; deskIndex < cell.desks.length; deskIndex += 1) {
-        const desk = cell.desks[deskIndex]
-        const studentSlots = desk.lesson?.studentSlots ?? []
-        let matched = false
-        for (let studentIndex = 0; studentIndex < studentSlots.length; studentIndex += 1) {
-          const student = studentSlots[studentIndex]
-          if (!student || student.lessonType !== 'regular') continue
-          if (resolveStudentKey(student) !== studentKey) continue
-          matched = true
-          break
-        }
-        if (!matched) continue
-        const teacherId = resolveDeskTeacherId(desk, cell.dateKey)
-        if (teacherId) teacherIds.add(teacherId)
-      }
-    }
-  }
-  return teacherIds
-}
-
-export function removeLecturePendingItemFromStockState(params: {
-  manualLectureStockCounts: LectureStockCountMap
-  manualLectureStockOrigins: Record<string, ManualLectureStockOrigin[]>
-  item: {
-    stockKey: string
-    source: 'session' | 'manual'
-    sessionId?: string
-    originDateKey?: string
-    originSlotNumber?: number
-  }
-}) {
-  const { manualLectureStockCounts, manualLectureStockOrigins, item } = params
-  const nextManualLectureStockCounts = item.source === 'session'
-    ? appendLectureStockCount(manualLectureStockCounts, item.stockKey, -1)
-    : removeLectureStockCount(manualLectureStockCounts, item.stockKey)
-  const nextManualLectureStockOrigins = item.source === 'manual'
-    ? (item.sessionId
-      ? removeManualLectureStockOrigin(manualLectureStockOrigins, item.stockKey, {
-          sessionId: item.sessionId,
-          originDateKey: item.originDateKey,
-          originSlotNumber: item.originSlotNumber,
-        })
-      : removeManualLectureStockOrigin(manualLectureStockOrigins, item.stockKey))
-    : cloneManualLectureStockOrigins(manualLectureStockOrigins)
-
-  return {
-    nextManualLectureStockCounts,
-    nextManualLectureStockOrigins,
-  }
-}
-
-// 生徒メニュー「編集」の確定で、置いてある生徒を書き換える(純関数・handleConfirmEdit の本体)。
-// INV-06（2026-10-27 オーナー確定 案1・日大前校 室長報告「休みにしても未消化に入らない」）:
-//   編集は区分を書き換えるだけで振替元を付けないため、印の無い振替元なしの振替は「未消化を 1 コマ使った」と数えられ
-//   (consumeOriginDates の対応の取れない使用数)、後で休んで未消化へ入った 1 件を黙って相殺していた
-//   (実例: 6/8・6/10 の科目の入れ替えを編集で振替にした生徒)。未消化を使う振替は未消化一覧から置く経路がある。
-//   ★振替以外 → 振替 のときだけ専用の印 editedToMakeup を付ける(isStockNeutralEditedMakeup が消化から外す)。
-//   ★manualAdded は使わない(regression-reviewer 2026-10-27): 流用すると手打ちの警告・格納不可・削除で回数を減らさない・
-//   休日設定で時限つき返却(テンプレの自動発生と畳まれず誤増)・同日移動で手置きの通常に化ける、まで持ち込む。
-//   既に振替のコマ(在庫由来・移動由来)の編集では付けない(付けると在庫由来が消化を外れて誤増)。既存データは書き換えない。
-export function applyStudentEditDraft(
-  student: StudentEntry,
-  draft: { subject: SubjectLabel; lessonType: LessonType; teacherType: TeacherType; noteSuffix: string },
-  /** 出自の印を付ける（機能フラグ templateDiffApply の教室だけ true・OFF は保存データに印を入れない＝regression-reviewer 要修正 A）。 */
-  options: { stampOrigin?: boolean } = {},
-): StudentEntry {
-  const becomesMakeup = draft.lessonType === 'makeup' && student.lessonType !== 'makeup'
-  // 出自の印（spec-template-conflict-v2 §9-11・regression-reviewer 重大-2）: 科目・授業時間・区分を手で変えた授業は手入力（青字・テンプレ反映で残る）。
-  // 授業時間は両側を同じ正規化（resolveLessonMinutesNoteSuffix）で比べる＝何も変えずに確定しただけでは印を変えない。
-  const changedByHand = draft.subject !== student.subject
-    || draft.lessonType !== student.lessonType
-    || (resolveLessonMinutesNoteSuffix(draft.lessonType, draft.noteSuffix) ?? '') !== (resolveLessonMinutesNoteSuffix(student.lessonType, student.noteSuffix) ?? '')
-  return {
-    ...student,
-    subject: draft.subject,
-    lessonType: draft.lessonType,
-    teacherType: draft.teacherType,
-    // 編集からも振替の授業時間を変更できる(追加でだけ選べて後から直せない非対称を作らない)。
-    // 講習は呼び出し側(handleConfirmEdit)で「コマ表から編集できません」と弾いているため、ここには来ない。
-    noteSuffix: resolveLessonMinutesNoteSuffix(draft.lessonType, draft.noteSuffix),
-    ...(becomesMakeup ? { editedToMakeup: true } : {}),
-    ...(options.stampOrigin && changedByHand ? { origin: 'manual' as const } : {}),
-  }
-}
-
-// 「編集」の確定で、盤面の生徒と抑止の台帳をまとめて決める(純関数・handleConfirmEdit の本体)。
-// INV-03／INV-06（2026-10-27 オーナー確定）: テンプレの通常授業を編集で振替にすると区分が通常でなくなり、以後の削除・格納・休み・移動が
-//   通常授業の抑止キー(resolveSuppressedRegularLessonOccurrenceKey は通常だけを見る)を積まない。盤面は読み込みのたびにテンプレと
-//   突き合わせ直される(remergeBoardWeeksWithManagedData)ので、振替のコマが席を空けると**元の通常授業が戻って二重になっていた**。
-//   ★振替にした時点で元の授業の抑止キーを積む(同日移動で既に積まれていれば何もしない)。
-//   ★科目も変えたときは、元の科目の振替(その日・その時限)も抑止する。未消化は**その時コマ表に入っていた科目**で数える(オーナー確定)＝
-//     休日設定で元の科目の自動発生(テンプレ由来)まで立つと 1 コマが 2 件になるため。
-//   ★振替 → 通常 へ編集し直したら、ここで積んだ分だけ外して印を消す(同日移動など他の操作が積んだ抑止は外さない)。
-//   既存データ(この印を持たない振替)は書き換えない。
-export function applyStudentEdit(params: {
-  student: StudentEntry
-  draft: { subject: SubjectLabel; lessonType: LessonType; teacherType: TeacherType; noteSuffix: string }
-  cellDateKey: string
-  cellSlotNumber: number
-  suppressedRegularLessonOccurrences: string[]
-  suppressedMakeupOrigins: MakeupOriginMap
-  resolveStockId: (student: StudentEntry) => string
-  /** 出自の印を付ける（機能フラグ templateDiffApply の教室だけ true）。 */
-  stampOrigin?: boolean
-}): { student: StudentEntry; suppressedRegularLessonOccurrences: string[]; suppressedMakeupOrigins: MakeupOriginMap } {
-  const { student: previous, cellDateKey, cellSlotNumber, resolveStockId } = params
-  let suppressedRegularLessonOccurrences = params.suppressedRegularLessonOccurrences
-  let suppressedMakeupOrigins = params.suppressedMakeupOrigins
-  const next = applyStudentEditDraft(previous, params.draft, { stampOrigin: params.stampOrigin })
-
-  // ★振替だけでなく増コマへ変えたときも積む（増コマもテンプレに従う授業ではない＝席が空けば元の授業が湧く・regression-reviewer 中-1 の兄弟）。
-  const leavesTemplateLesson = next.lessonType === 'makeup' || next.lessonType === 'extra'
-  if (leavesTemplateLesson && previous.lessonType === 'regular' && !previous.manualAdded) {
-    // 元の授業の日付・時限は同日移動の元を優先する(collectClearedDayMakeupSuppressions と同じ規則＝テンプレ上の時限)。
-    const original: EditedFromRegular = {
-      subject: previous.subject,
-      dateKey: previous.sameDayMoveSourceDate ?? cellDateKey,
-      slotNumber: parseOriginSlotNumberFromLabel(previous.sameDayMoveSourceLabel) ?? cellSlotNumber,
-    }
-    // キーは権威関数 resolveSuppressedRegularLessonOccurrenceKeys（1 本目＝今の科目・buildManagedOccurrenceKey(previous, …) と同じ）。
-    // INV-12（2026-11-07）: 先に「編集」で科目だけ変えていた（数→国）テンプレの授業は、2 本目＝テンプレの科目（数）のキーも積む。
-    //   今の科目のキーだけだと、振替にしたコマが席を空けた後の再マージで元の机にテンプレの生徒（数）が戻る。フラグ ON（stampOrigin）も同じ 2 本（2026-11-07 オーナー決定・§4-1-2）。
-    const [occurrenceKey, templateOccurrenceKey] = resolveSuppressedRegularLessonOccurrenceKeys(previous, original.dateKey, original.slotNumber, { templateOriginRules: Boolean(params.stampOrigin) })
-    if (occurrenceKey && !suppressedRegularLessonOccurrences.includes(occurrenceKey)) {
-      suppressedRegularLessonOccurrences = appendSuppressedRegularLessonOccurrence(suppressedRegularLessonOccurrences, occurrenceKey)
-      original.addedOccurrenceKey = occurrenceKey
-    }
-    if (templateOccurrenceKey && !suppressedRegularLessonOccurrences.includes(templateOccurrenceKey)) {
-      suppressedRegularLessonOccurrences = appendSuppressedRegularLessonOccurrence(suppressedRegularLessonOccurrences, templateOccurrenceKey)
-      original.addedTemplateOccurrenceKey = templateOccurrenceKey
-    }
-    if (next.subject !== previous.subject) {
-      const stockKey = buildMakeupStockKey(resolveStockId(previous), previous.subject)
-      suppressedMakeupOrigins = appendMakeupOrigin(suppressedMakeupOrigins, stockKey, original.dateKey, original.slotNumber)
-      original.addedMakeupSuppressionKey = stockKey
-    }
-    return { student: { ...next, editedFromRegular: original }, suppressedRegularLessonOccurrences, suppressedMakeupOrigins }
-  }
-
-  // ★外すのは「→ 通常」で、しかも**元の授業の日付・時限にいるまま**のときだけ（regression-reviewer 中-1・中-2）。
-  //   振替 ⇄ 増コマの付け替えでは外さない（どちらもテンプレの授業ではない）。別の日・別の時限へ動かした後の「→ 通常」でも外さない
-  //   （元の日には授業が無いまま＝通常授業を別の日へ動かしたときに移動の抑止が残るのと同じ）。
-  const original = previous.editedFromRegular
-  //   元の場所の通常授業に戻れば、科目が違っても席の合流でテンプレの授業と同じ 1 件になる（通常授業の科目だけを編集したときと同じ）。
-  //   ★抑止キーを残すと合流先のテンプレ授業が消え、通常授業（印なし）は突き合わせで落ちる＝生徒が消える（誤減）ので必ず外す。
-  const backInPlace = Boolean(original)
-    && !previous.makeupSourceDate
-    && original!.dateKey === (previous.sameDayMoveSourceDate ?? cellDateKey)
-    && (previous.sameDayMoveSourceDate ? true : original!.slotNumber === cellSlotNumber)
-  if (original && previous.lessonType !== 'regular' && next.lessonType === 'regular' && backInPlace) {
-    if (original.addedOccurrenceKey) {
-      suppressedRegularLessonOccurrences = removeSuppressedRegularLessonOccurrence(suppressedRegularLessonOccurrences, original.addedOccurrenceKey)
-    }
-    if (original.addedTemplateOccurrenceKey) {
-      suppressedRegularLessonOccurrences = removeSuppressedRegularLessonOccurrence(suppressedRegularLessonOccurrences, original.addedTemplateOccurrenceKey)
-    }
-    // 元の科目の振替の抑止は、科目も元に戻したときだけ外す（違う科目のままなら未消化はその科目で数える＝オーナー確定。残しても
-    // 元の科目の通常授業がその日に戻れば休日の返却は時限なしで畳まれるので害は無い）。
-    if (original.addedMakeupSuppressionKey && next.subject === original.subject) {
-      suppressedMakeupOrigins = removeMakeupOrigin(suppressedMakeupOrigins, original.addedMakeupSuppressionKey, original.dateKey, original.slotNumber)
-    }
-    const { editedToMakeup: _editedToMakeup, editedFromRegular: _editedFromRegular, ...rest } = next
-    return { student: rest, suppressedRegularLessonOccurrences, suppressedMakeupOrigins }
-  }
-
-  // INV-06（2026-11-07・オーナー確定「その時コマ表に入っていた科目で数える」・spec-template-conflict-v2 §4-1-2）: テンプレの通常授業の科目だけを
-  //   編集した（通常 → 通常・数→国）ときも、上の「→ 振替」と同じく**テンプレの科目の振替**（その日・その時限）を抑止する。抑止しないと、後でその日を
-  //   休日にしたとき、席の授業（国）の返却とテンプレ行（数）の休日の自動発生が重なり 1 コマが 2 件になる（休みにしてから休日にしたときも 国 と 数）。
-  //   テンプレの科目は授業 ID から読む（resolveTemplateLessonSubjectFromId・抑止キーの権威関数と同じ）。時限は同じ日の中で動かした授業なら元の時限
-  //   （上の「→ 振替」・collectClearedDayMakeupSuppressions と同じ）。規則は「編集の後の科目がテンプレの科目と違えば、その抑止が 1 件ある」:
-  //   違う科目へ変えたとき無ければ積み（同じ抑止を 2 件にしない・この修正より前に編集した授業も次の編集で揃う）、テンプレの科目へ戻したら 1 件外す（数→国→数）。
-  //   フラグ ON／OFF とも同じ。編集しないままの既存の保存データは書き換えない。
-  if (previous.lessonType === 'regular' && next.lessonType === 'regular' && !previous.manualAdded && next.subject !== previous.subject) {
-    // 在庫キー・日付・時限は外す操作の ensureTemplateSubjectMakeupSuppression と同じ権威関数 resolveTemplateSubjectMakeupOrigin（2026-11-07・積んだ抑止を同じ形で外す）。
-    const templateOrigin = resolveTemplateSubjectMakeupOrigin(previous, cellDateKey, cellSlotNumber, resolveStockId)
-    if (templateOrigin) {
-      const { templateSubject, stockKey, dateKey: originDateKey, slotNumber: originSlotNumber } = templateOrigin
-      const alreadySuppressed = (suppressedMakeupOrigins[stockKey] ?? []).some((origin) => origin.dateKey === originDateKey && origin.slotNumber === originSlotNumber)
-      if (next.subject !== templateSubject && !alreadySuppressed) {
-        suppressedMakeupOrigins = appendMakeupOrigin(suppressedMakeupOrigins, stockKey, originDateKey, originSlotNumber)
-      } else if (next.subject === templateSubject && alreadySuppressed) {
-        suppressedMakeupOrigins = removeMakeupOrigin(suppressedMakeupOrigins, stockKey, originDateKey, originSlotNumber)
-      }
-    }
-  }
-
-  return { student: next, suppressedRegularLessonOccurrences, suppressedMakeupOrigins }
-}
-
-// spec-lecture-stock §6 / spec-schedule-pdf §D: ストック由来(session)講習の配置時、提出された授業時間を
-// 盤面コマの noteSuffix('60'/'45'/'') として持たせ、日程表にも反映できるようにする。未設定=90='' 。
-function resolveSessionLectureNoteSuffix(specialSessions: SpecialSessionRow[], sessionId: string | undefined, studentId: string | undefined, subject: string): string {
-  if (!sessionId || !studentId) return ''
-  const session = specialSessions.find((entry) => entry.id === sessionId)
-  const minutes = resolveLectureSubjectDuration(session?.studentInputs[studentId], subject)
-  return minutes === 60 ? '60' : minutes === 45 ? '45' : ''
-}
-
-function buildDatePriorityScore(dateKey: string) {
-  return 99999999 - Number(dateKey.replace(/-/g, ''))
-}
-
-function buildDateSpacingRegularityScore(dateKeys: string[]) {
-  const uniqueDateKeys = Array.from(new Set(dateKeys)).sort()
-  if (uniqueDateKeys.length <= 1) return 1
-  if (uniqueDateKeys.length === 2) return 2
-
-  const gaps = uniqueDateKeys.slice(1).map((dateKey, index) => {
-    const current = parseDateKey(dateKey)
-    const previous = parseDateKey(uniqueDateKeys[index] ?? dateKey)
-    return Math.round((current.getTime() - previous.getTime()) / 86400000)
-  })
-  const averageGap = gaps.reduce((total, gap) => total + gap, 0) / gaps.length
-  const deviation = gaps.reduce((total, gap) => total + Math.abs(gap - averageGap), 0) / gaps.length
-
-  if (deviation <= 0.5) return 3
-  if (deviation <= 1.5) return 2
-  if (deviation <= 3) return 1
-  return 0
-}
-
-function toDateDayNumber(dateKey: string) {
-  return Math.floor(parseDateKey(dateKey).getTime() / 86400000)
-}
-
-function buildDateCoverageScore(dateKeys: string[]) {
-  const uniqueDateKeys = Array.from(new Set(dateKeys)).sort()
-  if (uniqueDateKeys.length <= 1) return 0
-  return Math.max(0, toDateDayNumber(uniqueDateKeys[uniqueDateKeys.length - 1]!) - toDateDayNumber(uniqueDateKeys[0]!))
-}
-
-function buildMinimumGapScore(dateKey: string, existingDateKeys: string[]) {
-  if (existingDateKeys.length === 0) return 0
-  const candidateDayNumber = toDateDayNumber(dateKey)
-  return existingDateKeys.reduce((currentMin, currentDateKey) => (
-    Math.min(currentMin, Math.abs(candidateDayNumber - toDateDayNumber(currentDateKey)))
-  ), Number.MAX_SAFE_INTEGER)
-}
-
-function isDateWithinRange(dateKey: string, startDate?: string, endDate?: string) {
-  if (startDate && dateKey < startDate) return false
-  if (endDate && dateKey > endDate) return false
-  return true
-}
-
-function computeSpecialSessionDateDistance(session: SpecialSessionRow, dateKey: string) {
-  if (dateKey >= session.startDate && dateKey <= session.endDate) return 0
-
-  const targetTime = parseDateKey(dateKey).getTime()
-  const startTime = parseDateKey(session.startDate).getTime()
-  const endTime = parseDateKey(session.endDate).getTime()
-  return Math.min(Math.abs(targetTime - startTime), Math.abs(targetTime - endTime))
-}
-
-function clearLectureStockAdjustmentsForStudentSession(params: {
-  countMap: LectureStockCountMap
-  originMap: Record<string, ManualLectureStockOrigin[]>
-  fallbackStudents: Record<string, { displayName: string; subject?: string }>
-  studentKey: string
-  sessionId: string
-}) {
-  const nextCountMap = Object.fromEntries(Object.entries(params.countMap).filter(([key]) => {
-    const parsed = parseLectureStockKey(key)
-    return !(parsed.studentKey === params.studentKey && parsed.sessionId === params.sessionId)
-  }))
-
-  const nextOriginMap = Object.fromEntries(Object.entries(params.originMap).filter(([key]) => {
-    const parsed = parseLectureStockKey(key)
-    return !(parsed.studentKey === params.studentKey && parsed.sessionId === params.sessionId)
-  }))
-
-  const nextFallbackStudents = Object.fromEntries(Object.entries(params.fallbackStudents).filter(([key]) => {
-    const parsed = parseLectureStockKey(key)
-    return !(parsed.studentKey === params.studentKey && parsed.sessionId === params.sessionId)
-  }))
-
-  return {
-    nextCountMap,
-    nextOriginMap,
-    nextFallbackStudents,
-  }
-}
-
-/**
- * 授業を盤面から消す（単発削除・格納）ときに積む削除記録（抑止キー）。第 2 版（機能フラグ templateDiffApply の教室）では、同じ日の中で動かした
- * テンプレの授業（写し）を消したら**元の時限**に積む（同じ日の移動はキーを積まないので、今の時限に積むと元の時限にテンプレの授業が生き返る・
- * regression-reviewer 重大-1）。元の時限の決め方は権威関数 resolveSameDayMoveSourceSlot。OFF は従来どおり今の時限。
- */
-export function resolveRemovedLessonOccurrenceKeyFor(student: StudentEntry, dateKey: string, slotNumber: number, templateOriginRules: boolean) {
-  return resolveSuppressedRegularLessonOccurrenceKey(student, dateKey, templateOriginRules ? (resolveSameDayMoveSourceSlot(student, dateKey) ?? slotNumber) : slotNumber)
-}
-
-/**
- * 単発削除・格納で積む抑止キー（resolveRemovedLessonOccurrenceKeyFor の時限の決め方＋権威関数 resolveSuppressedRegularLessonOccurrenceKeys）。
- * wholeDayPairKeys＝今の抑止キーの配列（丸ごと振替の組を読む・印の落ちた自分の D の授業の判定に使う）。省略＝組なし（今と同じ答え）。
- */
-export function resolveRemovedLessonOccurrenceKeysFor(student: StudentEntry, dateKey: string, slotNumber: number, templateOriginRules: boolean, wholeDayPairKeys: readonly string[] = []): string[] {
-  const pairMovedOwnLessonKeys = resolveWholeDayPairMovedOwnLessonKeys(student, dateKey, slotNumber, templateOriginRules, wholeDayPairKeys)
-  if (pairMovedOwnLessonKeys) return pairMovedOwnLessonKeys
-  return resolveSuppressedRegularLessonOccurrenceKeys(student, dateKey, templateOriginRules ? (resolveSameDayMoveSourceSlot(student, dateKey) ?? slotNumber) : slotNumber, { templateOriginRules })
-}
-
 function formatSignedStockCount(count: number) {
   return count > 0 ? `+${count}` : String(count)
 }
@@ -1500,70 +908,6 @@ function buildGroupedLectureStockTitle(params: {
     })
 
   return lines.join('\n')
-}
-
-function getStockStudentKeyFromEntryKey(entryKey: string) {
-  return entryKey.split('__')[0] ?? entryKey
-}
-
-/**
- * 保護者からの休み連絡「振替先を今決める」(spec-parent-portal §0-5): 休みにした直後のコマを振替元として、
- * 既存の振替配置モードへ入ってよいか・どの在庫行とどの振替元を選ぶかを決める。
- * - 判定は**その科目の在庫行(raw)**の残数で行う。生徒単位のグループ残数で見ると、「英は先取り済み(残 0)・数は残 2」の生徒の
- *   英コマで配置モードへ入ってしまい、在庫の裏付けが無い英の振替が盤面に置かれる(未消化振替一覧の選択は raw.balance > 0 で絞っている)。
- * - 振替元の選択トークンは在庫行自身の値で作る(resolveRemainingOriginToken)。その日付が残っていない(先取りとの相殺など)ときは
- *   配置モードへ入らない = 休みの記録だけで終える。最古の振替元へ黙って付け替えない(INV-11)。
- */
-export function resolveParentMakeupPlacement<Grouped extends { stockStudentKey: string }>(params: {
-  groupedEntries: readonly Grouped[]
-  rawEntries: ReadonlyArray<Pick<MakeupStockEntry, 'key' | 'balance' | 'remainingOriginDates'> & Partial<Pick<MakeupStockEntry, 'remainingOriginSlots'>>>
-  stockKey: string
-  originDate: string
-  originSlotNumber: number | null
-}): { entry: Grouped; rawKey: string; originToken: string } | null {
-  const rawEntry = params.rawEntries.find((raw) => raw.key === params.stockKey)
-  if (!rawEntry || rawEntry.balance <= 0) return null
-  const originToken = resolveRemainingOriginToken(rawEntry, params.originDate, params.originSlotNumber)
-  if (!originToken) return null
-  const stockStudentKey = getStockStudentKeyFromEntryKey(params.stockKey)
-  const entry = params.groupedEntries.find((candidate) => candidate.stockStudentKey === stockStudentKey)
-  if (!entry) return null
-  return { entry, rawKey: params.stockKey, originToken }
-}
-
-// 性能最適化(挙動不変): 盤面警告の「同日コマ」収集を生徒スロット毎の全盤面走査から、
-// 全盤面1パスで構築する (生徒キー→日付→出現一覧) インデックス参照へ置き換えるためのビルダー。
-// 走査順(週→セル→デスク→スロット)を従来の collectStudentOccurrencesOnDate と同一に保つため、
-// 各 (生徒キー, 日付) の配列内容・並び順は従来の都度走査の結果と完全一致する。
-export function buildStudentOccurrencesByDateIndex(
-  sourceWeeks: SlotCell[][],
-  managedStudentByAnyName: Map<string, StudentRow>,
-  resolveBoardStudentDisplayName: (name: string) => string,
-) {
-  const index = new Map<string, Map<string, Array<{ occurrenceKey: string; slotNumber: number; lessonType: LessonType; subject: SubjectLabel }>>>()
-  for (const week of sourceWeeks) {
-    for (const cell of week) {
-      for (let deskIndex = 0; deskIndex < cell.desks.length; deskIndex += 1) {
-        const desk = cell.desks[deskIndex]
-        for (let studentIndex = 0; studentIndex < (desk.lesson?.studentSlots.length ?? 0); studentIndex += 1) {
-          const student = desk.lesson?.studentSlots[studentIndex]
-          if (!student) continue
-          const studentKey = resolveStockComparableStudentKey(student, managedStudentByAnyName, resolveBoardStudentDisplayName)
-          const byDate = index.get(studentKey) ?? new Map<string, Array<{ occurrenceKey: string; slotNumber: number; lessonType: LessonType; subject: SubjectLabel }>>()
-          const occurrences = byDate.get(cell.dateKey) ?? []
-          occurrences.push({
-            occurrenceKey: buildStudentWarningLocationKey(cell.id, deskIndex, studentIndex),
-            slotNumber: cell.slotNumber,
-            lessonType: student.lessonType,
-            subject: student.subject,
-          })
-          byDate.set(cell.dateKey, occurrences)
-          index.set(studentKey, byDate)
-        }
-      }
-    }
-  }
-  return index
 }
 
 // 空き席(生徒のいない席)メニューの出し分け。JSX の分岐をここへ寄せてテストで固定する(2026-09-16)。
@@ -1682,96 +1026,6 @@ export function buildTemplateStudentSelectionOptions(students: StudentRow[], tem
     }))
 }
 
-// spec-auto-assign-rules ⑧/「通常講師のみ」: このルールは在庫(振替・講習)の“割振り”を通常講師に限定するもので、
-// 通常授業スロット(lessonType==='regular')そのものには適用しない。
-// 通常授業は定義上その生徒の通常講師であり、基本データ側の通常授業を編集(講師変更/コマ・曜日変更/分割・統合/削除)した後、
-// 盤面に“孤立保持”された旧通常授業スロット(旧講師名のまま; merge 保持パス L2361-2422 参照)が、
-// ライブ regularLessons から都度算出する regularTeacherIds と食い違い、通常授業通りなのに違反になる回帰があった(2026-06-15 修正)。
-// 巻き戻し禁止: regular スロットを除外しても在庫配置(makeup/lecture/special)の本来の警告は失われない。
-export function shouldWarnRegularTeachersOnly(params: {
-  ruleApplicable: boolean
-  lessonType: LessonType
-  teacherId: string | null
-  regularTeacherIds: Set<string>
-}): boolean {
-  if (!params.ruleApplicable) return false
-  if (params.lessonType === 'regular') return false
-  if (!params.teacherId) return true
-  return !params.regularTeacherIds.has(params.teacherId)
-}
-
-// 「講師1人に生徒2人配置」(preferTwoStudentsPerTeacher)の警告: 隣が空いている生徒に出す。
-// 同席不可(spec-template-conflict-v2 §11・D9)の印が効いている生徒には出さない(隣は閉じた席で、自動割当も候補にしない＝INV-09)。
-// 「この日だけ同席可」にした生徒は隣が開いているので今までどおり出す。
-export function shouldWarnTwoStudentsPerTeacher(params: {
-  ruleApplied: boolean
-  student: Pick<StudentEntry, 'noCompanion' | 'noCompanionReleased'>
-  pairedStudent: StudentEntry | null
-}): boolean {
-  if (!params.ruleApplied || params.pairedStudent) return false
-  return !isNoCompanionActive(params.student)
-}
-
-// spec-auto-assign-rules ⑧/「指定時限禁止」: このルールは在庫(振替・講習)の“割振り”を指定時限から外すためのもので、
-// 固定の通常授業スロット(lessonType==='regular')そのものには適用しない(=赤文字にしない)。
-// 「通常講師のみ」(shouldWarnRegularTeachersOnly)が通常授業を除外するのと同じ扱い。通常授業はコマ表テンプレで
-// 既に時限が確定しており、禁止時限と重なっても割振り対象ではないため違反扱いしない(2026-06-28 修正)。
-export function shouldWarnForbiddenPeriod(params: {
-  ruleApplicable: boolean
-  lessonType: LessonType
-  slotNumber: number
-  forbiddenPeriods: number[]
-}): boolean {
-  if (!params.ruleApplicable) return false
-  if (params.lessonType === 'regular') return false
-  return params.forbiddenPeriods.includes(params.slotNumber)
-}
-
-// spec-auto-assign-rules §E「ペア制約」: 警告(制約=赤「組み合わせ不可」/優先=「組み合わせ回避」)も、
-// 指定時限禁止・通常講師のみ・科目分散と同じ原則で、固定の通常授業スロット(lessonType==='regular')は対象外。
-// 通常授業はテンプレ由来の固定配置で割振り対象ではないため違反扱いしない(2026-07-04 監査領域8 A3 オーナー確定)。
-// 自動割振スコア側(isPairConstraintBlocked)は割振り対象(振替・講習)の候補評価にのみ使われるため影響しない。
-export function resolvePairConstraintWarningSeverity(params: {
-  severity: 'none' | 'priority' | 'constraint'
-  lessonType: LessonType
-}): 'none' | 'priority' | 'constraint' {
-  if (params.lessonType === 'regular') return 'none'
-  return params.severity
-}
-
-// spec-auto-assign-rules §B/§C/§H/TODO6「制約事項ハードフィルタ」(2026-07-04 B案・オーナー確定):
-// 区分=制約に設定されたルールに違反する候補を、findBestAutoAssignCandidate のスコア計算前に完全除外する。
-// 除外は「そのルールが対象該当(applied) かつ 区分=制約(category) かつ 違反(preferred でない)」のときのみ。
-// 複数制約は AND(どれか1つでも該当・制約・違反なら除外)。制約対象が1件も無ければ true を返さず割振結果は不変(ゴールデン)。
-//
-// ⚠️ 回帰注意(消してはならない前提):
-//  - スコア次元・走査順は変えない。呼び出し側で「これが true なら continue」するだけの純粋関数。
-//  - preferred 変数は呼び出し側の既存ソフト判定(firstPeriodPreferred/subjectCapablePreferred/regularTeacherPreferred/
-//    lessonLimitSatisfied)をそのまま渡す。通常講師のみの判定元は配列+盤面の和集合(v1.5.317・regular-teachers-only-board-source)。
-//  - 『絶対事項合計』ソフト次元(buildForcedConstraintScoreParts)は廃止せず残す(優先時のソフト挙動維持・§H)。
-//  - コマ数上限は maxOne→maxTwo→maxThree の解決順で最初の1ルールだけ採用(resolveApplicableLessonLimitRule)。
-//    そのルールの区分が制約かどうかで判定する(applied=上限が適用され、その適用ルールが制約区分のとき)。
-export function shouldExcludeAutoAssignCandidateByConstraint(params: {
-  forbidFirstPeriodApplied: boolean
-  forbidFirstPeriodConstraint: boolean
-  firstPeriodPreferred: boolean
-  subjectCapableApplied: boolean
-  subjectCapableConstraint: boolean
-  subjectCapablePreferred: boolean
-  regularTeacherApplied: boolean
-  regularTeacherConstraint: boolean
-  regularTeacherPreferred: boolean
-  lessonLimitApplied: boolean
-  lessonLimitConstraint: boolean
-  lessonLimitSatisfied: boolean
-}): boolean {
-  if (params.forbidFirstPeriodApplied && params.forbidFirstPeriodConstraint && !params.firstPeriodPreferred) return true
-  if (params.subjectCapableApplied && params.subjectCapableConstraint && !params.subjectCapablePreferred) return true
-  if (params.regularTeacherApplied && params.regularTeacherConstraint && !params.regularTeacherPreferred) return true
-  if (params.lessonLimitApplied && params.lessonLimitConstraint && !params.lessonLimitSatisfied) return true
-  return false
-}
-
 export function clampPopoverPosition({
   anchorX,
   anchorY,
@@ -1866,1654 +1120,6 @@ export function resolveStudentMenuPosition({
     popoverHeight,
     bottomMargin: menu.mode === 'empty' ? 80 : 12,
   })
-}
-
-export function clearTeacherAssignment(desk: DeskCell) {
-  desk.teacher = ''
-  desk.manualTeacher = false
-  desk.teacherAssignmentSource = undefined
-  desk.teacherAssignmentSessionId = undefined
-  desk.teacherAssignmentTeacherId = undefined
-  // 準備で置いた講師の印（§E-2-4-2）は落とす: 講師を書き換えた机は後片づけの対象から外す（別の講師を後片づけが消さない・INV-02）。
-  delete desk.checklistPrepTeacher
-}
-
-// setManualTeacherAssignment（講師を手で置く書き込み）は deskTeacherAssignment.ts へ切り出した（確認リストの「準備する」と共有・中身は同じ）。
-
-export function setScheduleRegistrationTeacherAssignment(desk: DeskCell, teacherName: string, sessionId: string, teacherId: string) {
-  desk.teacher = teacherName
-  desk.manualTeacher = true
-  desk.teacherAssignmentSource = 'schedule-registration'
-  desk.teacherAssignmentSessionId = sessionId
-  desk.teacherAssignmentTeacherId = teacherId
-  // 準備で置いた講師の印（§E-2-4-2）は落とす: 講師を書き換えた机は後片づけの対象から外す（別の講師を後片づけが消さない・INV-02）。
-  delete desk.checklistPrepTeacher
-}
-
-// 兄弟監査(2026-08-07・INV-01): 出欠を記録済みの机は「講師だけの机」ではない。
-// lesson が無くても statusSlots に実績が入っており、詰め直しで講師名だけ別の机へ動かすと
-// 記録はその場に残って別講師の実績になる(盤面そのものが壊れる)。tombstone と同じ扱いで固定する。
-// spec-template-behavior Q31（Issue #72・第 1 段 (C)）: lockedDeskIds＝そのコマの保留（2 行）の机。上段が空いた保留の机も
-// 「埋まっている」とみなし、講師を抜かない・講師の入れ先にもしない（保留マップのキーは机 ID なので、講師が動くと
-// 下段が別の講師の下へずれる）。省略時（フラグ OFF・保留の無いコマ）は従来どおり。
-export function repackTeacherOnlyDesks(desks: DeskCell[], lockedDeskIds?: ReadonlySet<string>) {
-  const isLockedDesk = (desk: DeskCell) => Boolean(lockedDeskIds?.has(desk.id))
-  const teacherOnlyDesks = desks
-    // tombstone(teacher='')は teacher.trim() が空なので元々ここには入らないが、意図を明示して除外する。
-    .filter((desk) => !desk.lesson && !isDeletedTeacherTombstone(desk) && !hasRecordedStatusSlots(desk) && !isLockedDesk(desk) && !hasDeskTeacherRest(desk) && desk.teacher.trim())
-    .map((desk) => ({
-      teacher: desk.teacher,
-      manualTeacher: Boolean(desk.manualTeacher),
-      teacherAssignmentSource: desk.teacherAssignmentSource,
-      teacherAssignmentSessionId: desk.teacherAssignmentSessionId,
-      teacherAssignmentTeacherId: desk.teacherAssignmentTeacherId,
-      // 準備で置いた講師の印（§E-2-4-2）: 同じ机に詰め直したとき（動いていない）だけ残し、別の机へ動いたら落とす。
-      sourceDeskId: desk.id,
-      checklistPrepTeacher: desk.checklistPrepTeacher,
-    }))
-
-  const nextDesks = desks.map((desk) => {
-    if (desk.lesson) return desk
-    // 削除tombstone は詰め直しでクリアせず、その机にそのまま残す(手動編集の永続化)。
-    if (isDeletedTeacherTombstone(desk)) return desk
-    // 出欠記録のある机も同様に据え置く(講師を剥がすと記録だけが講師なしで残る)。
-    if (hasRecordedStatusSlots(desk)) return desk
-    // 保留（2 行）の机も据え置く(Q31)。
-    if (isLockedDesk(desk)) return desk
-    // 講師の休み（spec-template-conflict-v2 §2-4）の机も据え置く(削除記録と同じ守り方。詰めると休みのグレーが別の講師で隠れる／上書きした講師が動く)。
-    if (hasDeskTeacherRest(desk)) return desk
-    const cleared: DeskCell = {
-      ...desk,
-      teacher: '',
-      manualTeacher: false,
-      teacherAssignmentSource: undefined,
-      teacherAssignmentSessionId: undefined,
-      teacherAssignmentTeacherId: undefined,
-    }
-    delete cleared.checklistPrepTeacher
-    return cleared
-  })
-
-  let teacherOnlyIndex = 0
-  for (let deskIndex = 0; deskIndex < nextDesks.length; deskIndex += 1) {
-    if (nextDesks[deskIndex]?.lesson) continue
-    // 削除tombstone の机は上書きしない(講師名ゼロ詰めの入れ先にしない)。
-    if (isDeletedTeacherTombstone(nextDesks[deskIndex])) continue
-    // 出欠記録のある机も入れ先にしない(記録済みの実績が別講師のものになる)。
-    if (hasRecordedStatusSlots(nextDesks[deskIndex])) continue
-    // 保留（2 行）の机も入れ先にしない(Q31)。
-    if (isLockedDesk(nextDesks[deskIndex])) continue
-    // 講師の休みの机も入れ先にしない(§2-4)。
-    if (hasDeskTeacherRest(nextDesks[deskIndex])) continue
-    const teacherOnlyDesk = teacherOnlyDesks[teacherOnlyIndex]
-    if (!teacherOnlyDesk) break
-    nextDesks[deskIndex] = {
-      ...nextDesks[deskIndex],
-      teacher: teacherOnlyDesk.teacher,
-      manualTeacher: teacherOnlyDesk.manualTeacher,
-      teacherAssignmentSource: teacherOnlyDesk.teacherAssignmentSource,
-      teacherAssignmentSessionId: teacherOnlyDesk.teacherAssignmentSessionId,
-      teacherAssignmentTeacherId: teacherOnlyDesk.teacherAssignmentTeacherId,
-      ...(teacherOnlyDesk.checklistPrepTeacher && teacherOnlyDesk.sourceDeskId === nextDesks[deskIndex].id ? { checklistPrepTeacher: true as const } : {}),
-    }
-    teacherOnlyIndex += 1
-  }
-
-  return nextDesks
-}
-
-function removeAutoAssignedTeacherFromSpecialSession(params: {
-  weeks: SlotCell[][]
-  session: SpecialSessionRow
-  teacher: TeacherRow
-  /** Q31: 保留（2 行）の机は詰め直しで動かさない。フラグ OFF は null。 */
-  templatePendingDesks?: TemplatePendingDeskMap | null
-}) {
-  const nextWeeks = cloneWeeks(params.weeks)
-  let clearedCellCount = 0
-  let hasChanges = false
-
-  for (const week of nextWeeks) {
-    for (const cell of week) {
-      if (cell.dateKey < params.session.startDate || cell.dateKey > params.session.endDate) continue
-
-      let cellChanged = false
-      for (const desk of cell.desks) {
-        if (desk.teacherAssignmentSource !== 'schedule-registration') continue
-        if (desk.teacherAssignmentSessionId !== params.session.id) continue
-        if (desk.teacherAssignmentTeacherId !== params.teacher.id) continue
-        clearTeacherAssignment(desk)
-        clearedCellCount += 1
-        cellChanged = true
-      }
-
-      if (cellChanged) {
-        cell.desks = repackTeacherOnlyDesks(cell.desks, collectTemplatePendingDeskIdsInCell(params.templatePendingDesks, cell.id))
-        hasChanges = true
-      }
-    }
-  }
-
-  return {
-    nextWeeks,
-    teacherName: getTeacherDisplayName(params.teacher),
-    clearedCellCount,
-    hasChanges,
-  }
-}
-
-// --- 登録解除リクエスト(一過性 unassign コマンド)の消費判定 ---------------------------
-// Issue #46 回帰防止: 「登録解除」は App 側の永続 state `studentScheduleRequest` に載る一過性
-// コマンド。盤面は key={boardMountKey} で教室ロード/画面遷移のたびに再マウントされ、その際
-// 重複ガード(processedStudentScheduleRequestIdRef)が null にリセットされる。App state を
-// null 化しないと、古い unassign リクエストが再マウント後に「新規」として再処理され、
-// 再登録・再割振で組み直した講習コマが黙って消える。
-// 対策: (1) 処理可能なリクエストだけ 1 回処理する判定を純関数化し、
-//       (2) 処理したら App 側の state を必ず消費済み(null)にする。
-// この 2 つが揃って初めて「再マウントで再発火しない」が成立する。純関数化してユニットで固定。
-export function shouldProcessStudentScheduleRequest(
-  request: StudentScheduleRequest | null | undefined,
-  processedRequestId: number | null,
-): boolean {
-  if (!request) return false
-  return processedRequestId !== request.requestId
-}
-
-// --- 講師の自動配置/解除リクエスト(一過性コマンド)の消費判定 ------------------------------
-// Issue #46 と同型(2026-07-09 修正)。teacherAutoAssignRequest(mode: assign/unassign)も App 側の
-// 永続 state に載る一過性コマンドで、盤面は key={boardMountKey} で教室ロード/画面遷移のたびに再マウント
-// され、重複ガード(processedTeacherAutoAssignRequestIdRef)が null にリセットされる。App state を
-// null 化しないと、古い unassign(講師の登録解除)が再マウント後に「新規」として再処理され、盤面から
-// 講師が削除操作なしに勝手に消える(緑が丘 8/4 講習で講師A/講師Bが消える報告)。studentScheduleRequest と
-// 同じ2点で守る:(1)未処理の1件だけ処理する判定を純関数化、(2)処理したら App 側 state を消費(null)。
-export function shouldProcessTeacherAutoAssignRequest(
-  request: TeacherAutoAssignRequest | null | undefined,
-  processedRequestId: number | null,
-): boolean {
-  if (!request) return false
-  return processedRequestId !== request.requestId
-}
-
-// App 側の teacherAutoAssignRequest を「消費済み」にする。処理した requestId と現在の state の
-// requestId が一致するときだけ null 化する(処理〜クリアの間に来たより新しいリクエストは消さない)。
-export function consumeTeacherAutoAssignRequest(
-  current: TeacherAutoAssignRequest | null,
-  processedRequestId: number,
-): TeacherAutoAssignRequest | null {
-  if (current && current.requestId === processedRequestId) return null
-  return current
-}
-
-// App 側の studentScheduleRequest を「消費済み」にする。処理した requestId と現在の state の
-// requestId が一致するときだけ null 化する(処理〜クリアの間に新しいリクエストが来ていたら
-// それは消さない = より新しい一過性コマンドを取りこぼさない)。
-export function consumeStudentScheduleRequest(
-  current: StudentScheduleRequest | null,
-  processedRequestId: number,
-): StudentScheduleRequest | null {
-  if (current && current.requestId === processedRequestId) return null
-  return current
-}
-
-// 日程表(別タブ)からの一過性リクエストは App 側で**順番待ちの列**に積む(確認リスト qs-2・2026-11-03)。
-// 〜v1.5.679 は 1 枠の state で、盤面が開いていない間(特別講習データ画面など)に「登録解除」(unassign)を押したあと
-// 日程表でコマを動かす(move)と、後の move が unassign を上書きして消し、講習コマが盤面に残ったままになった
-// (開発用教室で実測: 10/23 の講習が登録解除後も残り、その後の移動だけが処理された)。
-// 盤面は列の先頭だけを見て、処理したら requestId 一致の 1 件だけを列から外す(Issue #46 の消費規律はそのまま)。
-/**
- * 登録解除(unassign)の講習・生徒が見つからないときの扱い(regression-reviewer 指摘 2026-11-03)。
- * 両方あれば 'process'。教室のデータを読み終える前は 'wait'(到着前の取りこぼし防止・従来どおり)。
- * 読み終えても見つからなければ 'discard'(列の先頭に残り続けて後ろの依頼を止めない)。
- */
-export function resolveUnassignRequestMissingAction(input: { hasSession: boolean; hasStudent: boolean; isDataLoaded: boolean }): 'process' | 'wait' | 'discard' {
-  if (input.hasSession && input.hasStudent) return 'process'
-  return input.isDataLoaded ? 'discard' : 'wait'
-}
-
-// 講師の自動配置/解除(teacherAutoAssignRequest)も同じ列で持つ(兄弟監査 2026-11-03: 盤面が開いていない間に講師の登録解除 → 別の講師の登録が
-// 届くと、1 枠では後の assign が unassign を上書きし、解除した講師が盤面に残る同じ形だった)。
-export function enqueueStudentScheduleRequest<T extends { requestId: number }>(queue: readonly T[], request: T): T[] {
-  return [...queue, request]
-}
-
-export function consumeStudentScheduleRequestQueue<T extends { requestId: number }>(queue: T[], processedRequestId: number): T[] {
-  if (!queue.some((request) => request.requestId === processedRequestId)) return queue
-  return queue.filter((request) => request.requestId !== processedRequestId)
-}
-
-// テスト用に export(挙動変更なし・オーナー確定 2026-07-06 の現状仕様固定のため)。
-// この関数の挙動は「登録解除で special の配置だけ外し、makeup は残す」等の確定仕様。
-// ScheduleBoardScreen.test.ts の回帰テストが本体ロジックを固定している。export を外さない。
-export function removeStudentAssignmentsFromSpecialSession(params: {
-  weeks: SlotCell[][]
-  session: SpecialSessionRow
-  student: StudentRow
-  manualLectureStockCounts: LectureStockCountMap
-  manualLectureStockOrigins: Record<string, ManualLectureStockOrigin[]>
-  fallbackLectureStockStudents: Record<string, { displayName: string; subject?: string }>
-  restoreSessionStock?: boolean
-}) {
-  const nextWeeks = cloneWeeks(params.weeks)
-  const clearedSessionAdjustments = clearLectureStockAdjustmentsForStudentSession({
-    countMap: params.manualLectureStockCounts,
-    originMap: params.manualLectureStockOrigins,
-    fallbackStudents: params.fallbackLectureStockStudents,
-    studentKey: params.student.id,
-    sessionId: params.session.id,
-  })
-  let nextManualLectureStockCounts = { ...clearedSessionAdjustments.nextCountMap }
-  let nextManualLectureStockOrigins = cloneManualLectureStockOrigins(clearedSessionAdjustments.nextOriginMap)
-  let nextFallbackLectureStockStudents = { ...clearedSessionAdjustments.nextFallbackStudents }
-  const normalizeStudentNameKey = (value: string) => value.replace(/\s+/g, '')
-  const registeredStudentName = params.student.name
-  const displayStudentName = getStudentDisplayName(params.student)
-  const registeredStudentNameKey = normalizeStudentNameKey(registeredStudentName)
-  const displayStudentNameKey = normalizeStudentNameKey(displayStudentName)
-  let clearedCellCount = 0
-  let hasChanges = false
-
-  for (const week of nextWeeks) {
-    for (const cell of week) {
-      for (const desk of cell.desks) {
-        const lesson = desk.lesson
-        if (lesson) {
-          lesson.studentSlots.forEach((studentEntry, studentIndex) => {
-          if (!studentEntry) return
-          if (studentEntry.lessonType !== 'special') return
-          const entryStudentNameKey = normalizeStudentNameKey(studentEntry.name)
-          const matchesStudent = studentEntry.managedStudentId === params.student.id
-            || entryStudentNameKey === registeredStudentNameKey
-            || entryStudentNameKey === displayStudentNameKey
-          if (!matchesStudent) return
-          if (studentEntry.specialSessionId) {
-            if (studentEntry.specialSessionId !== params.session.id) return
-          } else if (
-            studentEntry.specialStockSource !== 'session'
-            || cell.dateKey < params.session.startDate
-            || cell.dateKey > params.session.endDate
-          ) {
-            return
-          }
-
-          if (params.restoreSessionStock && studentEntry.specialStockSource === 'session') {
-            const lectureStockKey = buildLectureStockKey(params.student.id, studentEntry.subject, params.session.id)
-            nextManualLectureStockCounts = appendLectureStockCount(nextManualLectureStockCounts, lectureStockKey, 1)
-            nextManualLectureStockOrigins = appendManualLectureStockOrigin(nextManualLectureStockOrigins, lectureStockKey, {
-              displayName: getStudentDisplayName(params.student),
-              sessionId: params.session.id,
-              originDateKey: studentEntry.makeupSourceDate ?? cell.dateKey,
-              originSlotNumber: parseOriginSlotNumber(studentEntry.makeupSourceLabel) ?? cell.slotNumber,
-            })
-            nextFallbackLectureStockStudents = {
-              ...nextFallbackLectureStockStudents,
-              [lectureStockKey]: {
-                displayName: getStudentDisplayName(params.student),
-                subject: studentEntry.subject,
-              },
-            }
-          }
-
-          removeStudentFromDeskLesson(desk, studentIndex)
-          clearedCellCount += 1
-          hasChanges = true
-        })
-        }
-
-        if (desk.statusSlots) {
-          desk.statusSlots.forEach((statusEntry, statusIndex) => {
-            if (!statusEntry) return
-            if (statusEntry.lessonType !== 'special') return
-            const statusNameKey = normalizeStudentNameKey(statusEntry.name)
-            const matchesStudent = statusEntry.managedStudentId === params.student.id
-              || statusNameKey === registeredStudentNameKey
-              || statusNameKey === displayStudentNameKey
-            if (!matchesStudent) return
-            if (statusEntry.specialSessionId) {
-              if (statusEntry.specialSessionId !== params.session.id) return
-            } else if (
-              statusEntry.specialStockSource !== 'session'
-              || cell.dateKey < params.session.startDate
-              || cell.dateKey > params.session.endDate
-            ) {
-              return
-            }
-            setDeskStudentStatus(desk, statusIndex, null)
-            clearedCellCount += 1
-            hasChanges = true
-          })
-        }
-      }
-    }
-  }
-
-  return {
-    nextWeeks,
-    nextManualLectureStockCounts,
-    nextManualLectureStockOrigins,
-    nextFallbackLectureStockStudents,
-    studentName: getStudentDisplayName(params.student),
-    clearedCellCount,
-    hasChanges,
-  }
-}
-
-// 「未提出(countSubmitted=false)になった生徒の講習配置を盤面から自動除去する」effect の判定を純関数化。
-// ★消してはならないガード(回帰防止 2026-07-06・講習自動割振の巻き戻し不具合):
-//   - 除去対象は「前回は提出済み(基準集合=previousSubmittedKeys に居た)が、今回未提出になった
-//     ＝登録解除された生徒」だけにする。提出→未提出の実遷移のみを外す(spec の本来の意図)。
-//   - previousSubmittedKeys === null は「初回評価/再マウント直後で基準未取り込み」を意味し、
-//     このときは除去を一切行わず、現在の提出済み集合を基準として返すだけにする。
-//   なぜ「提出済み集合」を基準にするか(2026-07-06 厳密化):
-//     旧実装は「前回の未提出集合に居なかった生徒」を除去対象にしていたため、トークン自動発行
-//     (ensureSubmissionTokens は未提出エントリ countSubmitted:false をセッション途中に新規追加する)で
-//     『初めから未提出』の生徒が現れると『新たに未提出』と誤判定し、removeStudentAssignmentsFromSpecialSession
-//     が(氏名一致など経由で)配置を巻き戻す危険があった。基準を提出済み集合に切り替えると、一度も
-//     提出済みでなかった生徒は決して除去対象にならず、誤除去を原理的に排除できる。
-//   なぜ空 Set 初期化ではなく null 番兵か: 生徒は未提出でも fallback/manual ストックから講習を
-//     自動割振できる。教室ロード直後の初回評価で既存配置を消さないよう、基準取り込み前(null)は除去しない。
-export function resolveNewlyUnsubmittedSessionStudents(params: {
-  specialSessions: SpecialSessionRow[]
-  students: StudentRow[]
-  previousSubmittedKeys: Set<string> | null
-}): {
-  newlyUnsubmitted: Array<{ session: SpecialSessionRow; student: StudentRow }>
-  // 呼び出し側の ref に格納する次回基準(=今回の提出済み集合)。null のまま返すこともある(＝基準をまだ進めない)。
-  nextBasisKeys: Set<string> | null
-} {
-  const { specialSessions, students, previousSubmittedKeys } = params
-
-  // specialSessions 未ロード(空)の間は基準を進めない(除去もしない)。教室ロードは非同期で、盤面マウント
-  // 直後に空→充填と遷移しうる。ここで空を基準に取り込むと、次に充填された時点で誤判定しうる。
-  // 基準(previousSubmittedKeys)は据え置きで返す(null は null のまま=まだ未取り込み)。
-  if (specialSessions.length === 0) {
-    return { newlyUnsubmitted: [], nextBasisKeys: previousSubmittedKeys }
-  }
-
-  const currentSubmittedKeys = new Set<string>()
-  const pendingUnsubmittedSessionStudents: Array<{ session: SpecialSessionRow; student: StudentRow }> = []
-  for (const session of specialSessions) {
-    for (const [studentId, input] of Object.entries(session.studentInputs)) {
-      if (input.countSubmitted) {
-        currentSubmittedKeys.add(`${session.id}__${studentId}`)
-        continue
-      }
-      const student = students.find((entry) => entry.id === studentId) ?? null
-      if (student) pendingUnsubmittedSessionStudents.push({ session, student })
-    }
-  }
-
-  // 基準未取り込み(初回/再マウント)は除去しない。除去対象は「前回は提出済みだった生徒だけ」。
-  const newlyUnsubmitted = previousSubmittedKeys === null
-    ? []
-    : pendingUnsubmittedSessionStudents.filter(
-        ({ session, student }) => previousSubmittedKeys.has(`${session.id}__${student.id}`),
-      )
-
-  return { newlyUnsubmitted, nextBasisKeys: currentSubmittedKeys }
-}
-
-// 日程表コマ組み(別タブD&D)が一度の移動で自動拡張してよい週数の上限。
-// 上限を設けない場合、盤面 weeks が際限なく肥大化し、後続の全操作が重くなる
-// (2026-07-09 メモリ肥大化の根本原因・オーナー確定で導入)。操作の計算と「元に戻す」の履歴は 2026-12-23 から触る週だけの複製に
-// なったが、名簿・テンプレの再反映は全週を作り直し、保存と署名の量も週数に比例するので、上限は残す。
-// 盤面自体の通常の週送り(switchWeek/jumpToWeekByDate)には適用しない(スコープ限定)。
-export const SCHEDULE_VIEW_MOVE_MAX_EXTENSION_WEEKS = 8
-
-// weeks(現在ロード済みの週)から見て、startDate〜endDate が片側どれだけはみ出すかを日数で判定し、
-// 上限(週数×7日)を超えていれば不成立の理由を返す。weeks が空(未ロード)なら制限しない(既存動作維持)。
-export function checkScheduleViewMoveRangeWithinCap(
-  weeks: SlotCell[][],
-  startDate: string,
-  endDate: string,
-  maxExtensionWeeks: number = SCHEDULE_VIEW_MOVE_MAX_EXTENSION_WEEKS,
-): { ok: true } | { ok: false; reason: string } {
-  const firstLoadedDate = weeks[0]?.[0]?.dateKey
-  const lastLoadedDate = weeks[weeks.length - 1]?.[6]?.dateKey
-  if (!firstLoadedDate || !lastLoadedDate) return { ok: true }
-
-  const maxDays = maxExtensionWeeks * 7
-  const daysBefore = startDate < firstLoadedDate
-    ? Math.round((parseDateKey(firstLoadedDate).getTime() - parseDateKey(startDate).getTime()) / 86400000)
-    : 0
-  const daysAfter = endDate > lastLoadedDate
-    ? Math.round((parseDateKey(endDate).getTime() - parseDateKey(lastLoadedDate).getTime()) / 86400000)
-    : 0
-
-  if (daysBefore > maxDays || daysAfter > maxDays) {
-    return {
-      ok: false,
-      reason: `表示中の週から離れすぎているため移動できません（約${maxExtensionWeeks}週間まで）。表示週を近づけてからお試しください。`,
-    }
-  }
-  return { ok: true }
-}
-
-export function ensureWeeksCoverDateRange(params: {
-  weeks: SlotCell[][]
-  startDate: string
-  endDate: string
-  classroomSettings: ClassroomSettings
-  teachers: TeacherRow[]
-  students: StudentRow[]
-  regularLessons: RegularLessonRow[]
-}) {
-  const nextWeeks = cloneWeeks(params.weeks)
-  let weekIndexOffset = 0
-
-  // 前方(過去方向)への拡張分を一時配列に貯め、最後に一度だけ結合する(毎回配列全体をコピーするO(n^2)を回避)。
-  const prependedWeeks: SlotCell[][] = []
-  let firstDateKey = nextWeeks[0]?.[0]?.dateKey ?? params.startDate
-  while (firstDateKey > params.startDate) {
-    const firstWeekStart = getWeekStart(parseDateKey(firstDateKey))
-    const previousWeekStart = shiftDate(firstWeekStart, -7)
-    const newWeek = createBoardWeek(previousWeekStart, {
-      classroomSettings: params.classroomSettings,
-      teachers: params.teachers,
-      students: params.students,
-      regularLessons: params.regularLessons,
-    })
-    prependedWeeks.unshift(newWeek)
-    firstDateKey = newWeek[0]?.dateKey ?? firstDateKey
-    weekIndexOffset += 1
-  }
-
-  // 後方(未来方向)への拡張分も同様に一時配列へ貯める。
-  const appendedWeeks: SlotCell[][] = []
-  let lastDateKey = nextWeeks[nextWeeks.length - 1]?.[6]?.dateKey ?? params.endDate
-  while (lastDateKey < params.endDate) {
-    const baseLastWeek = appendedWeeks.length > 0 ? appendedWeeks[appendedWeeks.length - 1] : nextWeeks[nextWeeks.length - 1]
-    const lastWeekStart = getWeekStart(parseDateKey(baseLastWeek?.[0]?.dateKey ?? params.endDate))
-    const nextWeekStart = shiftDate(lastWeekStart, 7)
-    const newWeek = createBoardWeek(nextWeekStart, {
-      classroomSettings: params.classroomSettings,
-      teachers: params.teachers,
-      students: params.students,
-      regularLessons: params.regularLessons,
-    })
-    appendedWeeks.push(newWeek)
-    lastDateKey = newWeek[6]?.dateKey ?? lastDateKey
-  }
-
-  const finalWeeks = [...prependedWeeks, ...nextWeeks, ...appendedWeeks]
-
-  return {
-    weeks: finalWeeks,
-    weekIndexOffset,
-  }
-}
-
-function autoAssignTeacherToSpecialSession(params: {
-  weeks: SlotCell[][]
-  session: SpecialSessionRow
-  teacher: TeacherRow
-  classroomSettings: ClassroomSettings
-  teachers: TeacherRow[]
-  students: StudentRow[]
-  regularLessons: RegularLessonRow[]
-  /**
-   * spec-template-behavior Q31（Issue #72・第 1 段 (C)）: 保留（2 行）の机は「埋まっている」とみなし、空き机に数えない・
-   * 講師を置かない・詰め直しで動かさない。フラグ templateDiffApply が OFF の教室は null（＝従来どおり）。
-   */
-  templatePendingDesks?: TemplatePendingDeskMap | null
-}) {
-  const teacherName = getTeacherDisplayName(params.teacher)
-  // 実効不可(unavailableSlots − reopenedSlots)。「出席可能に変更」済みコマは自動配置の対象に含める(2026-07-18)。
-  const unavailableSlots = new Set(resolveEffectiveUnavailableSlots(params.session.teacherInputs[params.teacher.id]))
-  const coveredWeeks = ensureWeeksCoverDateRange({
-    weeks: params.weeks,
-    startDate: params.session.startDate,
-    endDate: params.session.endDate,
-    classroomSettings: params.classroomSettings,
-    teachers: params.teachers,
-    students: params.students,
-    regularLessons: params.regularLessons,
-  })
-  const nextWeeks = coveredWeeks.weeks
-  let assignedCellCount = 0
-  let skippedFullCellCount = 0
-  let hasChanges = coveredWeeks.weekIndexOffset > 0 || coveredWeeks.weeks.length !== params.weeks.length
-
-  for (const week of nextWeeks) {
-    for (const cell of week) {
-      if (cell.dateKey < params.session.startDate || cell.dateKey > params.session.endDate) continue
-      if (!cell.isOpenDay) continue
-      if (resolveTeacherRosterStatus(params.teacher, cell.dateKey) !== '在籍') continue
-
-      const slotKey = `${cell.dateKey}_${cell.slotNumber}`
-      if (unavailableSlots.has(slotKey)) continue
-
-      const lockedDeskIds = collectTemplatePendingDeskIdsInCell(params.templatePendingDesks, cell.id)
-      const isLockedDesk = (desk: DeskCell) => Boolean(lockedDeskIds?.has(desk.id))
-      // Q41-5: 保留の下段に居る手置き講師も「そのコマに居る」と数える（数えないと保留中に別の机へ置き直し、解決後に同じ講師が 2 机になる）。
-      const alreadyAssigned = cell.desks.some((desk) => desk.teacher === teacherName) || collectTemplatePendingLowerTeacherNames(params.templatePendingDesks, cell.id).includes(teacherName)
-      // 講師の休み（spec-template-conflict-v2 §2-4・フラグ ON の教室だけ記録がある）: 室長がこのコマでこの講師を休みにしたなら置かない。
-      if (!alreadyAssigned && isTeacherRestedInCell(cell, { teacher: teacherName, teacherAssignmentTeacherId: params.teacher.id })) continue
-      if (alreadyAssigned) {
-        const repackedDesks = repackTeacherOnlyDesks(cell.desks, lockedDeskIds)
-        const repackedChanged = repackedDesks.some((desk, deskIndex) => (
-          desk.teacher !== cell.desks[deskIndex]?.teacher || desk.manualTeacher !== Boolean(cell.desks[deskIndex]?.manualTeacher)
-        ))
-        if (repackedChanged) {
-          cell.desks = repackedDesks
-          hasChanges = true
-        }
-        continue
-      }
-
-      // 講師の居ない行の机の埋め草「講師未割当」だけの机は講師だけの机に数えない(空き机・2026-11-07・utils/deskTeacherLabel.ts)。
-      // 数えると空き机のあるコマを満席と見なし、提出済みの講師が置かれなかった。
-      const teacherOnlyDesks = cell.desks.filter((desk) => !desk.lesson && !isLockedDesk(desk) && hasRealDeskTeacher(desk.teacher))
-      // 削除tombstone(teacher='' だが source='deleted'=室長が意図的に消した机)は「空き机」ではない。
-      // 空き机としてカウント/配置先に選ぶと、講習の自動割当が tombstone を上書きして削除記録を壊し、
-      // 次の再マージで削除した講師が赤く復活する(回帰防止 2026-07-10。repack だけでなくこの経路も塞ぐ)。
-      // 出欠記録のある机も「空き机」ではない(講習の自動割当が講師を上書きすると実績の帰属が変わる)。
-      // 保留（2 行）の机（上段が空いていても）も「空き机」ではない(Q31)。
-      // 講師の休みの机（§2-4）も「空き机」ではない(休みの記録の机に別の講師を自動で置かない。手で置くのは室長)。
-      const emptyDeskCount = cell.desks.filter((desk) => !desk.lesson && !isDeletedTeacherTombstone(desk) && !hasRecordedStatusSlots(desk) && !isLockedDesk(desk) && !hasDeskTeacherRest(desk)).length
-      if (teacherOnlyDesks.length >= emptyDeskCount) {
-        skippedFullCellCount += 1
-        continue
-      }
-
-      const nextDesks = cell.desks.map((desk) => ({ ...desk }))
-      const candidateDesk = nextDesks.find((desk) => !desk.lesson && !desk.teacher.trim() && !isDeletedTeacherTombstone(desk) && !hasRecordedStatusSlots(desk) && !isLockedDesk(desk) && !hasDeskTeacherRest(desk))
-        // 埋め草だけの机は本物の講師だけの机より先に使う(本物の講師を上書きしない・2026-11-07)。
-        ?? nextDesks.find((desk) => !desk.lesson && !hasRealDeskTeacher(desk.teacher) && !isDeletedTeacherTombstone(desk) && !hasRecordedStatusSlots(desk) && !isLockedDesk(desk) && !hasDeskTeacherRest(desk))
-        ?? nextDesks.find((desk) => !desk.lesson && !isDeletedTeacherTombstone(desk) && !hasRecordedStatusSlots(desk) && !isLockedDesk(desk) && !hasDeskTeacherRest(desk))
-      if (!candidateDesk) {
-        skippedFullCellCount += 1
-        continue
-      }
-
-      setScheduleRegistrationTeacherAssignment(candidateDesk, teacherName, params.session.id, params.teacher.id)
-      cell.desks = repackTeacherOnlyDesks(nextDesks, lockedDeskIds)
-      assignedCellCount += 1
-      hasChanges = true
-    }
-  }
-
-  return {
-    nextWeeks,
-    weekIndexOffset: coveredWeeks.weekIndexOffset,
-    teacherName,
-    assignedCellCount,
-    skippedFullCellCount,
-    hasChanges,
-  }
-}
-
-// QR一括提出/手動登録の自動配置を、items 全件ぶん weeks に畳み込んで適用する純関数。
-// ⚠️ 回帰防止(2026-06-30): 複数講師が同一バッチで届いても全員が出席可能コマへ配置されるよう、
-// items を順に処理し workingWeeks を引き継ぐ(最後の1人だけにしない)。挙動・メッセージは
-// 従来の単一リクエスト処理と1:1(items が1件なら従来と完全に同じ結果)。
-export function applyTeacherAutoAssignRequest(params: {
-  weeks: SlotCell[][]
-  items: TeacherAutoAssignItem[]
-  specialSessions: SpecialSessionRow[]
-  teachers: TeacherRow[]
-  students: StudentRow[]
-  regularLessons: RegularLessonRow[]
-  classroomSettings: ClassroomSettings
-  /** Q31: 保留（2 行）の机を空き机に数えない・詰め直しで動かさない。フラグ OFF は null。 */
-  templatePendingDesks?: TemplatePendingDeskMap | null
-}): { nextWeeks: SlotCell[][]; weekIndexOffset: number; hasChanges: boolean; messages: string[] } {
-  let workingWeeks = params.weeks
-  let weekIndexOffset = 0
-  let hasChanges = false
-  const messages: string[] = []
-
-  for (const item of params.items) {
-    const session = params.specialSessions.find((entry) => entry.id === item.sessionId)
-    const teacher = params.teachers.find((entry) => entry.id === item.teacherId)
-    if (!session || !teacher) continue
-
-    if (item.mode === 'unassign') {
-      const result = removeAutoAssignedTeacherFromSpecialSession({ weeks: workingWeeks, session, teacher, templatePendingDesks: params.templatePendingDesks })
-      if (!result.hasChanges) {
-        messages.push(`${session.label} で ${result.teacherName} の日程表登録由来は見つかりませんでした。`)
-        continue
-      }
-      workingWeeks = result.nextWeeks
-      hasChanges = true
-      messages.push(`${session.label} で ${result.teacherName} の日程表登録由来を ${result.clearedCellCount} コマ解除しました。`)
-      continue
-    }
-
-    const result = autoAssignTeacherToSpecialSession({
-      weeks: workingWeeks,
-      session,
-      teacher,
-      classroomSettings: params.classroomSettings,
-      teachers: params.teachers,
-      students: params.students,
-      regularLessons: params.regularLessons,
-      templatePendingDesks: params.templatePendingDesks,
-    })
-    if (!result.hasChanges) {
-      messages.push(`${session.label} で ${result.teacherName} の自動登録対象はありませんでした。`)
-      continue
-    }
-    workingWeeks = result.nextWeeks
-    weekIndexOffset += result.weekIndexOffset
-    hasChanges = true
-    messages.push(
-      `${session.label} で ${result.teacherName} を ${result.assignedCellCount} コマ自動登録しました。`
-      + (result.skippedFullCellCount > 0 ? ` ${result.skippedFullCellCount} コマは空き机がないためスキップしました。` : ''),
-    )
-  }
-
-  return { nextWeeks: workingWeeks, weekIndexOffset, hasChanges, messages }
-}
-
-// 起動(マウント)時の自己修復: 「提出済み(countSubmitted=true)なのに盤面の出席可能コマに居ない講師」を
-// 検出して自動配置し直す。
-// ⚠️ 回帰防止(2026-06-30): countSubmitted と盤面配置は保存タイミングが非対称
-// (countSubmitted=specialSessions は workspace 自動同期で永続化 / 盤面 weeks は手動保存のみ)。
-// このため取り込み時に配置できても手動保存前にリロードすると配置だけ揮発し、以後は取り込みの
-// countSubmitted ガード(App.tsx onSubmitted)でスキップされ二度と自動配置されず「提出したのに
-// 出席可能コマに名前が出ない」状態でスタックした。countSubmitted=true は「盤面に居るべき」を意味する
-// ので、未配置の講師だけを起動毎に冪等に配置し直す(リロードでも自己修復)。
-// 既に一部でも schedule-registration で配置済みの講師は触らない(室長の手動調整・部分削除を尊重)。
-// この講習の登録机を室長が削除した tombstone(講習ID付き)がある講師も触らない(2026-09-14)。
-// 全コマから外したい場合は登録解除(countSubmitted=false)で対応する設計と整合する。
-export function reconcileSubmittedTeacherPlacements(params: {
-  weeks: SlotCell[][]
-  specialSessions: SpecialSessionRow[]
-  teachers: TeacherRow[]
-  students: StudentRow[]
-  regularLessons: RegularLessonRow[]
-  classroomSettings: ClassroomSettings
-  /**
-   * spec-template-behavior Q31（Issue #72・第 1 段 (C)）: 保留（2 行）の机。Q21-9 の例外で保留の机に残した QR 講師は
-   * 机の講師（schedule-registration＋講習 ID）のままなので下の placedTeacherIds に数えられ「配置済み」になる。
-   * 未配置の講師を置き直すときも保留の机は空き机に数えない。フラグ OFF は null（＝従来どおり）。
-   */
-  templatePendingDesks?: TemplatePendingDeskMap | null
-}): { nextWeeks: SlotCell[][]; weekIndexOffset: number; hasChanges: boolean; placedCount: number } {
-  let workingWeeks = params.weeks
-  let weekIndexOffset = 0
-  let hasChanges = false
-  let placedCount = 0
-
-  for (const session of params.specialSessions) {
-    // この講習の登録として既に schedule-registration で配置済みの講師ID(=盤面に居る講師)を集める。
-    // ★盤面**全体**を見る(講習期間で絞らない・オーナー確定 2026-08-02)。
-    //   「丸ごと振替」などでユーザーが講師の机を**講習期間外の日へ意図的に移した**場合、期間内だけを見ると
-    //   「未配置」と誤判定して起動毎に期間内へ自動で置き直し、移動が巻き戻る(＝手動編集の巻き戻し・INV-02 違反。
-    //   移動先にも残るため同じ講師が2か所に見える)。この関数が直したい不具合は「配置が揮発してどこにも居ない」
-    //   ケースなので、盤面のどこかに居るなら再配置しないのが正しい(揮発ケースの復旧は従来どおり効く)。
-    const placedTeacherIds = new Set<string>()
-    // ★室長がこの講習の登録机を削除した tombstone を「配置済み(=室長が手動で外した)」として数える
-    //   (回帰防止 2026-09-14・INV-02 / 案A)。数えないと、その講習での最後の登録机を消した講師が
-    //   「提出済みなのに未配置」と誤判定され、盤面の再マウント(画面切替・リロード)毎に同コマの別の空き机へ
-    //   置き直されていた(開発用教室 9/22 1・2限の講師A: 消すたびに tombstone が増え別机に再出)。
-    //   判定は tombstone の講習ID一致に限定する(applyUserDeletedTeacherTombstone が登録机の削除時だけ残す)。
-    //   講習IDの無い tombstone(通常授業の机の削除・丸ごと振替・旧データ)は数えない。講師名や期間だけで数えると、
-    //   期間内に同講師の通常授業机を消しただけで「揮発した提出配置の自己修復」まで止まり、提出したのに出ない状態に戻る。
-    const deletedTeacherKeysInSession = new Set<string>()
-    // ★テンプレの同じ講師に寄せて外した QR 机の記録(scheduleRegistrationSupersededByTemplate・2026-10-15・Q21-9 例外 1 の絞り込み)も
-    //   「配置済み」に数える。数えないと、その講習の QR 机が全部テンプレに寄せられた講師を「提出済みなのに未配置」と誤判定し、
-    //   手で講師を替えた(manual-replaced)コマへ別の空き机で置き直す(2026-08-02 の手動編集の巻き戻しと同型・INV-02)。
-    //   講師が居るコマには置かない(alreadyAssigned)ので寄せたコマ自体は二重化しないが、他のコマが対象になる。
-    //   ★数えるのは**そのコマに同じ講師がまだ居る間だけ**(regression-reviewer M-2): 後でテンプレからその講師が消えると記録だけが残り、
-    //   出勤予定として使う QR が戻らないまま講師がそのコマから消える。居なくなった記録は無視し、従来どおり自己修復が置き直す。
-    const supersededTeacherKeysInSession = new Set<string>()
-    for (const week of workingWeeks) {
-      for (const cell of week) {
-        for (const desk of cell.desks) {
-          if (desk.teacherAssignmentSource === 'schedule-registration'
-            && desk.teacherAssignmentSessionId === session.id
-            && desk.teacherAssignmentTeacherId) {
-            placedTeacherIds.add(desk.teacherAssignmentTeacherId)
-          }
-          const supersession = desk.scheduleRegistrationSupersededByTemplate
-          if (supersession?.sessionId === session.id && supersession.teacherId) {
-            const teacherRow = params.teachers.find((entry) => [entry.id, getTeacherDisplayName(entry), entry.name.trim()].includes(supersession.teacherId))
-            const keys = new Set([supersession.teacherId, ...(teacherRow ? [teacherRow.id, getTeacherDisplayName(teacherRow), teacherRow.name.trim()] : [])])
-            const stillPresent = cell.desks.some((other) => other.teacher.trim() !== '' && (keys.has(other.teacher.trim()) || (other.teacherAssignmentTeacherId ? keys.has(other.teacherAssignmentTeacherId) : false)))
-            if (stillPresent) supersededTeacherKeysInSession.add(supersession.teacherId)
-          }
-          if (isDeletedTeacherTombstone(desk)
-            && desk.teacherAssignmentSessionId === session.id
-            && desk.teacherAssignmentTeacherId) {
-            deletedTeacherKeysInSession.add(desk.teacherAssignmentTeacherId.trim())
-          }
-          // 講師の休み（spec-template-conflict-v2 §2-4）: この講習の登録机の講師を室長が休みにした記録も「配置済み(=室長が外した)」に数える
-          // (削除記録と同じ理由・数えないと再マウント毎に同じ講師を別の空き机へ置き直す)。講習 ID の無い休み(通常授業の机)は数えない。
-          if (desk.teacherRest?.sessionId === session.id && desk.teacherRest.teacherId) {
-            deletedTeacherKeysInSession.add(desk.teacherRest.teacherId.trim())
-          }
-        }
-      }
-    }
-    // 第 2 版（spec-template-conflict-v2 §9-13・§2-3）: QR の講師は手入力なので、テンプレ反映でテンプレの別の講師と重なると保留の下段の講師欄（2 行）へ移る。
-    // 下段の QR 講師もこの講習の「配置済み」に数える（数えないと自己修復が同じ講師を別の空き机へ置き直し、同じ講師が 2 か所に出る＝INV-01）。
-    // 保留マップは機能フラグ templateDiffApply の教室だけ渡る（OFF は従来どおり）。
-    for (const pending of Object.values(params.templatePendingDesks ?? {})) {
-      const lowerTeacher = pending.lower.teacher
-      if (lowerTeacher?.teacherAssignmentSource === 'schedule-registration' && lowerTeacher.teacherAssignmentSessionId === session.id && lowerTeacher.teacherAssignmentTeacherId) {
-        placedTeacherIds.add(lowerTeacher.teacherAssignmentTeacherId)
-      }
-    }
-
-    for (const [teacherId, input] of Object.entries(session.teacherInputs)) {
-      if (!input?.countSubmitted) continue
-      if (placedTeacherIds.has(teacherId)) continue
-      const teacher = params.teachers.find((entry) => entry.id === teacherId)
-      if (!teacher) continue
-      if ([teacher.id, getTeacherDisplayName(teacher), teacher.name.trim()].some((key) => key && deletedTeacherKeysInSession.has(key))) continue
-      if ([teacher.id, getTeacherDisplayName(teacher), teacher.name.trim()].some((key) => key && supersededTeacherKeysInSession.has(key))) continue
-
-      const result = autoAssignTeacherToSpecialSession({
-        weeks: workingWeeks,
-        session,
-        teacher,
-        classroomSettings: params.classroomSettings,
-        teachers: params.teachers,
-        students: params.students,
-        regularLessons: params.regularLessons,
-        templatePendingDesks: params.templatePendingDesks,
-      })
-      if (result.hasChanges) {
-        workingWeeks = result.nextWeeks
-        weekIndexOffset += result.weekIndexOffset
-        hasChanges = true
-      }
-      if (result.assignedCellCount > 0) placedCount += 1
-    }
-  }
-
-  return { nextWeeks: workingWeeks, weekIndexOffset, hasChanges, placedCount }
-}
-
-// 生徒移動で新規に作るレッスン(移動先が空き机のとき)。executeMoveStudent のローカル cloneLesson と同一仕様。
-function buildMovedLesson(lesson: DeskLesson, student: StudentEntry): DeskLesson {
-  return {
-    id: `moved_${student.id}_${Date.now().toString(36)}`,
-    warning: lesson.warning,
-    note: lesson.note === '管理データ反映' ? undefined : lesson.note,
-    studentSlots: [student, null],
-  }
-}
-
-export type ComputeStudentMoveResult =
-  // 検証で弾いた(選択は維持): メモ/出席済み/同コマ重複
-  | { status: 'blocked'; message: string }
-  // 取りやめ(選択は解除): 生徒未発見/同一位置/移動先机なし
-  | { status: 'cancelled'; message: string }
-  // 移動成立: commitWeeks 用の weeks と抑止リストを返す。
-  // displacedStatusEntries = この移動が上書きで消した出欠記録(moved マーカー書き込み時の前記録・Issue #57)。
-  // 呼び出し側は materializeDisplacedStatusEntryIntoLedgers で台帳確定してから commit すること(INV-06)。
-  | { status: 'moved'; message: string; nextWeeks: SlotCell[][]; nextSuppressedRegularLessonOccurrences: string[]; displacedStatusEntries: StudentStatusEntry[] }
-
-// 生徒移動の純粋ロジック(weeks 変換・status 遷移・通常授業抑止・メッセージ生成)。
-// React 状態に触れず、結果だけを返す。副作用(commitWeeks/setStatusMessage/setSelectedStudentId)は呼び出し側。
-// ※ executeMoveStudent から挙動不変で抽出(テスト容易化)。回帰防止のため分岐・順序は元と1:1。
-export function computeStudentMove(params: {
-  weeks: SlotCell[][]
-  weekIndex: number
-  cells: SlotCell[]
-  movingStudentId: string
-  cellId: string
-  deskIndex: number
-  studentIndex: number
-  suppressedRegularLessonOccurrences: string[]
-  managedStudentByAnyName: Map<string, StudentRow>
-  resolveBoardStudentDisplayName: (name: string) => string
-  /**
-   * 第 2 版（spec-template-conflict-v2 §1-1 #2・機能フラグ templateDiffApply の教室だけ true）: テンプレ由来の授業を同じ日の中で動かすときは
-   * 移動の抑止キーを積まない（再マージは写しの元の時限にテンプレの同じ授業を置き直さない＝collectSameDayMoveSourcesByDate。次のテンプレ反映でテンプレの位置へ戻る）。
-   */
-  templateOriginRules?: boolean
-  /**
-   * 移動元として選んだ席（メニューの「移動」・長押し D&D・日程表 D&D）。テンプレの授業の id は時限を含まない（生徒ID_日付_科目）ので、
-   * 同じ日に同じ科目を 2 コマ持つ生徒は id が重なる。席で移動元を決めないと後ろの時限を選んでも前の時限が動く（2026-11-07・INV-02 / INV-11）。
-   * 省略・古い席（席の生徒が別の id）は従来どおり id で最初に見つかった授業（findStudentMoveSource）。
-   */
-  sourceSeat?: StudentMoveSourceSeat | null
-}): ComputeStudentMoveResult {
-  const {
-    weeks, weekIndex, cells, movingStudentId, cellId, deskIndex, studentIndex,
-    suppressedRegularLessonOccurrences, managedStudentByAnyName, resolveBoardStudentDisplayName,
-  } = params
-
-  const targetCellBeforeMove = cells.find((cell) => cell.id === cellId)
-  const targetDeskBeforeMove = targetCellBeforeMove?.desks[deskIndex]
-  const targetLessonBeforeMove = targetDeskBeforeMove?.lesson
-  const targetStudentBeforeMove = targetLessonBeforeMove?.studentSlots[studentIndex] ?? null
-
-  if (targetDeskBeforeMove && hasMemoInStudentSlot(targetDeskBeforeMove, studentIndex) && !targetStudentBeforeMove) {
-    return { status: 'blocked', message: 'クリックした移動先にはメモがあります。メモを削除してから配置してください。' }
-  }
-
-  const targetStatusBeforeMove = targetDeskBeforeMove?.statusSlots?.[studentIndex] ?? null
-  // 出席席は studentSlots が空(名前は statusSlots に退避)なので、studentSlots 依存だと素通りしていた(2026-07-09 修正)。
-  // attended は配置も入れ替えも不可(欠席/振無休/移動済みは空席として配置可なのでブロックしない)。
-  if (targetStatusBeforeMove?.status === 'attended') {
-    return { status: 'blocked', message: '出席済みの生徒がいる席には配置・入れ替えできません。出席を解除してから操作してください。' }
-  }
-
-  let movedStudent: StudentEntry | null = null
-  let sourceLessonSnapshot: DeskLesson | null = null
-  let sourceCellId = ''
-  let sourceDeskId = ''
-  let sourceSlotIndex = -1
-  let sourceDateKey = ''
-  let sourceSlotNumber = 0
-
-  // 複製するのは移動先（表示中）の週と移動元の週だけ。移動元の週は下と同じ権威関数で先に決める（複製の前後で中身は同じなので同じ席に当たる）。
-  // 以降で書き換えるのは移動先のコマと、id が移動元と同じコマだけなので、その id のコマがある週はすべて複製に含める。
-  const sourceCellBeforeMove = findStudentMoveSource(weeks.flat(), movingStudentId, params.sourceSeat)?.cell
-  const nextWeeks = cloneWeeksAt(weeks, [weekIndex, ...(sourceCellBeforeMove ? findWeekIndexesWithCell(weeks, (cell) => cell.id === sourceCellBeforeMove.id) : [])])
-  const nextCells = nextWeeks[weekIndex]
-
-  // 移動元は選んだ席で決める（同じ id の授業が 2 つあると id だけでは前の時限を取る・findStudentMoveSource）。
-  // 席が無い・古いときは従来どおり全週を先頭から走査して最初に id が一致した授業。
-  const sourceHit = findStudentMoveSource(nextWeeks.flat(), movingStudentId, params.sourceSeat)
-  if (sourceHit && sourceHit.desk.lesson) {
-    const { cell, desk, studentIndex: currentIndex } = sourceHit
-    const sourceLesson = desk.lesson!
-    movedStudent = sourceLesson.studentSlots[currentIndex]
-    sourceLessonSnapshot = {
-      ...sourceLesson,
-      studentSlots: sourceLesson.studentSlots.map((student) => (student ? { ...student } : null)) as [StudentEntry | null, StudentEntry | null],
-    }
-    sourceCellId = cell.id
-    sourceDeskId = desk.id
-    sourceSlotIndex = currentIndex
-    sourceDateKey = cell.dateKey
-    sourceSlotNumber = cell.slotNumber
-    sourceLesson.studentSlots[currentIndex] = null
-    if (!sourceLesson.studentSlots[0] && !sourceLesson.studentSlots[1]) {
-      desk.lesson = undefined
-    }
-  }
-
-  if (!movedStudent || !sourceLessonSnapshot) {
-    return { status: 'cancelled', message: '選択中の生徒が見つかりませんでした。' }
-  }
-
-  if (sourceCellId === cellId && sourceDeskId === targetDeskBeforeMove?.id && sourceSlotIndex === studentIndex) {
-    return { status: 'cancelled', message: '同じ位置をクリックしたため、移動は行いませんでした。' }
-  }
-
-  const targetCell = nextCells.find((cell) => cell.id === cellId)
-  const targetDesk = targetCell?.desks[deskIndex]
-  if (!targetCell || !targetDesk) {
-    return { status: 'cancelled', message: '移動先の机が見つかりませんでした。' }
-  }
-
-  // 付け替えの授業（段 4）は同じ日の中の移動でも手入力になる（prepareStudentForMove）ので、元の席に削除記録を積む。
-  const isSameDayTemplateMove = (student: StudentEntry, fromDateKey: string, toDateKey: string) => Boolean(params.templateOriginRules) && fromDateKey === toDateKey && resolveStudentOrigin(student) === 'template' && !isWholeDayPairExpandedStudent(student)
-  // INV-12（2026-11-07）: キーは権威関数 resolveSuppressedRegularLessonOccurrenceKeys（フラグ OFF で科目だけ編集した授業はテンプレの科目のキーも）。
-  const suppressedOccurrenceKeys = isSameDayTemplateMove(movedStudent, sourceDateKey, targetCell.dateKey) ? [] : resolveSuppressedRegularLessonOccurrenceKeys(movedStudent, sourceDateKey, sourceSlotNumber, { templateOriginRules: Boolean(params.templateOriginRules) })
-
-  const movedStatusStudent = { ...movedStudent }
-  movedStudent = prepareStudentForMove(movedStudent, sourceDateKey, sourceSlotNumber, targetCell.dateKey)
-  // 同席不可（§11・D3）: 「この日だけ同席可」はその日のその机だけ。別の机へ動かす生徒は持ち出さない（印 noCompanion は一緒に動く・D6）。
-  const isSameDeskMove = sourceCellId === targetCell.id && sourceDeskId === targetDesk.id
-  if (!isSameDeskMove) movedStudent = clearNoCompanionRelease(movedStudent)
-
-  // Check for duplicates (exclude both source and target students from check)
-  const comparableStudentKey = resolveStockComparableStudentKey(movedStudent, managedStudentByAnyName, resolveBoardStudentDisplayName)
-  const resolveComparableKey = (student: StudentEntry) => resolveStockComparableStudentKey(student, managedStudentByAnyName, resolveBoardStudentDisplayName)
-  // Issue #56: 入れ替え相手(targetStudentBeforeMove)は出ていくので**検索から除外**する。
-  // 旧実装の「見つかった1件が相手なら免除」だと、同コマに同一生徒が2エントリ(相手+別机)ある状態を
-  // 検出できず素通りして二重配置になっていた。除外して残った同キーは常にブロックする。
-  // INV-12（2026-11-07）: 除外は授業 ID でなく**席**で行う（入れ替え相手の席＝移動先の席。動かす生徒は上で移動元の席から抜いてある）。
-  //   テンプレの授業の ID は `生徒ID_日付_科目` で、同じコマに同じ ID の 2 人（戻ったテンプレの生徒と動かした写し）が居ると、ID で除外すると
-  //   片方を同じコマの空き机へ動かしても止まらなかった。
-  const targetSeatExclusion = [{ deskIndex, studentIndex }]
-  const duplicateStudent = findDuplicateStudentInCellByKey(
-    targetCell,
-    comparableStudentKey,
-    resolveComparableKey,
-    [],
-    targetSeatExclusion,
-  )
-  if (duplicateStudent) {
-    return { status: 'blocked', message: `同コマにすでに${resolveBoardStudentDisplayName(duplicateStudent.name)}が組まれているため移動できません。` }
-  }
-  // Issue #56: 入れ替え相手の着地先(移動元コマ)にも同一生徒がいないか検査する。ここに検査が無く、
-  // 相手が移動元コマへ入ったとき既に同じ生徒が居ると二重配置になっていた(日程表D&Dスワップで顕在化)。
-  // movedStudent は上で移動元から抜いた後なので、移動元コマに残っているのは「相手が入る前」の状態。
-  // INV-12（2026-11-07）: 除外は授業 ID でなく席で行う（以前は相手と動かす生徒の ID を除外していたが、同じ ID の相手の写しが移動元コマに居ても素通りした）。
-  //   相手は移動先の席に居るので、同じコマの中の入れ替えならその席だけを除く（別のコマなら除くものは無い＝移動元コマの同じ生徒は必ず止める）。
-  if (targetStudentBeforeMove) {
-    const sourceCellForSwapCheck = nextWeeks.flat().find((c) => c.id === sourceCellId)
-    const swapDuplicate = sourceCellForSwapCheck
-      ? findDuplicateStudentInCellByKey(
-          sourceCellForSwapCheck,
-          resolveComparableKey(targetStudentBeforeMove),
-          resolveComparableKey,
-          [],
-          sourceCellForSwapCheck.id === targetCell.id ? targetSeatExclusion : [],
-        )
-      : null
-    if (swapDuplicate) {
-      return { status: 'blocked', message: `入れ替え先の同コマにすでに${resolveBoardStudentDisplayName(swapDuplicate.name)}が組まれているため入れ替えできません。` }
-    }
-  }
-
-  // Get the target student (for swap)
-  const swapStudent = targetDesk.lesson?.studentSlots[studentIndex] ?? null
-
-  // Issue #57: この移動が上書きで消した出欠記録(呼び出し側で台帳確定させる)。
-  const displacedStatusEntries: StudentStatusEntry[] = []
-
-  const targetLesson = targetDesk.lesson
-  if (targetLesson) {
-    targetLesson.studentSlots[studentIndex] = movedStudent
-  } else {
-    targetDesk.lesson = buildMovedLesson(sourceLessonSnapshot, movedStudent)
-    if (movedStudent.lessonType === 'regular') {
-      targetDesk.lesson.note = undefined
-    }
-    if (studentIndex === 1) {
-      targetDesk.lesson.studentSlots = [null, movedStudent]
-    }
-  }
-
-  // 回帰防止(ee5728c): 移動先スロットに残った「移)日付」マーカーは新しい生徒が引き継いで表示されるため消す。
-  // ★Issue #57: 消すのは moved だけ。absent/振無休(前の生徒の欠席記録)は**保持**する——生徒日程表の「休」表示と、
-  // 移動由来振替の在庫算出(collectAbsentMakeupOrigins が statusSlots から復元する)の両方の根拠のため。
-  // 一律 null 化すると「休」が消え、移動由来の振替では未消化振替が1件無言で消滅していた(INV-06)。
-  // 2026-09-16: 休日解除後の holiday 記録も moved と同じ側(表示専用・会計を持たない)。isStaleSeatMarkerStatus 参照。
-  if (isStaleSeatMarkerStatus(targetDesk.statusSlots?.[studentIndex]?.status)) {
-    setDeskStudentStatus(targetDesk, studentIndex, null)
-  }
-
-  // If swap: convert the swap student to makeup and place at source position
-  if (swapStudent) {
-    const preparedSwapStudent = prepareStudentForMove(swapStudent, targetCell.dateKey, targetCell.slotNumber, sourceDateKey)
-    const convertedSwapStudent = isSameDeskMove ? preparedSwapStudent : clearNoCompanionRelease(preparedSwapStudent)
-
-    const sourceCell = nextWeeks.flat().find((c) => c.id === sourceCellId)
-    const sourceDesk = sourceCell?.desks.find((d) => d.id === sourceDeskId)
-    if (sourceDesk) {
-      if (sourceDesk.lesson) {
-        sourceDesk.lesson.studentSlots[sourceSlotIndex] = convertedSwapStudent
-      } else {
-        sourceDesk.lesson = buildMovedLesson(sourceLessonSnapshot, convertedSwapStudent)
-        sourceDesk.lesson.studentSlots = sourceSlotIndex === 0
-          ? [convertedSwapStudent, null]
-          : [null, convertedSwapStudent]
-      }
-      // 回帰防止: 入れ替え先(=元スロット)に滞留した「移)日付」マーカーも消し、移動日付の引き継ぎを防ぐ。
-      // ★Issue #57: こちらも moved だけ。absent 系(前の生徒の欠席記録)は保持する(上の移動先側と同じ理由)。
-      // 2026-09-16: holiday も moved と同じ側(isStaleSeatMarkerStatus)。
-      if (isStaleSeatMarkerStatus(sourceDesk.statusSlots?.[sourceSlotIndex]?.status)) {
-        setDeskStudentStatus(sourceDesk, sourceSlotIndex, null)
-      }
-    }
-  }
-
-  if (!swapStudent && sourceDateKey !== targetCell.dateKey && movedStatusStudent.lessonType === 'regular') {
-    const sourceCell = nextWeeks.flat().find((c) => c.id === sourceCellId)
-    const sourceDesk = sourceCell?.desks.find((d) => d.id === sourceDeskId)
-    if (sourceCell && sourceDesk) {
-      // Issue #57: moved マーカーで上書きすると、このスロットに保持されていた前の生徒の出欠記録が消える。
-      // 消える分を呼び出し側へ返し、振替コマの記録なら台帳へ確定(materialize)させる(INV-06「破棄する側で確定」)。
-      const displacedByMovedMarker = sourceDesk.statusSlots?.[sourceSlotIndex]
-      if (displacedByMovedMarker) displacedStatusEntries.push({ ...displacedByMovedMarker })
-      setDeskStudentStatus(sourceDesk, sourceSlotIndex, buildMovedSourceStatusEntry({
-        student: movedStatusStudent,
-        sourceCell,
-        sourceDesk: { ...sourceDesk, lesson: sourceLessonSnapshot },
-        destinationDateKey: targetCell.dateKey,
-        destinationSlotNumber: targetCell.slotNumber,
-      }))
-    }
-  }
-
-  // 同席不可（§11・D6・Task 6）: 結果の机（移動先と移動元）の形で判定する。入れ替えは置く先に生徒が居るので、置く前の席の判定では足りない。
-  // 違反（印の効いた生徒の隣に生徒）が**増える**ときだけ止める。もとから違反している机（D4 で残した同席）の中の操作は止めない。
-  // nextWeeks は複製なので、止めても入力の盤面は変わらない。印のある生徒を動かした（入れ替えた）ときは移動の文言、ほかは席の文言。
-  {
-    const originalCells = weeks.flat()
-    const findDesk = (cellsToSearch: SlotCell[], deskCellId: string, deskId: string) => cellsToSearch.find((c) => c.id === deskCellId)?.desks.find((d) => d.id === deskId)
-    const touched = isSameDeskMove ? [[cellId, targetDesk.id]] : [[cellId, targetDesk.id], [sourceCellId, sourceDeskId]]
-    const nextCellsFlat = nextWeeks.flat()
-    const beforeDesks = touched.map(([deskCellId, deskId]) => findDesk(originalCells, deskCellId, deskId))
-    const afterDesks = touched.map(([deskCellId, deskId]) => findDesk(nextCellsFlat, deskCellId, deskId))
-    if (doesOperationAddNoCompanionViolation(beforeDesks, afterDesks)) {
-      return { status: 'blocked', message: isNoCompanionActive(movedStudent) || isNoCompanionActive(swapStudent) ? NO_COMPANION_MOVE_BLOCKED_MESSAGE : NO_COMPANION_SEAT_BLOCKED_MESSAGE }
-    }
-  }
-
-  // 仕様(v1.5.349): 生徒を移動して移動元の机が0人(レッスン無し)になっても講師名を保持する。
-  // managed 再マージ(mergeManagedWeek 2467行付近)が非manualの自動割当講師を消すため、空き机を manual 扱いに固定する。
-  // ※入れ替え(swap)では移動元に相手生徒が入り lesson が残るため、この分岐には入らない。
-  // ★2026-11-07(オーナー指示・INV-02): 固定するのは本物の講師だけ(hasRealDeskTeacher)。講師の居ない行の机の埋め草「講師未割当」を固定すると、
-  //   以後のテンプレ保存が手置きの講師として講師の一意に数え、詳細に「講師 講師未割当: 同じコマの机 n に手で置いた同じ講師が先にある…」が出続けた。
-  const emptiedSourceCell = nextWeeks.flat().find((c) => c.id === sourceCellId)
-  const emptiedSourceDesk = emptiedSourceCell?.desks.find((d) => d.id === sourceDeskId)
-  if (emptiedSourceDesk && !emptiedSourceDesk.lesson && hasRealDeskTeacher(emptiedSourceDesk.teacher) && !emptiedSourceDesk.manualTeacher) {
-    emptiedSourceDesk.manualTeacher = true
-  }
-
-  // Suppress managed occurrences for both moved and swapped students
-  let nextSuppressedRegularLessonOccurrences = appendSuppressedRegularLessonOccurrences([...suppressedRegularLessonOccurrences], suppressedOccurrenceKeys)
-
-  if (swapStudent) {
-    const swapSuppressedKeys = isSameDayTemplateMove(swapStudent, targetCell.dateKey, sourceDateKey) ? [] : resolveSuppressedRegularLessonOccurrenceKeys(swapStudent, targetCell.dateKey ?? '', targetCell.slotNumber ?? 0, { templateOriginRules: Boolean(params.templateOriginRules) })
-    nextSuppressedRegularLessonOccurrences = appendSuppressedRegularLessonOccurrences(nextSuppressedRegularLessonOccurrences, swapSuppressedKeys)
-  }
-
-  const message = swapStudent
-    ? `${resolveBoardStudentDisplayName(movedStudent.name)} と ${resolveBoardStudentDisplayName(swapStudent.name)} を入れ替えました。`
-    : `${resolveBoardStudentDisplayName(movedStudent.name)} を ${targetCell.dateLabel} ${targetCell.slotLabel} / ${resolveDeskLabel(targetDesk, deskIndex)} へ移動しました。`
-
-  return { status: 'moved', message, nextWeeks, nextSuppressedRegularLessonOccurrences, displacedStatusEntries }
-}
-
-/** 休みの本体（computeStudentAbsentMark）が読む・返す台帳（commitWeeks の引数と同じもの）。 */
-export type StudentAbsentMarkLedgers = {
-  manualMakeupAdjustments: MakeupOriginMap
-  suppressedMakeupOrigins: MakeupOriginMap
-  fallbackMakeupStudents: Record<string, FallbackMakeupStudent>
-  manualLectureStockCounts: LectureStockCountMap
-  manualLectureStockOrigins: Record<string, ManualLectureStockOrigin[]>
-  fallbackLectureStockStudents: Record<string, { displayName: string; subject?: string }>
-  suppressedRegularLessonOccurrences: string[]
-}
-
-export type ComputeStudentAbsentMarkResult = {
-  /** lecture-kept＝講習期間が特定できず未消化講習へ戻さない／lecture-returned＝未消化講習へ戻した／makeup-returned＝未消化振替へ戻した。 */
-  kind: 'lecture-kept' | 'lecture-returned' | 'makeup-returned'
-  nextWeeks: SlotCell[][]
-  targetCell: SlotCell
-  targetStudent: StudentEntry
-  /** 休みの記録で上書きした前の生徒の出欠記録（台帳へは確定済み・操作ログ用）。 */
-  displacedStatusEntry: StudentStatusEntry | null
-  ledgers: StudentAbsentMarkLedgers
-  /** 未消化振替へ戻したときの在庫キーと振替元（講習は null）。 */
-  makeupStock: { stockKey: string; originDate: string; originSlotNumber: number | null } | null
-}
-
-// 「休み」の本体の純粋ロジック（2026-11-07・確認リストの「準備する」第 4 段が室長の操作と同じ処理を通すため markStudentAbsentAt から挙動不変で抽出）。
-// 席（セル・机・生徒枠）を引数で受け、weekIndex の週だけを作り直す（cloneWeeksForActiveWeek）。分岐・順序・台帳の扱いは元と 1:1（INV-06）。
-// 副作用（commitWeeks・操作ログ・メッセージ）は呼び出し側。席が見つからなければ null。
-export function computeStudentAbsentMark(params: {
-  weeks: SlotCell[][]
-  weekIndex: number
-  seat: { cellId: string; deskIndex: number; studentIndex: number }
-  ledgerOriginDatesByKey: Record<string, string[]>
-  managedStudentByAnyName: Map<string, StudentRow>
-  resolveDisplayName: (name: string) => string
-  resolveStockId: (student: Pick<StudentEntry, 'managedStudentId' | 'name' | 'manualAdded'>) => string
-  /** 機能フラグ templateDiffApply の教室だけ true（抑止キーの決め方・権威関数 resolveSuppressedRegularLessonOccurrenceKeys）。省略＝OFF。 */
-  templateOriginRules?: boolean
-} & StudentAbsentMarkLedgers): ComputeStudentAbsentMarkResult | null {
-  const { weekIndex, seat, managedStudentByAnyName, resolveDisplayName, resolveStockId } = params
-  const nextWeeks = cloneWeeksForActiveWeek(params.weeks, weekIndex)
-  const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === seat.cellId)
-  const targetDesk = targetCell?.desks[seat.deskIndex]
-  const targetLesson = targetDesk?.lesson
-  const targetStudent = targetLesson?.studentSlots[seat.studentIndex]
-  if (!targetCell || !targetDesk || !targetStudent) return null
-
-  const unchanged: StudentAbsentMarkLedgers = {
-    manualMakeupAdjustments: params.manualMakeupAdjustments,
-    suppressedMakeupOrigins: params.suppressedMakeupOrigins,
-    fallbackMakeupStudents: params.fallbackMakeupStudents,
-    manualLectureStockCounts: params.manualLectureStockCounts,
-    manualLectureStockOrigins: params.manualLectureStockOrigins,
-    fallbackLectureStockStudents: params.fallbackLectureStockStudents,
-    suppressedRegularLessonOccurrences: params.suppressedRegularLessonOccurrences,
-  }
-  const absentStatusEntry = buildStudentStatusEntry(targetStudent, targetCell, targetDesk, 'absent')
-  // Issue #57(INV-06): このスロットに保持されている前の生徒の出欠記録(移動時に保持されたもの)を
-  // 上書きで消す前に、振替コマの記録なら台帳へ確定する(「破棄する側で確定」)。
-  const displacedStatusEntry = targetDesk.statusSlots?.[seat.studentIndex] ?? null
-  const displacedLedgers = displacedStatusEntry
-    ? materializeDisplacedStatusEntryIntoLedgers({
-        statusEntry: displacedStatusEntry,
-        manualMakeupAdjustments: params.manualMakeupAdjustments,
-        fallbackMakeupStudents: params.fallbackMakeupStudents,
-        ledgerOriginDatesByKey: params.ledgerOriginDatesByKey,
-        managedStudentByAnyName,
-        resolveDisplayName,
-        resolveStockId,
-      })
-    : { manualMakeupAdjustments: params.manualMakeupAdjustments, fallbackMakeupStudents: params.fallbackMakeupStudents, materialized: false }
-  removeStudentFromDeskLesson(targetDesk, seat.studentIndex)
-  setDeskStudentStatus(targetDesk, seat.studentIndex, absentStatusEntry)
-
-  if (targetStudent.lessonType === 'special') {
-    if (!shouldReturnLectureStockOnAbsence(targetStudent)) {
-      return {
-        kind: 'lecture-kept', nextWeeks, targetCell, targetStudent, displacedStatusEntry, makeupStock: null,
-        ledgers: { ...unchanged, manualMakeupAdjustments: displacedLedgers.manualMakeupAdjustments, fallbackMakeupStudents: displacedLedgers.fallbackMakeupStudents },
-      }
-    }
-
-    const lectureStudentKey = resolveLectureStockStudentKey(targetStudent, managedStudentByAnyName, resolveDisplayName)
-    const lectureStockKey = buildLectureStockKey(lectureStudentKey, targetStudent.subject, targetStudent.specialSessionId)
-    const nextManualLectureStockCounts = appendLectureStockCount(params.manualLectureStockCounts, lectureStockKey)
-    const nextManualLectureStockOrigins = appendManualLectureStockOrigin(params.manualLectureStockOrigins, lectureStockKey, {
-      displayName: resolveDisplayName(targetStudent.name),
-      sessionId: targetStudent.specialSessionId,
-      originDateKey: targetCell.dateKey,
-      originSlotNumber: targetCell.slotNumber,
-    })
-    const nextFallbackLectureStockStudents = managedStudentByAnyName.get(targetStudent.name)
-      ? params.fallbackLectureStockStudents
-      : {
-          ...params.fallbackLectureStockStudents,
-          [lectureStockKey]: {
-            displayName: resolveDisplayName(targetStudent.name),
-            subject: targetStudent.subject,
-          },
-        }
-    return {
-      kind: 'lecture-returned', nextWeeks, targetCell, targetStudent, displacedStatusEntry, makeupStock: null,
-      ledgers: {
-        ...unchanged,
-        manualMakeupAdjustments: displacedLedgers.manualMakeupAdjustments,
-        fallbackMakeupStudents: displacedLedgers.fallbackMakeupStudents,
-        manualLectureStockCounts: nextManualLectureStockCounts,
-        manualLectureStockOrigins: nextManualLectureStockOrigins,
-        fallbackLectureStockStudents: nextFallbackLectureStockStudents,
-      },
-    }
-  }
-
-  const stockKey = buildMakeupStockKey(resolveStockId(targetStudent), targetStudent.subject)
-  const nextSuppressedRegularLessonOccurrences = appendSuppressedRegularLessonOccurrences(
-    params.suppressedRegularLessonOccurrences,
-    resolveSuppressedRegularLessonOccurrenceKeys(targetStudent, targetCell.dateKey, targetCell.slotNumber, { templateOriginRules: Boolean(params.templateOriginRules) }),
-  )
-  // INV-06（回帰防止・2026-07-31）: 振替コマ（makeupSourceDate あり）を休みにしたときは、ここで
-  // origin を積んではいけない。台帳に origin がある在庫由来の振替は「積む＋再浮上」で二重計上になり、
-  // 台帳に origin が無い（＝別日へ移動しただけの）振替は makeupStock.ts の collectAbsentMakeupOrigins が
-  // absent の出欠記録から**算出で**復元する。台帳へ書き戻すと休み解除（下の同条件ガード）と非対称になり、
-  // 既存の壊れたデータも復旧しない。この非対称ガードは意図的なので条件を緩めないこと。
-  // ★時限つきで積む（2026-11-07・INV-06）: 時限なしだと同じ日に同じ科目を 2 コマ休んだとき 1 件に畳まれる（resolveLessonMakeupOriginSlotNumber）。
-  //   既知の限界 S-2: 修正前に時限なしで積んだ休み（4限 `D`）と修正後の休み（5限 `D#5`）が同じ日に並ぶと、時限なしはワイルドカードなので 1 件に数える
-  //   （旧データは読み替えない＝過大計上しない側。直すならその 4限で休み解除 → もう一度休み）。
-  //   既知の限界 S-3: 休日の自動発生はテンプレ行の時限で立つ。テンプレの時限を変えた後に、変える前の時限に残った休みの記録の日を休日にすると
-  //   `D#旧限`（休み）と `D#新限`（自動発生）を別に数える（修正前は 1）。同じ日の中で動かした授業は元の時限（sameDayMoveSourceLabel）で積むので当たらない。
-  //   手で足した通常授業（テンプレと別の時限）の休みは、テンプレの授業とは別のコマなので別に数えるのが正しい（修正前は 1 に畳まれていた）。
-  const absentOriginSlotNumber = resolveLessonMakeupOriginSlotNumber(targetStudent, targetCell.slotNumber)
-  const nextManualMakeupAdjustments = (targetStudent.lessonType === 'regular' || !targetStudent.makeupSourceDate)
-    ? appendMakeupOrigin(displacedLedgers.manualMakeupAdjustments, stockKey, resolveOriginalRegularDate(targetStudent, targetCell.dateKey), absentOriginSlotNumber)
-    : displacedLedgers.manualMakeupAdjustments
-  // INV-06（順序方式・2026-07-31 オーナー確定）: 「休み」は「この授業は実施されなかった＝振替が要る」という
-  // 意思表示なので、過去の削除（×／コマ削除）でこの元コマ日が抑制されていても解除する。逆に休みのあとで
-  // ×を押せば抑制が積まれて消える＝**後にやった操作が勝つ**。休み解除では抑制を戻さない（解除は
-  // 台帳 origin を取り下げるだけ）。
-  // INV-06（2026-11-07）: 修正前に科目だけ編集した授業（テンプレの科目の抑止なし）を休みにしても、後の休日設定でテンプレの科目の自動発生が
-  //   休みの 1 件に重ならない（ensureTemplateSubjectMakeupSuppression・今の科目の抑制の解除とは別の在庫キー＝休みの在庫は消さない）。
-  const nextSuppressedMakeupOrigins = ensureTemplateSubjectMakeupSuppression(
-    clearMakeupOrigins(
-      params.suppressedMakeupOrigins,
-      stockKey,
-      resolveOriginalRegularDate(targetStudent, targetCell.dateKey),
-      absentOriginSlotNumber,
-    ),
-    targetStudent,
-    targetCell.dateKey,
-    targetCell.slotNumber,
-    resolveStockId,
-  )
-  const managedStudent = managedStudentByAnyName.get(targetStudent.name)
-  const nextFallbackMakeupStudents = managedStudent
-    ? displacedLedgers.fallbackMakeupStudents
-    : {
-        ...displacedLedgers.fallbackMakeupStudents,
-        [stockKey]: {
-          studentName: targetStudent.name,
-          displayName: resolveDisplayName(targetStudent.name),
-          subject: targetStudent.subject,
-        },
-      }
-  return {
-    kind: 'makeup-returned', nextWeeks, targetCell, targetStudent, displacedStatusEntry,
-    ledgers: {
-      ...unchanged,
-      manualMakeupAdjustments: nextManualMakeupAdjustments,
-      suppressedMakeupOrigins: nextSuppressedMakeupOrigins,
-      fallbackMakeupStudents: nextFallbackMakeupStudents,
-      suppressedRegularLessonOccurrences: nextSuppressedRegularLessonOccurrences,
-    },
-    // 振替元は日付と**時限**の両方を返す（呼び出し側の markStudentAbsentAt も同じ値を返す・INV-06/INV-11）。
-    // 時限は台帳へ積んだ origin と同じ値（resolveLessonMakeupOriginSlotNumber）＝在庫行の時限と完全一致で選べる。
-    makeupStock: {
-      stockKey,
-      originDate: resolveOriginalRegularDate(targetStudent, targetCell.dateKey),
-      originSlotNumber: absentOriginSlotNumber,
-    },
-  }
-}
-
-export type ComputeMakeupStockPlacementResult =
-  /** 席（セル・机）が見つからない（呼び出し側は何も言わずに戻る＝元の挙動）。 */
-  | { status: 'missing' }
-  | { status: 'blocked'; message: string }
-  | { status: 'placed'; nextWeeks: SlotCell[][]; targetCell: SlotCell; targetDesk: DeskCell; nextStudent: StudentEntry; resolvedOriginDate: string | null }
-
-// 未消化振替の配置の本体の純粋ロジック（2026-11-07・確認リストの「準備する」第 4 段のため handlePlaceMakeupFromStock から挙動不変で抽出）。
-// 席の検査（埋まっている・メモ・同じコマに同じ生徒）→ 振替元（選んだ日付#限・無ければ最古）→ 振替の生徒と授業を作る、の順は元と 1:1。
-// 休日の判定・出席不可コマの確認・commit・一覧の後始末は呼び出し側（UI の段）。台帳は触らない（置いた振替が在庫を消化する＝算出・INV-06）。
-export function computeMakeupStockPlacement(params: {
-  weeks: SlotCell[][]
-  weekIndex: number
-  cellId: string
-  deskIndex: number
-  studentIndex: number
-  /** 同じコマの重複判定に使う生徒の鍵（一覧の行の studentId。無ければ name:表示名）。 */
-  stockStudentKey: string | null
-  stockDisplayName: string
-  placementEntry: Pick<MakeupStockEntry, 'studentId' | 'subject' | 'remainingOriginDates' | 'remainingOriginLabels' | 'remainingOriginReasonLabels' | 'nextOriginDate' | 'nextOriginLabel' | 'nextOriginReasonLabel'> & Partial<Pick<MakeupStockEntry, 'remainingOriginSlots'>>
-  selectedOriginToken: string | null
-  students: readonly StudentRow[]
-  createStudentId: (cellId: string, deskIndex: number, studentIndex: number) => string
-  managedStudentByAnyName: Map<string, StudentRow>
-  resolveDisplayName: (name: string) => string
-}): ComputeMakeupStockPlacementResult {
-  const { cellId, deskIndex, studentIndex, placementEntry, managedStudentByAnyName, resolveDisplayName } = params
-  const nextWeeks = cloneWeeksForActiveWeek(params.weeks, params.weekIndex)
-  const targetCell = nextWeeks[params.weekIndex]?.find((cell) => cell.id === cellId)
-  const targetDesk = targetCell?.desks[deskIndex]
-  if (!targetCell || !targetDesk) return { status: 'missing' }
-
-  if (targetDesk.lesson?.studentSlots[studentIndex]) {
-    return { status: 'blocked', message: 'クリックした移動先は埋まっています。空欄の生徒マスを選んでください。' }
-  }
-  if (hasMemoInStudentSlot(targetDesk, studentIndex)) {
-    return { status: 'blocked', message: 'クリックした移動先にはメモがあります。メモを削除してから配置してください。' }
-  }
-  // 同席不可（§11・D7: 未消化から置く振替は印を持たない）: 閉じた席には置かない。
-  const noCompanionBlock = resolveNoCompanionPlacementBlock(targetDesk, studentIndex, null)
-  if (noCompanionBlock) return { status: 'blocked', message: noCompanionBlock }
-
-  const comparableStudentKey = params.stockStudentKey ?? `name:${params.stockDisplayName}`
-  // コマ表の findDuplicateStudentInCell（移動と同じ権威関数）と同じ鍵の比べ方。
-  const duplicateStudent = findDuplicateStudentInCellByKey(targetCell, comparableStudentKey, (student) => resolveStockComparableStudentKey(student, managedStudentByAnyName, resolveDisplayName))
-  if (duplicateStudent) {
-    return { status: 'blocked', message: `同コマにすでに${resolveDisplayName(duplicateStudent.name)}が組まれているため振替できません。` }
-  }
-
-  // ユーザーが未消化振替一覧で選んだ振替元日付を割り当てる(最古へ巻き戻さない)。
-  const { originDate: resolvedOriginDate, originLabel: resolvedOriginLabel, originReasonLabel: resolvedOriginReasonLabel } =
-    resolveSelectedMakeupOrigin(placementEntry, params.selectedOriginToken)
-
-  const managedStudent = placementEntry.studentId ? params.students.find((student) => student.id === placementEntry.studentId) : null
-  const studentName = managedStudent ? getStudentDisplayName(managedStudent) : params.stockDisplayName
-  const studentGrade = managedStudent?.birthDate ? resolveSchoolGradeLabel(managedStudent.birthDate, parseDateKey(targetCell.dateKey)) : '中1'
-  const nextStudent: StudentEntry = normalizeLessonPlacement({
-    id: params.createStudentId(cellId, deskIndex, studentIndex),
-    name: studentName,
-    managedStudentId: managedStudent?.id,
-    grade: studentGrade,
-    birthDate: managedStudent?.birthDate,
-    makeupSourceDate: resolvedOriginDate ?? undefined,
-    makeupSourceLabel: resolvedOriginLabel ?? undefined,
-    subject: placementEntry.subject as SubjectLabel,
-    lessonType: 'makeup',
-    teacherType: 'normal',
-  }, targetCell.dateKey)
-
-  if (!targetDesk.lesson) {
-    targetDesk.lesson = {
-      id: `${cellId}_desk_${deskIndex + 1}_${nextStudent.lessonType}`,
-      note: nextStudent.lessonType === 'makeup' && resolvedOriginLabel
-        ? `元の通常授業: ${resolvedOriginLabel}${resolvedOriginReasonLabel ? `（${resolvedOriginReasonLabel}）` : ''}`
-        : undefined,
-      studentSlots: [null, null],
-    }
-  }
-
-  targetDesk.lesson.studentSlots[studentIndex] = nextStudent
-  return { status: 'placed', nextWeeks, targetCell, targetDesk, nextStudent, resolvedOriginDate }
-}
-
-/**
- * 確認リストの「準備する」第 4 段（checklistPrepSequence.ts）が盤面の操作に使う、室長の操作と同じ純関数（メニューの移動・長押し D&D〔computeStudentMove〕・
- * 「休み」〔computeStudentAbsentMark〕・未消化振替の配置〔computeMakeupStockPlacement〕）。準備の受け入れテストも同じものを使う（別実装を持たない）。
- */
-export const CHECKLIST_PREP_BOARD_OPERATIONS: ChecklistPrepBoardOperations = {
-  computeStudentMove,
-  computeStudentAbsentMark,
-  computeMakeupStockPlacement,
-  applyClassroomAvailability,
-}
-
-export type ComputeTeacherMoveResult =
-  | { status: 'moved'; message: string; nextWeeks: SlotCell[][] }
-  | { status: 'blocked'; message: string }
-  | { status: 'cancelled'; message: string }
-
-// 机の「生徒コンテンツ」(メモ/出欠ステータス/レッスン)を1まとまりとして扱う型。席まるごと入替
-// (swapMode: 'seat')で講師ブロックと一緒に 2机間で移すために使う。DeskCell の id(=席番号)は動かさない。
-type DeskStudentContent = {
-  memoSlots?: DeskCell['memoSlots']
-  statusSlots?: DeskCell['statusSlots']
-  lesson?: DeskCell['lesson']
-}
-
-function extractDeskStudentContent(desk: DeskCell): DeskStudentContent {
-  return { memoSlots: desk.memoSlots, statusSlots: desk.statusSlots, lesson: desk.lesson }
-}
-
-function applyDeskStudentContent(desk: DeskCell, content: DeskStudentContent) {
-  desk.memoSlots = content.memoSlots
-  desk.statusSlots = content.statusSlots
-  desk.lesson = content.lesson
-}
-
-// 机に生徒がいるか(レッスンの studentSlots か statusSlots に生徒が1人でもいるか)。呼び出し側が
-// 「生徒が絡む=講師だけ入替と席まるごと入替で結果が変わる」ときだけ選択モーダルを出す判定に使う。
-// メモだけの席は生徒とはみなさない(オーナー確定 2026-07-21: モーダルは生徒が絡むときのみ)。
-function deskHasStudentPresence(desk: DeskCell | undefined): boolean {
-  if (!desk) return false
-  const lessonHasStudent = !!desk.lesson?.studentSlots.some((slot) => slot != null)
-  const statusHasStudent = !!desk.statusSlots?.some((slot) => slot != null)
-  return lessonHasStudent || statusHasStudent
-}
-
-// 講師D&Dの移動元/移動先の 2机のどちらかに生徒がいるか(=選択モーダルを出すべきか)を返す純関数。
-// どちらの机にも生徒がいなければ「講師だけ入替」と「席まるごと入替」は同結果なのでモーダル不要。
-export function teacherMoveInvolvesStudents(cell: SlotCell | undefined, sourceDeskIndex: number, targetDeskIndex: number): boolean {
-  if (!cell || sourceDeskIndex === targetDeskIndex) return false
-  return deskHasStudentPresence(cell.desks[sourceDeskIndex]) || deskHasStudentPresence(cell.desks[targetDeskIndex])
-}
-
-// 講師の同コマ内D&D移動/入れ替え(spec: 盤面で講師を生徒のように長押しD&Dで動かせる・同一コマ限定)。
-// swapMode='teacher'(既定・従来挙動): 机の「講師ブロック」(6フィールド)だけを 2机間で入れ替え、生徒
-//   (lesson/メモ/出欠)は各机に残す。移動先が空き講師なら単純移動、講師がいれば入れ替え(swap)になる。
-// swapMode='seat'(席まるごと入替・2026-07-21 追加): 講師ブロックに加え生徒コンテンツ(メモ/出欠/lesson)も
-//   一緒に 2机間で入れ替える。席番号(desk.id)は固定し、講師と生徒のペアを保ったまま席を交換する
-//   (オーナー要望: 席番号と講師生徒のペアを任意に合わせたい)。同一コマ内なので日付跨ぎの振替変換・
-//   suppressed 更新は不要(生徒は同じコマの別机へ移るだけ)。
-// 別コマ(cellId 違い)への移動は呼び出し側で弾く前提だが、この純関数は同一コマ内 index 指定のみを受ける。
-// lesson の無い机に非manualの講師を残すと managed 再マージ(mergeManagedWeek)で消えるため、講師が入った
-// 机は manualTeacher=true に固定する(既存の emptiedSourceDesk ガード=v1.5.349 と同型・回帰防止)。
-export function computeTeacherMove(params: {
-  weeks: SlotCell[][]
-  weekIndex: number
-  cellId: string
-  sourceDeskIndex: number
-  targetDeskIndex: number
-  // 着地した机の teacherAssignmentTeacherId を講師名から補完するために使う(二重表示防止・下記コメント)。
-  teachers?: TeacherRow[]
-  // 'teacher'(既定)=講師だけ入替 / 'seat'=生徒ごと席入替。
-  swapMode?: 'teacher' | 'seat'
-}): ComputeTeacherMoveResult {
-  const { weeks, weekIndex, cellId, sourceDeskIndex, targetDeskIndex, teachers = [], swapMode = 'teacher' } = params
-
-  if (sourceDeskIndex === targetDeskIndex) {
-    return { status: 'cancelled', message: '同じ机へドロップしたため、講師の移動は行いませんでした。' }
-  }
-
-  const nextWeeks = cloneWeeksForActiveWeek(weeks, weekIndex)
-  const targetCell = nextWeeks[weekIndex]?.find((cell) => cell.id === cellId)
-  if (!targetCell) {
-    return { status: 'cancelled', message: '移動先のコマが見つかりませんでした。' }
-  }
-  if (!targetCell.isOpenDay) {
-    return { status: 'blocked', message: '休校コマには講師を配置できません。' }
-  }
-
-  const sourceDesk = targetCell.desks[sourceDeskIndex]
-  const targetDesk = targetCell.desks[targetDeskIndex]
-  if (!sourceDesk || !targetDesk) {
-    return { status: 'cancelled', message: '対象の机が見つかりませんでした。' }
-  }
-  if (!sourceDesk.teacher.trim()) {
-    return { status: 'blocked', message: '移動する講師がいません。' }
-  }
-
-  const sourceBlock = extractDeskTeacherBlock(sourceDesk)
-  const targetBlock = extractDeskTeacherBlock(targetDesk)
-  // 文に出す講師名は本物の講師だけ(講師の居ない行の机の埋め草「講師未割当」は講師ではない・2026-11-07)。
-  // 埋め草の机(見た目は空欄)から本物の講師の机へ落としたときは、その講師が埋め草の机へ移ったと書く。
-  const sourceIsReal = hasRealDeskTeacher(sourceBlock.teacher)
-  const targetIsReal = hasRealDeskTeacher(targetBlock.teacher)
-  const movedName = sourceIsReal ? sourceBlock.teacher.trim() : targetBlock.teacher.trim()
-  const swappedName = sourceIsReal && targetIsReal ? targetBlock.teacher.trim() : ''
-  const movedToDeskIndex = sourceIsReal ? targetDeskIndex : sourceDeskIndex
-  // 埋め草の机(講師なし)から講師の居ない机へ: 講師だけ入替は動かすものが無い(見た目も空欄どうし)。生徒ごと席入替は、どちらかの机に
-  // 生徒・出欠記録・メモがあれば中身を動かす(埋め草の修正の前からできた操作・regression-reviewer 指摘 1)。中身も無ければ何もしない。
-  const seatContentOnly = !sourceIsReal && !targetIsReal
-  if (seatContentOnly && !(swapMode === 'seat' && (hasDeskSeatContent(sourceDesk) || hasDeskSeatContent(targetDesk)))) {
-    return { status: 'blocked', message: '移動する講師がいません。' }
-  }
-  const targetHadSeatContent = hasDeskSeatContent(targetDesk)
-
-  applyDeskTeacherBlock(sourceDesk, targetBlock)
-  applyDeskTeacherBlock(targetDesk, sourceBlock)
-
-  // 席まるごと入替: 講師ブロックに続けて生徒コンテンツ(メモ/出欠/lesson)も 2机間で入れ替える。
-  // 上書き前に両机の中身を退避してからクロス代入する(nextWeeks は既にクローン済みなので参照の付け替えで安全)。
-  // これにより講師と生徒のペアが保たれたまま席(desk.id)だけが入れ替わる。移動先が空席なら単純に中身が移る。
-  if (swapMode === 'seat') {
-    const sourceContent = extractDeskStudentContent(sourceDesk)
-    const targetContent = extractDeskStudentContent(targetDesk)
-    applyDeskStudentContent(sourceDesk, targetContent)
-    applyDeskStudentContent(targetDesk, sourceContent)
-  }
-
-  // 講師が入った机(lesson の有無に関わらず)は manual 固定にして再マージで消えないようにする。
-  // ★埋め草「講師未割当」が入った机もここでは固定したまま(2026-11-07)。本物の講師を講師の居ない行の机へ動かした跡の印で、外すと
-  //   再マージがテンプレの講師を元の机(生徒が残る机)へ戻し同じ講師が 2 机になる(INV-01)。手置きの講師としては数えない
-  //   (placementOrigin の isPinnedPlaceholderTeacherDesk)。授業の無い机の固定は再マージ(mergeManagedWeek)が外す。
-  if (sourceDesk.teacher.trim() && !sourceDesk.manualTeacher) sourceDesk.manualTeacher = true
-  if (targetDesk.teacher.trim() && !targetDesk.manualTeacher) targetDesk.manualTeacher = true
-
-  // テンプレ配置由来で teacherAssignmentTeacherId を持たない講師を入れ替え/移動した机は、着地した講師名から
-  // id を解決して補完する。これを欠くと講師日程の書き出し(scheduleHtml serializeCells)が teacherId 不在の机に
-  // regularTeacherIds(=生徒の基本データ担当講師=旧講師のID)を載せ、旧講師・新講師の両ページに同じ生徒が
-  // 二重表示される(2026-07-11 報告: 開発用教室 講師A↔講師B 8/25 5限)。v1.5.388 の同日移動ガードは「生徒が動いた」
-  // ことをキーにするが、swap では生徒が動かないため発火しない。ここで机側に id を持たせると書き出しは teacherId を
-  // 使い regularTeacherIds を無視する(buildTeacherAssignments の else-if)。既に id を持つ机は上書きしない。
-  backfillDeskTeacherAssignmentId(sourceDesk, teachers)
-  backfillDeskTeacherAssignmentId(targetDesk, teachers)
-  // §9-19・§9-25: 休んだ講師本人を D&D／入れ替えで同じコマのどこかへ置いたら、そのコマのその講師の休みを全部解除する（別の講師なら残す）。
-  // 移動元・移動先の両方の机の講師について見る（入れ替えでは 2 人とも手で動いた）。講師のドラッグは同じコマの中だけ（コマをまたぐ移動は無い）。
-  const restAliases = buildTeacherAliasResolver(teachers)
-  releaseTeacherRestInCellIfSameTeacherPlaced(targetCell.desks, sourceDesk, restAliases)
-  releaseTeacherRestInCellIfSameTeacherPlaced(targetCell.desks, targetDesk, restAliases)
-
-  const message = seatContentOnly
-    ? (targetHadSeatContent
-        ? `${sourceDeskIndex + 1}机目と ${targetDeskIndex + 1}机目の席を生徒ごと入れ替えました。`
-        : `${sourceDeskIndex + 1}机目の席を生徒ごと ${targetDeskIndex + 1}机目へ移動しました。`)
-    : swapMode === 'seat'
-    ? (swappedName
-        ? `講師 ${movedName} と ${swappedName} を生徒ごと席入れ替えしました。`
-        : `講師 ${movedName} を生徒ごと ${movedToDeskIndex + 1}机目へ移動しました。`)
-    : (swappedName
-        ? `講師 ${movedName} と ${swappedName} を入れ替えました。`
-        : `講師 ${movedName} を ${movedToDeskIndex + 1}机目へ移動しました。`)
-
-  return { status: 'moved', message, nextWeeks }
-}
-
-export type ComputePendingLowerStudentMoveResult =
-  | { status: 'blocked'; message: string }
-  | { status: 'cancelled'; message: string }
-  | { status: 'moved'; message: string; nextWeeks: SlotCell[][]; nextTemplatePendingDesks: TemplatePendingDeskMap; collapsed: boolean }
-
-/**
- * 保留の下段の生徒を別の机の空いた席へ移す（Q26-3「移動」）。実移動は盤面の computeStudentMove に委譲する
- * （別日なら振替化・同日なら同日移動の印＝既存の移動と同じ形）。そのために下段を一時的に机の中身として見せた盤面を作り、
- * 移動後に元の机（上段・机の出欠記録・メモ・講師）をそのまま戻す。
- *  - 移動先: 開校コマ・保留でない机（Q26-5）・生徒のいない席（入れ替えは不可）。同じコマに同じ生徒が生きていれば止める（INV-12）。
- *  - 下段には移動元の印（moved）を残さない（下段は盤面専用で、1 行に戻るとき表示専用の記録は捨てる＝Q28-3）。
- *  - 通常授業の抑止キーは積まない: 下段の通常授業は新テンプレに無い（あれば上段にいる）ので、積むと上段の同じ生徒×科目を
- *    再マージが消してしまう。
- *  - 下段に生きている生徒がいなくなれば 1 行へ戻す（戻せなければ 2 行のまま）。
- */
-export function computePendingLowerStudentMove(params: {
-  weeks: SlotCell[][]
-  weekIndex: number
-  /** 移動先の検査に使う表示中の週（開校判定を当てたもの）。 */
-  cells: SlotCell[]
-  templatePendingDesks: TemplatePendingDeskMap
-  source: { cellId: string; deskId: string; lowerIndex: number }
-  cellId: string
-  deskIndex: number
-  studentIndex: number
-  suppressedRegularLessonOccurrences: string[]
-  managedStudentByAnyName: Map<string, StudentRow>
-  resolveBoardStudentDisplayName: (name: string) => string
-}): ComputePendingLowerStudentMoveResult {
-  const found = findTemplatePendingDeskEntry(params.templatePendingDesks, params.source.cellId, params.source.deskId)
-  const sourceLocation = locateTemplatePendingBoardDesk(params.weeks, params.source.cellId, params.source.deskId)
-  const lowerStudent = found?.entry.lower.lesson?.studentSlots[params.source.lowerIndex] ?? null
-  if (!found || !sourceLocation || !lowerStudent) return { status: 'cancelled', message: '移動する下段の生徒が見つかりませんでした。' }
-
-  const targetViewCell = params.cells.find((cell) => cell.id === params.cellId)
-  const targetViewDesk = targetViewCell?.desks[params.deskIndex]
-  if (!targetViewCell || !targetViewDesk) return { status: 'cancelled', message: '移動先の机が見つかりませんでした。' }
-  if (!targetViewCell.isOpenDay) return { status: 'blocked', message: TEMPLATE_PENDING_MESSAGES.closedCell }
-  const landingBlock = resolveTemplatePendingLandingBlock(params.templatePendingDesks, targetViewCell, params.deskIndex, null, params.studentIndex)
-  if (landingBlock) return { status: 'blocked', message: landingBlock }
-  if (targetViewDesk.lesson?.studentSlots[params.studentIndex]) return { status: 'blocked', message: TEMPLATE_PENDING_MESSAGES.lowerMoveNeedsEmptySeat }
-  // 同席不可（§11）: 閉じた席へは移さない。印のある下段の生徒を生徒の居る机へも移さない（下の同じ机の経路も含む。別の机は computeStudentMove も見る）。
-  const noCompanionBlock = resolveNoCompanionPlacementBlock(targetViewDesk, params.studentIndex, lowerStudent)
-  if (noCompanionBlock) return { status: 'blocked', message: noCompanionBlock }
-
-  // INV-12: 実際の盤面（上段を含む）で同じコマに同じ生徒が生きていないか。
-  const targetRealCell = params.weeks.flat().find((cell) => cell.id === params.cellId)
-  const resolveComparableKey = (student: StudentEntry) => resolveStockComparableStudentKey(student, params.managedStudentByAnyName, params.resolveBoardStudentDisplayName)
-  // INV-12（2026-11-07）: 下段の生徒は盤面の席（weeks）に居ないので、授業 ID で除外しない（同じ ID の同じ生徒が上段・別の机に居ても素通りした）。
-  //   移動先の席は上で空きを確かめてあるので、除外する席も無い（computeStudentMove の席での除外と同じ考え方）。
-  const duplicate = targetRealCell ? findDuplicateStudentInCellByKey(targetRealCell, resolveComparableKey(lowerStudent), resolveComparableKey, []) : null
-  if (duplicate) return { status: 'blocked', message: `同コマにすでに${params.resolveBoardStudentDisplayName(duplicate.name)}が組まれているため移動できません。` }
-
-  // 同じ保留の机の上段の空席へ戻す（regression-reviewer H-1・2026-10-02・INV-02 / INV-13 / INV-06）。
-  // 席単位化（Q34-12）で、下段の無い席（上段 [T, 空]・下段 [A, 空] の席 2）への「手入力データを移動」が着地ガードを通るようになった。
-  // 下の「下段を一時的に机の中身にして computeStudentMove」の経路は、移動後に元の机を上段で上書きするため、同じ机では移した生徒が消えていた。
-  // 同じ机は computeStudentMove を通さず、上段のその席に下段の生徒を置き、下段から外して合流規則で 1 行へ戻す。
-  if (params.cellId === params.source.cellId && targetViewDesk.id === params.source.deskId) {
-    const upperDesk = sourceLocation.desk
-    if (upperDesk.lesson?.studentSlots[params.studentIndex]) return { status: 'blocked', message: TEMPLATE_PENDING_MESSAGES.lowerMoveNeedsEmptySeat }
-    const upperNoCompanionBlock = resolveNoCompanionPlacementBlock(upperDesk, params.studentIndex, lowerStudent)
-    if (upperNoCompanionBlock) return { status: 'blocked', message: upperNoCompanionBlock }
-    // テンプレの管理授業に同居させると再マージで落ちる生徒（別日移動の通常授業）は置かない（Q34-3 と同じ条件）。
-    if (upperDesk.lesson && isTemplateManagedLesson(upperDesk.lesson) && !shouldSeatSurviveRemerge(lowerStudent, sourceLocation.cell.dateKey)) {
-      return { status: 'blocked', message: '別日から移した通常授業はテンプレの机に置けません。「下段(手入力)を採用する」を選んでください。' }
-    }
-    const slots = [...(upperDesk.lesson?.studentSlots ?? [null, null])] as [StudentEntry | null, StudentEntry | null]
-    slots[params.studentIndex] = { ...lowerStudent }
-    const nextLesson: DeskLesson = upperDesk.lesson ? { ...upperDesk.lesson, studentSlots: slots } : { ...found.entry.lower.lesson!, studentSlots: slots }
-    const nextDesk = alignTeacherIdentityWithRemerge({ ...upperDesk, lesson: nextLesson })
-    const nextWeeks = replaceTemplatePendingBoardDesk(params.weeks, sourceLocation, nextDesk)
-    const { nextEntry } = removeTemplatePendingLowerStudents(found.entry, [params.source.lowerIndex])
-    const updatedMap = { ...params.templatePendingDesks, [found.key]: nextEntry }
-    const settled = settleTemplatePendingDesk({ weeks: nextWeeks, templatePendingDesks: updatedMap, key: found.key })
-    const movedLabel = `${params.resolveBoardStudentDisplayName(lowerStudent.name)} を同じ机の生徒${params.studentIndex + 1}の席へ戻しました。`
-    if (settled.status === 'collapsed') {
-      return { status: 'moved', message: `${movedLabel}${settled.teacherPending ? TEMPLATE_PENDING_MESSAGES.teacherChoiceRemains : '保留の机は 1 行に戻しました。'}`, nextWeeks: settled.nextWeeks, nextTemplatePendingDesks: settled.nextTemplatePendingDesks, collapsed: true }
-    }
-    return {
-      status: 'moved',
-      message: settled.status === 'kept' ? `${movedLabel}${describeTemplatePendingCollapseFailure(settled.reason)}` : `${movedLabel}${isTemplatePendingTeacherOnly(nextEntry.lower) ? TEMPLATE_PENDING_MESSAGES.teacherChoiceRemains : ''}`,
-      nextWeeks,
-      nextTemplatePendingDesks: updatedMap,
-      collapsed: false,
-    }
-  }
-
-  // 下段を一時的に机の中身として見せる（id は盤面と衝突しない一時 id にする）。
-  const temporaryId = `${lowerStudent.id}__template_pending_lower_move`
-  const surfacedLowerLesson: DeskLesson = {
-    ...found.entry.lower.lesson!,
-    studentSlots: found.entry.lower.lesson!.studentSlots.map((student, index) => (
-      student ? { ...student, ...(index === params.source.lowerIndex ? { id: temporaryId } : {}) } : null
-    )) as [StudentEntry | null, StudentEntry | null],
-  }
-  const surfacedDesk: DeskCell = { ...sourceLocation.desk, lesson: surfacedLowerLesson }
-  delete surfacedDesk.statusSlots
-  delete surfacedDesk.memoSlots
-  const surfacedWeeks = replaceTemplatePendingBoardDesk(params.weeks, sourceLocation, surfacedDesk)
-
-  const result = computeStudentMove({
-    weeks: surfacedWeeks,
-    weekIndex: params.weekIndex,
-    cells: surfacedWeeks[params.weekIndex] ?? [],
-    movingStudentId: temporaryId,
-    cellId: params.cellId,
-    deskIndex: params.deskIndex,
-    studentIndex: params.studentIndex,
-    suppressedRegularLessonOccurrences: params.suppressedRegularLessonOccurrences,
-    managedStudentByAnyName: params.managedStudentByAnyName,
-    resolveBoardStudentDisplayName: params.resolveBoardStudentDisplayName,
-    // templateOriginRules は渡さない（従来どおり）。保留の机はフラグ ON の教室だけの経路だが、true にすると同じ日の中のテンプレの授業の移動が
-    // 抑止キーを積まなくなる（isSameDayTemplateMove）＝下段に戻ったテンプレの授業を動かしたときの挙動が変わるので、ここでは決めない（2026-11-07 報告）。
-    // 抑止キーの権威関数は一時 id（`…__template_pending_lower_move`）からテンプレの科目を読まないので、フラグ OFF 側の 2 本目は出ない。
-  })
-  if (result.status !== 'moved') return result
-
-  // 元の机（上段・出欠記録・メモ・講師）をそのまま戻し、移した生徒の id を元に戻す。
-  let nextWeeks = replaceTemplatePendingBoardDesk(result.nextWeeks, sourceLocation, sourceLocation.desk)
-  nextWeeks = nextWeeks.map((week) => (!week.some((cell) => cell.id === params.cellId) ? week : week.map((cell) => (cell.id !== params.cellId ? cell : {
-    ...cell,
-    desks: cell.desks.map((desk) => (!desk.lesson?.studentSlots.some((student) => student?.id === temporaryId) ? desk : {
-      ...desk,
-      lesson: { ...desk.lesson, studentSlots: desk.lesson.studentSlots.map((student) => (student?.id === temporaryId ? { ...student, id: lowerStudent.id } : student)) as [StudentEntry | null, StudentEntry | null] },
-    })),
-  }))))
-
-  const { nextEntry } = removeTemplatePendingLowerStudents(found.entry, [params.source.lowerIndex])
-  const updatedMap = { ...params.templatePendingDesks, [found.key]: nextEntry }
-  const settled = settleTemplatePendingDesk({ weeks: nextWeeks, templatePendingDesks: updatedMap, key: found.key })
-  if (settled.status === 'collapsed') {
-    return { status: 'moved', message: `${result.message}${settled.teacherPending ? TEMPLATE_PENDING_MESSAGES.teacherChoiceRemains : '保留の机は 1 行に戻しました。'}`, nextWeeks: settled.nextWeeks, nextTemplatePendingDesks: settled.nextTemplatePendingDesks, collapsed: true }
-  }
-  return {
-    status: 'moved',
-    message: settled.status === 'kept' ? `${result.message}${describeTemplatePendingCollapseFailure(settled.reason)}` : `${result.message}${isTemplatePendingTeacherOnly(nextEntry.lower) ? TEMPLATE_PENDING_MESSAGES.teacherChoiceRemains : ''}`,
-    nextWeeks,
-    nextTemplatePendingDesks: updatedMap,
-    collapsed: false,
-  }
-}
-
-/**
- * 下段の生徒の移動（Q26-3）の着地が出席不可提出コマかを確かめる対象（通常の移動の collectStudentMoveLandingPlacements と同じ形）。
- * 下段の移動は空いた席へだけ（入れ替え無し）なので、対象は移す生徒 1 人だけ。同じコマの中の移動（別の机）は対象にしない
- * （通常の移動と同じ・同じ時限なので出席可否は変わらない）。確認ダイアログ・黄色化は呼び出し側の confirmReopenForPlacements。
- */
-export function collectPendingLowerMoveLandingPlacements(params: {
-  weeks: SlotCell[][]
-  cells: SlotCell[]
-  templatePendingDesks: TemplatePendingDeskMap
-  source: { cellId: string; deskId: string; lowerIndex: number }
-  cellId: string
-  managedStudentByAnyName: Map<string, StudentRow>
-  resolveBoardStudentDisplayName: (name: string) => string
-}): ReopenPlacementCheck[] {
-  const found = findTemplatePendingDeskEntry(params.templatePendingDesks, params.source.cellId, params.source.deskId)
-  const student = found?.entry.lower.lesson?.studentSlots[params.source.lowerIndex] ?? null
-  const sourceCell = params.weeks.flat().find((cell) => cell.id === params.source.cellId)
-  const targetCell = params.cells.find((cell) => cell.id === params.cellId)
-  if (!student || !sourceCell || !targetCell) return []
-  if (sourceCell.dateKey === targetCell.dateKey && sourceCell.slotNumber === targetCell.slotNumber) return []
-  const byName = params.managedStudentByAnyName.get(student.name) ?? params.managedStudentByAnyName.get(params.resolveBoardStudentDisplayName(student.name))
-  return [{
-    managedStudentId: student.managedStudentId || byName?.id || null,
-    displayName: params.resolveBoardStudentDisplayName(student.name),
-    dateKey: targetCell.dateKey,
-    slotNumber: targetCell.slotNumber,
-  }]
-}
-
-// 講習自動割振の完了後にどのストック一覧モーダルを開くかを決める。
-// 割振りきれない残があってもタップ配置モードには入れない(オーナー確定 2026-07-09)。
-// 戻り値はどちらのモーダルを開くかのみで、選択キー(配置モードの武装)は一切返さない設計にすること
-// (呼び出し側は常に selected*StockKey をクリアする=回帰防止観点)。
-export function resolvePostLectureAutoAssignView(params: {
-  remainingLectureCount: number
-  remainingMakeupCount: number
-}): { openLectureStock: boolean; openMakeupStock: boolean } {
-  if (params.remainingMakeupCount > 0 && params.remainingLectureCount === 0) {
-    return { openLectureStock: false, openMakeupStock: true }
-  }
-  return { openLectureStock: true, openMakeupStock: false }
 }
 
 export function ScheduleBoardScreen({ classroomSettings, classroomName, classroomStorageKey, teachers, students, regularLessons, specialSessions, autoAssignRules, pairConstraints, teacherAutoAssignRequest, onTeacherAutoAssignRequestProcessed, studentScheduleRequest, onStudentScheduleRequestProcessed, parentAbsenceRequest, onParentAbsenceRequestProcessed, checklistPrepRequest, onChecklistPrepRequestProcessed, onChecklistPrepRequestProgress, onParentAbsencePlacementSettled, isEditingStateLoadedForActingClassroom = false, initialBoardState, onBoardStateChange, onReplaceRegularLessons, onUpdateSpecialSessions, onApplyReopenedSlots, onUpdateClassroomSettings, onOpenBasicData, onOpenSpecialData, onOpenAutoAssignRules, onOpenBackupRestore, onPreTemplateSaveBackup, undoSnapshotLabel, onRestoreUndoSnapshot, onDismissUndoSnapshot, onLogout, onCopyDistributionUrl, onReportToDeveloper, reportAnswerUnreadCount, onOpenParentContactHistory, parentContactUnconfirmedCount, onSaveBoard, isBoardDirty, isBoardSaving, isBoardSaveDisabled, hasPendingSave, syncStatusMessage, syncProgressPercent, syncElapsedSeconds, onDeletionStockSummaryChange, onStudentWithdrawSweepApplied }: ScheduleBoardScreenProps) {
@@ -13256,21 +10862,4 @@ export function ScheduleBoardScreen({ classroomSettings, classroomName, classroo
       </main>
     </div>
   )
-}
-
-// 性能最適化(挙動不変): isApplicable は isAutoAssignRuleApplicable と同値のメモ化版を注入するための引数。
-// spec-auto-assign-rules §C/§H: 同日コマ数上限は maxOne→maxTwo→maxThree の解決順で最初に対象該当した1ルールだけ採る。
-function resolveApplicableLessonLimitRule(ruleMap: Map<AutoAssignRuleKey, AutoAssignRuleRow>, studentId: string, studentGrade: GradeLabel, isApplicable: typeof isAutoAssignRuleApplicable = isAutoAssignRuleApplicable) {
-  return lectureConstraintGroupDefinitions[1].ruleKeys
-    .map((ruleKey) => ruleMap.get(ruleKey))
-    .find((rule) => isApplicable(rule, studentId, studentGrade)) ?? null
-}
-
-function resolveApplicableLessonLimit(ruleMap: Map<AutoAssignRuleKey, AutoAssignRuleRow>, studentId: string, studentGrade: GradeLabel, isApplicable: typeof isAutoAssignRuleApplicable = isAutoAssignRuleApplicable) {
-  const lessonLimitRule = resolveApplicableLessonLimitRule(ruleMap, studentId, studentGrade, isApplicable)
-
-  if (lessonLimitRule?.key === 'maxOneLesson') return 1
-  if (lessonLimitRule?.key === 'maxTwoLessons') return 2
-  if (lessonLimitRule?.key === 'maxThreeLessons') return 3
-  return null
 }

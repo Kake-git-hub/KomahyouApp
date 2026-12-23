@@ -316,7 +316,7 @@ E-2 は QR 提出 doc（`resetLectureSubmissionDoc`）側のクリア粒度を�
   登録解除（＝提出済み→未提出への実遷移）で盤面から自動除去するのは**講習（`lessonType='special'`）の配置のみ**。
   同じ生徒に自動割当されていた**振替（`lessonType='makeup'`）は盤面に残し、未消化振替（在庫）へは戻さない**。
   この非対称は**意図的な確定仕様**（「解除したら講習だけ消えるが振替は手動対応」）。対称化してはならない。
-  実装: `removeStudentAssignmentsFromSpecialSession`（`ScheduleBoardScreen.tsx`）は `lessonType !== 'special'` を
+  実装: `removeStudentAssignmentsFromSpecialSession`（`boardAutoAssign.ts`）は `lessonType !== 'special'` を
   除去対象から外す。除去対象は `specialSessionId` 一致のセッション（未設定時は `specialStockSource='session'`＋期間内）に限る。
   セッション紐付きの**手動配置 special（`specialStockSource='manual'`＋`specialSessionId`）も除去対象**。
 

@@ -125,7 +125,7 @@ manual は「休み」と休日設定で未消化講習へ戻るときだけス�
 ### 5-1. 登録解除時のストック調整は「台帳クリア方式」が正（オーナー確定 2026-07-06・現状のまま）
 
 - 生徒の登録解除で講習コマを盤面から外す際、ストック復元は**その生徒×セッションのデルタ台帳エントリを
-  一括クリアする方式**が正。実装は `removeStudentAssignmentsFromSpecialSession`（`ScheduleBoardScreen.tsx`）
+  一括クリアする方式**が正。実装は `removeStudentAssignmentsFromSpecialSession`（`boardAutoAssign.ts`）
   冒頭の `clearLectureStockAdjustmentsForStudentSession` で、`manualLectureStockCounts` /
   `manualLectureStockOrigins` / `fallbackLectureStockStudents` から当該 `studentKey×sessionId` のキーだけを削除する
   （他生徒・他セッションのデルタは不変）。

@@ -56,7 +56,7 @@ import { cellsHaveNonDerivedStatusEntries, findWholeDayTransferPairForDate } fro
 import type { DeskCell, GradeLabel, SlotCell, SubjectLabel } from './types'
 
 /**
- * 盤面の操作（室長の操作と同じ純関数）。コマ表は ScheduleBoardScreen の CHECKLIST_PREP_BOARD_OPERATIONS を渡す（テストも同じものを渡す）。
+ * 盤面の操作（室長の操作と同じ純関数）。コマ表は boardMoveAbsence.ts の CHECKLIST_PREP_BOARD_OPERATIONS を渡す（テストも同じものを渡す）。
  * 渡すのは循環 import を避けるため（このファイルは型だけを ScheduleBoardScreen から読む）。
  */
 export type ChecklistPrepBoardOperations = {

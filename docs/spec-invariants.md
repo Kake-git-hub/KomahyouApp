@@ -25,6 +25,12 @@
 - **守備範囲は「回帰」と「経路違い再発」のみ。** 性能・UX の分かりにくさ・新機能の仕様漏れは本台帳の対象外で、
   **spec-curator ＋ 実機確認**の仕事である。
 
+### 権威関数の置き場所（2026-12-23 の引っ越し・保証文は不変）
+
+コマ表の計算関数は `ScheduleBoardScreen.tsx` から `src/components/schedule-board/` の別ファイルへ移した（本文は不変・元のファイルから再 export）：
+`boardFoundation.ts`（在庫台帳・席の状態・同コマ重複の判定）／`boardManagedWeek.ts`（`mergeManagedWeek` など再マージ）／`boardWholeDayTransfer.ts`／`boardHolidayWithdraw.ts`／
+`boardTemplateReapply.ts`（`computePendingDeskResolution` など）／`boardMoveAbsence.ts`（`computeStudentMove`・`computeTeacherMove`・`computeStudentAbsentMark`）／`boardAutoAssign.ts`（警告の判定・一過性の依頼の消し込み `consume*`）。
+
 ### 重複ゼロ原則（ドリフト防止）
 
 - **保証文は本書（`docs/spec-invariants.md`）に 1 回だけ書く。**

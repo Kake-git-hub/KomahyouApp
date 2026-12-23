@@ -16,7 +16,7 @@ metadata:
   normalizeRequestedSubjectForGrade(非小学は主科目へ畳む: 算国→数, 理社→理)
 - `scheduleHtml.ts`(埋め込みスクリプト): subjectDefinitions / SUBJECT_SORT_ORDER(社の直後・集理集社の前) /
   getVisibleSubjectsForStudent(小学のみ表示) / normalizeSubjectForStudent
-- `ScheduleBoardScreen.tsx`: canTeacherHandleStudentSubject(理社=理or社の担当で可) / 体験授業の科目候補リスト
+- `boardAutoAssign.ts`: canTeacherHandleStudentSubject(理社=理or社の担当で可) / `ScheduleBoardScreen.tsx`: 体験授業の科目候補リスト
 - `regularLessonTemplate.ts` subjectOptions
 - QR希望提出は `App.tsx` の `getSelectableStudentSubjectsForGrade` 経由で自動反映(専用対応不要)
 

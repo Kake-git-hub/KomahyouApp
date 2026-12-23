@@ -286,6 +286,10 @@ GCP コンソール（プロジェクト `komahyouapp-prod`）で以下を付与
 
 ## 重要な実装メモ
 
+- **コマ表の計算関数の置き場所(2026-12-23 引っ越し)**: `src/components/schedule-board/` の画面 `ScheduleBoardScreen.tsx` には画面部品とハンドラ(とメニューの位置・日程表の別タブなど画面の補助)を残し、
+  計算関数は別ファイルに置く: `boardFoundation.ts`(土台・在庫台帳) / `boardManagedWeek.ts`(週の生成と再マージ) / `boardWholeDayTransfer.ts`(丸ごと振替) /
+  `boardHolidayWithdraw.ts`(休日・退塾) / `boardTemplateReapply.ts`(テンプレ反映・保留の解決) / `boardMoveAbsence.ts`(移動・入替・休み) / `boardAutoAssign.ts`(自動割振・警告・講習の登録)。
+  古い記録の「`ScheduleBoardScreen.tsx` の〇〇関数」はここを探す。import は従来どおり画面からでもよい(再 export)。移した先から画面を import しない。移す前の変遷は `git log -S` か、画面側のファイルの `git log -L` で追う。
 - `workspaceKey` = `main`（本番）/ `.env.local` の `VITE_FIREBASE_WORKSPACE_KEY` で設定
 - 復元・コピーは `actingClassroomId`（現在開いている教室）に書き込む。**開いている教室の確認なしに復元操作をしてはいけない**。
 - バックアップ: 毎時（直近3日）・日次（14日）。Storage パス `workspace-auto-backups/main/hourly/{key}.json`

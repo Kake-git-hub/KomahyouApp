@@ -19,7 +19,7 @@ metadata:
 スイープの過剰申告は敵対検証で大幅補正(INV-03は7サイト中6が誤検出=実質単一権威、INV-08主要書込経路も健全)。
 
 ## 実コードで裏取り済み(主セッション確認)
-- **INV-01 講師帰属4フィールド分散(P0・最優先)**: `ScheduleBoardScreen.tsx` mergeManagedWeek の三項束
+- **INV-01 講師帰属4フィールド分散(P0・最優先)**: `boardManagedWeek.ts` mergeManagedWeek の三項束
   2620-2624/2635-2638/2662-2665/2729-2732＋埋め込みJS複製 `scheduleHtml.ts:3155-3175`(buildTeacherAssignments逐語)。
   単一 `resolveDeskTeacherIdentity` は不在(grep 0件)。消費者=resolveManagedTeacherForDesk(5020)/resolveTeacherIdForDesk(6399)/
   scheduleViewData buildTeacherAssignments(341・唯一regularTeacherIdsフォールバック)。※serializeCells(361)と机再構築ループ

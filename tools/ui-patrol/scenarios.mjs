@@ -365,7 +365,7 @@ export function describeAttendanceOp(op) {
 }
 
 // ── 台本 f(講師の移動・入れ替え・休み・2026-11-11 第 2 段の 3 本目)。盤面の講師欄の長押しドラッグ(同じコマの中だけ)・講師メニュー
-// (講師を選んで「保存」・「休み」／「休みを解除する(講師名)」)。入口は ScheduleBoardScreen.tsx の handleTeacherMouseDown → computeTeacherMove
+// (講師を選んで「保存」・「休み」／「休みを解除する(講師名)」)。入口は ScheduleBoardScreen.tsx の handleTeacherMouseDown → boardMoveAbsence.ts の computeTeacherMove
 // (生徒が絡むと「講師だけ入れ替え／生徒ごと席を入れ替え」を選ぶ画面 → executePendingTeacherMove)・handleConfirmTeacher → setManualTeacherAssignment・
 // handleToggleTeacherRest → computeToggleDeskTeacherRest。§9-25(休みの講師を同じコマへ手で置いたらそのコマの休みを全部消す)は releaseTeacherRestInCellIfSameTeacherPlaced。
 

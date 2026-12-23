@@ -15,7 +15,7 @@ metadata:
 
 **起きた不具合**: 取り込み（App.tsx onSubmitted, `subscribeLectureSubmissions`）は `if (existing?.countSubmitted) return` で登録済みをスキップする。手動保存前にリロードすると盤面配置だけ揮発し、countSubmitted=true は残るため、以後は取り込みでスキップされ二度と自動配置されず「提出したのに出席可能コマに名前が出ない」状態でスタック。講師日程表から登録し直す（解除→再登録、ガードを通らない）と入る。
 
-**対処**: 起動時の自己修復。盤面は `boardMountKey` で教室ロード/リロード毎に再マウントされ specialSessions と weeks が確定値で揃う。マウントで1回 `reconcileSubmittedTeacherPlacements`（ScheduleBoardScreen.tsx・純関数）が「countSubmitted=true なのに schedule-registration 配置が盤面に無い講師」だけを冪等に配置し直す。既に一部でも配置済みの講師は触らない（手動調整/部分削除を尊重）。全コマ外したい場合は登録解除で対応する設計と整合。
+**対処**: 起動時の自己修復。盤面は `boardMountKey` で教室ロード/リロード毎に再マウントされ specialSessions と weeks が確定値で揃う。マウントで1回 `reconcileSubmittedTeacherPlacements`（`boardAutoAssign.ts`・純関数）が「countSubmitted=true なのに schedule-registration 配置が盤面に無い講師」だけを冪等に配置し直す。既に一部でも配置済みの講師は触らない（手動調整/部分削除を尊重）。全コマ外したい場合は登録解除で対応する設計と整合。
 
 **教訓**: 「提出をキャプチャして1回反映する」だけの設計は、反映先（盤面）と反映フラグ（countSubmitted）の永続化経路が違うと取りこぼす。反映漏れ系は capture だけでなく**ロード時の reconcile（あるべき状態への収束）**で守る。
 

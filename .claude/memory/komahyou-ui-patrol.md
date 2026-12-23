@@ -90,7 +90,7 @@ type: project
   X が休み・X の机が保留・X の番号を先に取られた、は合流しない。仕様 `docs/spec-template-conflict-v2.md` §9-23。
 - B(仕様): 室長が講師を消した机(削除記録)へテンプレの生徒が講師なしで置かれる。→ **オーナー「講師を消した机にテンプレ生徒を置く」=仕様どおり(§9-24・Issue #85)**。アプリは変えず、
   巡回は「知らせるだけ」(`teacherless-student-at-deleted-teacher-desk`・条件=その机が講師の削除記録 かつ 生徒の出自が template かつ そのコマで操作が削除記録を増やしていない〔机単位にしないのは、並べ直しで削除記録の机が机ごと別の番号へ移るため〕)。削除記録の判定は `isTemplateDiffTeacherTombstone`
-  (`ScheduleBoardScreen.tsx` の `isDeletedTeacherTombstone` は空き机としての判定で、生徒が居る机では偽)。
+  (`boardFoundation.ts` の `isDeletedTeacherTombstone` は空き机としての判定で、生徒が居る机では偽)。
 - その後の本番 2 校の形は止める所見 0(日大前の台本 a: 60 → 8 → 0)。A の修正前(c9328b1c)を `--baseline-ref` にすると「消えた変 50 件」＝A が再発すれば止まる。
 - 残した問い(2026-11-11 オーナー決定=案 1・未実装・台帳 `teacher-rest-hand-placed-elsewhere`): 休みにした講師 X の机に代わりの講師を置き、同じコマの別の机へ X を手で置いた形。今は X を「来ている」と扱い合流する(v1.5.719 のまま)。`isTeacherRestedInCell` に替えると 1 回目の保存で離れ 2 回目で戻る(INV-03)ので替えていない。
 - 2026-11-11 01:45 時点の緑が丘の本番データには、今日以降に「生徒がいるのに講師なしの机」が 13 あった(うち削除記録の机 4)。

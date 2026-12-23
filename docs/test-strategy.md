@@ -23,6 +23,10 @@
 | 4. build + tsc 型チェック | 既存 | コンパイル健全性 | 毎push |
 | 5. 画面の自動巡回（2026-11-11 追加） | `tools/ui-patrol.mjs`。本番の形のデータ（伏せ字）を手元のアプリに入れ、室長と同じ画面操作をして、操作のたびに点検する | 画面のつなぎ方（押したときに渡す値の取り違え・状態の更新漏れ）・本番にしか無い状態で崩れる思い込み | 盤面や画面を変えた修正を main へ入れる前に Claude が回す（下の「画面の自動巡回」） |
 
+> **計算関数の置き場所（2026-12-23）**: 盤面操作の純関数は `ScheduleBoardScreen.tsx` から `src/components/schedule-board/board*.ts`
+> （`boardFoundation` / `boardManagedWeek` / `boardWholeDayTransfer` / `boardHolidayWithdraw` / `boardTemplateReapply` / `boardMoveAbsence` / `boardAutoAssign`）へ移した。
+> 既存のテストの import は再 export で従来どおり。画面のソースの文字列を読む配線テストは `readBoardSource()`（`boardSource.fixture.ts`）で移した先も合わせて読む。
+
 ## E2E 移植マップ（disposition）
 
 凡例：**[済]**=既にユニットで担保（E2E削除でOK） / **[移]**=ユニット新規が必要 / **[捨]**=低価値UI機構なので破棄。

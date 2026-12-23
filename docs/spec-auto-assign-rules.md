@@ -168,7 +168,7 @@
 ### 新ルール追加時の手当（4点セット）★（2026-07-04 監査領域8 B8 確定・オーナー確認済み）
 - 新ルールをキーごと追加する際は、以下の **4点セット** が必須（1つでも欠けると割振・UI・後方互換のどこかが破綻する）：
   1. **モデル定義＋許可リスト**（`autoAssignRuleModel.ts`：ルールキー定義・`getAllowedRuleCategories` 等の制約可/優先のみの割当）。
-  2. **アルゴリズムのグループ定義＋スコア分岐＋盤面警告**（`ScheduleBoardScreen.tsx`：`lectureConstraintGroupDefinitions`／スコア計算分岐／赤字警告ラベル）。
+  2. **アルゴリズムのグループ定義＋スコア分岐＋盤面警告**（`boardAutoAssign.ts`：`lectureConstraintGroupDefinitions`、`ScheduleBoardScreen.tsx`：スコア計算分岐／赤字警告ラベル）。
   3. **UI グループ定義＋Excel 説明**（`AutoAssignRuleScreen.tsx`：`ruleGroupDefinitions`／Excel の分類・列説明）。
   4. **読込補完 `backfillMissingAutoAssignRules`**（旧教室データに無いルール行を**末尾＝最下位へ冪等追加**。不足が無ければ元配列をそのまま返す）。
 - ⚠️ **消してはならないガード**：`resolveLectureConstraintGroupOrder` はキー欠落（`findIndex < 0`）を**最下位（`Number.MAX_SAFE_INTEGER`）に補正**する。これを外すと `-1` が最上位に化けて優先順位が崩れる（memory `auto-assign-rules-architecture`）。
@@ -186,7 +186,7 @@
   - ⚠️ これは「順位を変えたのに割振結果が変わらない」という室長の混乱源になりうる。**上記3ルールを一番上にしても効きは変わらない＝仕様どおり**（「順位が効かないバグ」として誤起票しない）。
 - **UI とアルゴリズムでグループ定義が別管理**である点に注意：
   - **UI＝`AutoAssignRuleScreen` の `ruleGroupDefinitions`（9グループ）**：登校日集約/分散・講師2人・同日コマ数・連続/間隔・時限優先・科目分散＋制約可ルールの受け皿（科目対応講師のみ・通常講師のみ・指定時限禁止）。
-  - **アルゴリズム＝`ScheduleBoardScreen` の `lectureConstraintGroupDefinitions`（6グループ）**：上記の並べ替え対象6つのみ。
+  - **アルゴリズム＝`boardAutoAssign.ts` の `lectureConstraintGroupDefinitions`（6グループ）**：上記の並べ替え対象6つのみ。
   - 両者は orderKey が共通で `resolveLectureConstraintGroupOrder` が UI の並びからアルゴリズムのスコア順を復元する。新ルール追加時はこの二重定義の両方を手当てする（§C「新ルール追加時の手当」4点セット参照）。
 
 ## D-2. ほかの講習期間への割振（2026-12-04 オーナー決定）
@@ -304,7 +304,7 @@
   - 注意: spec C では「同日コマ数上限(maxOne/Two/Three)」は制約事項に選べる想定だが、現状は優先事項(soft)のみ。
 - **時限ルールは4つの個別キー**：`preferLateAfternoon`/`preferSecondPeriod`/`preferFifthPeriod`（優先順位グループ orderKey=preferLateAfternoon に統合済の表示）＋ `forbidFirstPeriod`。スライダー用の範囲/順序データモデルは無し。
 - **ペア制約 `PairConstraintRow`**：`{personA/B, type:'incompatible'}` のみ。category 無し（現状は常にハード）。
-- **割振アルゴリズム本体**は `ScheduleBoardScreen.tsx`（`lectureConstraintGroupDefinitions` ほか）。区分・スライダーの判定はここが参照する。
+- **割振アルゴリズム本体**は `ScheduleBoardScreen.tsx`（`findBestAutoAssignCandidate`）と `boardAutoAssign.ts`（`lectureConstraintGroupDefinitions` ほか判定・点数の関数）。区分・スライダーの判定はここが参照する。
 
 ### 実装計画（増分・各層）
 
@@ -327,7 +327,7 @@
 - **TODO3（指定時限禁止スライダー）✅ 実装（未デプロイ）**：`forbidFirstPeriod` を一般化。`forbiddenPeriods?:number[]`＋`resolveForbiddenPeriods`（未設定=[1]）。ルールカードに1〜5限トグル、割振スコア／警告を forbiddenPeriods で判定、Excel「禁止時限」列、ラベル「指定時限禁止」。テスト追加。
 - **TODO2（時限優先スライダー）✅ 実装（未デプロイ）**：
   - `autoAssignRuleModel.ts`：`periodPriorityOrder?:number[]`＋`resolvePeriodPriorityOrder`（未設定=[5,4,3,2,1]＝旧「3,4,5限優先」。欠けは既定順で補完し常に1〜5全時限の並びに正規化）。`preferLateAfternoon` を「時限優先」へ改称・定義一本化（`preferSecondPeriod`/`preferFifthPeriod` は定義から削除、型 union は旧スナップショット互換で残置＝対象なし運用）。
-  - `ScheduleBoardScreen.tsx`：`lectureConstraintGroupDefinitions` time-preference を `['preferLateAfternoon']` に集約。`buildCommonAutoAssignScoreParts` の時限スコアを優先順ランクで算出（index0 が最高得点）。ルール未設定時は従来どおり遅い時限優先のまま。
+  - `boardAutoAssign.ts`：`lectureConstraintGroupDefinitions` time-preference を `['preferLateAfternoon']` に集約。`buildCommonAutoAssignScoreParts`（`ScheduleBoardScreen.tsx`）の時限スコアを優先順ランクで算出（index0 が最高得点）。ルール未設定時は従来どおり遅い時限優先のまま。
   - `AutoAssignRuleScreen.tsx`：時限優先カードに 1〜5限の並べ替えUI（上へ/下へ）。Excel「優先時限順」列の入出力。
   - テスト：`resolvePeriodPriorityOrder`（既定/補完/範囲外除外）。
 - **TODO1（区分許可リスト）✅ 実装（未デプロイ・挙動はソフト維持）**：

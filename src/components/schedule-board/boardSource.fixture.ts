@@ -11,6 +11,8 @@ export const BOARD_SOURCE_FILES = [
   'boardWholeDayTransfer.ts',
   'boardHolidayWithdraw.ts',
   'boardTemplateReapply.ts',
+  'boardMoveAbsence.ts',
+  'boardAutoAssign.ts',
 ] as const
 
 const boardDirectory = dirname(fileURLToPath(import.meta.url))
