@@ -10,7 +10,7 @@ name: CI Tests
 # 【ルール分離テストは手動】Firestore セキュリティルールの分離検証(`npm run test:rules`)は
 #   エミュレータ(+Java)が要るため workflow_dispatch のときだけ走る。安定・約数秒なので
 #   リリース前 or 必要時に手動で回す(安定化後は push トリガへ昇格してよい)。
-# 本番デプロイ（deploy-firebase-hosting.yml）とは独立。Firebase 認証情報は使わない。
+# 本番デプロイ側も同じ quality-gate.yml を自分で通してから配信する(2026-12-23)。Firebase 認証情報は使わない。
 #
 # 任意: GitHub Settings → Branches で main を保護し `unit` を必須チェックにすると、
 # 緑でないと main にマージできなくなる。
@@ -30,35 +30,8 @@ concurrency:
 jobs:
   unit:
     name: Lint + Unit + Build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # lint 負債を解消済み(errors=0・warnings は許容)。以後はブロッキングにして再発を防ぐ。
-      # 新規コードは error を増やさないこと(warning の exhaustive-deps/react-refresh は許容)。
-      - name: Lint
-        run: npm run lint
-      # functions は別 TS プロジェクトで、ルートの `npm run build`(tsc -b) も vitest も型検査しない。
-      # ここを見ないと functions のコンパイルエラーが「Deploy Cloud Functions が赤」になるまで分からず、
-      # ホスティングだけ先に緑でデプロイされて rewrite が存在しない関数を指す(404)状態が残る。
-      - name: Install functions dependencies
-        run: npm --prefix functions ci
-      - name: Typecheck functions
-        run: npx tsc --noEmit -p functions/tsconfig.json
-      - name: Unit tests (vitest)
-        run: npm run test:unit
-      - name: Build
-        run: npm run build
-      - name: Verify build base is root
-        # 2026-06-25 本番真っ白障害の回帰ガード: base がサブパスに戻ると資産が /<repo>/assets/... になる。
-        # デプロイ前(CI)に dist/index.html のルート相対資産を検証する(live 検証 verify-firebase-hosting.mjs の前段)。
-        run: |
-          grep -q 'src="/assets/' dist/index.html
-          ! grep -q '/KomahyouApp/' dist/index.html
+    # 中身は quality-gate.yml(本番配信の前でも同じものを必ず通す)。
+    uses: ./.github/workflows/quality-gate.yml
 
   inv-guard:
     name: INV改定ガード

@@ -27,7 +27,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality-gate:
+    name: 配信前のテスト
+    permissions:
+      contents: read
+    uses: ./.github/workflows/quality-gate.yml
+
   deploy:
+    needs: quality-gate
     runs-on: ubuntu-latest
 
     steps:
@@ -99,7 +106,7 @@ jobs:
       - name: Deploy to Firebase Hosting (live)
         run: |
           set +e
-          npx --yes firebase-tools deploy --project komahyouapp-prod --only hosting:main --non-interactive \
+          npx --yes firebase-tools@15.40.0 deploy --project komahyouapp-prod --only hosting:main --non-interactive \
             2>&1 | tee "$RUNNER_TEMP/deploy.log"
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then

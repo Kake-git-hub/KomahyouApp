@@ -205,6 +205,8 @@ Claude の記憶（過去の事故・設計判断・オーナー指示の記録�
   - 保存/権限/教室分離を触ったら `npm run test:rules` も回す。本番critical（実Firebase往復・画面表示）は、本番反映後に開発用教室の確認リストで補完する。
   - **テストは先に書く（オーナー確定 2026-11-05）**: `superpowers:test-driven-development` に従い、テストを書いて今のコードで落ちるのを見てから実装する。
 - `.github/workflows/ci-tests.yml` がブランチ push ごとに **lint / unit / build** を実行（毎push・約1分・決定的）。
+  中身は `quality-gate.yml`。**本番配信（画面・関数・会社別）も同じゲートに合格した後だけ進み、Firestore ルールは `test:rules` の合格後だけ反映する**（2026-12-23）。
+  firebase-tools は `15.40.0` に固定（版なしの npx は禁止・`tools/deploy-gates.test.mjs` が検出）。上げるときは全箇所を同時に変え、先に staging の配信で確かめる。
   main マージ前に緑を確認する。マージ前チェックは `.github/PULL_REQUEST_TEMPLATE.md` ＝ `docs/runbooks/release-checklist.md`。
 - **画面の自動巡回（2026-11-11・オーナー決定）**: 盤面のロジックや画面を変えた修正は、main へ入れる前に `node tools/ui-patrol.mjs --out <スクラッチ領域>/…` を回す
   （本番 2 校の形のデータ〔名前は伏せる・読み取りだけ〕を手元のアプリに入れ、室長と同じ画面操作をして、操作のたびに点検する。約 10 分）。

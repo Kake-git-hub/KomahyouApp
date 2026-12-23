@@ -19,9 +19,9 @@
     "preview": "vite preview",
     "deploy:firebase": "node tools/deploy-firebase.mjs",
     "deploy:firebase:with-functions": "node tools/deploy-firebase.mjs --with-functions",
-    "emulators:firebase": "npm run build && npx firebase-tools emulators:start --only auth,firestore,hosting:main",
+    "emulators:firebase": "npm run build && npx --yes firebase-tools@15.40.0 emulators:start --only auth,firestore,hosting:main",
     "test:unit": "vitest run",
-    "test:rules": "npx --yes firebase-tools emulators:exec --only firestore --project demo-komahyou-rules \"vitest run --config vitest.rules.config.ts\""
+    "test:rules": "npx --yes firebase-tools@15.40.0 emulators:exec --only firestore --project demo-komahyou-rules \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",

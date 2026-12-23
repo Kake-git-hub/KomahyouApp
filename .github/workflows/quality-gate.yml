@@ -1,0 +1,45 @@
+name: Quality gate
+
+# 品質ゲート(lint / functions の型 / 単体テスト / build)。約 2 分・決定的・秘密の値は使わない。
+# CI Tests と本番配信(画面・関数・会社別)の両方から呼ぶ。配信側は needs でこれを待つので、
+# テストが落ちた版は本番へ出ない(2026-12-23・それまでは CI の結果を待たずに配信していた)。
+# 急ぎの戻しは Firebase コンソールのロールバックが最速(docs/runbooks/rollback.md)。
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint + Unit + Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # lint 負債を解消済み(errors=0・warnings は許容)。以後はブロッキングにして再発を防ぐ。
+      # 新規コードは error を増やさないこと(warning の exhaustive-deps/react-refresh は許容)。
+      - name: Lint
+        run: npm run lint
+      # functions は別 TS プロジェクトで、ルートの `npm run build`(tsc -b) も vitest も型検査しない。
+      # ここを見ないと functions のコンパイルエラーが「Deploy Cloud Functions が赤」になるまで分からず、
+      # ホスティングだけ先に緑でデプロイされて rewrite が存在しない関数を指す(404)状態が残る。
+      - name: Install functions dependencies
+        run: npm --prefix functions ci
+      - name: Typecheck functions
+        run: npx tsc --noEmit -p functions/tsconfig.json
+      - name: Unit tests (vitest)
+        run: npm run test:unit
+      - name: Build
+        run: npm run build
+      - name: Verify build base is root
+        # 2026-06-25 本番真っ白障害の回帰ガード: base がサブパスに戻ると資産が /<repo>/assets/... になる。
+        # デプロイ前(CI)に dist/index.html のルート相対資産を検証する(live 検証 verify-firebase-hosting.mjs の前段)。
+        run: |
+          grep -q 'src="/assets/' dist/index.html
+          ! grep -q '/KomahyouApp/' dist/index.html

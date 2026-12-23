@@ -104,7 +104,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality-gate:
+    name: 配信前のテスト
+    permissions:
+      contents: read
+    uses: ./.github/workflows/quality-gate.yml
+
   deploy-company:
+    needs: quality-gate
     runs-on: ubuntu-latest
     env:
       COMPANY_KEY: ${{ inputs.company_key }}
@@ -249,9 +256,9 @@ jobs:
             echo "tools/company-sites.json から siteId を引けませんでした(会社キー $COMPANY_KEY・$TARGET_PROJECT)。"
             exit 1
           fi
-          if npx --yes firebase-tools hosting:sites:get "$SITE_ID" --project "$TARGET_PROJECT" --non-interactive >/dev/null 2>&1; then
+          if npx --yes firebase-tools@15.40.0 hosting:sites:get "$SITE_ID" --project "$TARGET_PROJECT" --non-interactive >/dev/null 2>&1; then
             echo "Hosting サイト $SITE_ID は作成済みです。"
-          elif npx --yes firebase-tools hosting:sites:create "$SITE_ID" --project "$TARGET_PROJECT" --non-interactive; then
+          elif npx --yes firebase-tools@15.40.0 hosting:sites:create "$SITE_ID" --project "$TARGET_PROJECT" --non-interactive; then
             echo "Hosting サイト $SITE_ID を作りました。"
           else
             echo "Hosting サイト $SITE_ID を作れませんでした。Firebase コンソール → Hosting → 別のサイトを追加 で $SITE_ID を作ってから setup=deploy-only でやり直してください。"
@@ -310,7 +317,7 @@ jobs:
       - name: Deploy to company Hosting site
         run: |
           set +e
-          npx --yes firebase-tools deploy --project "$TARGET_PROJECT" --only "hosting:${COMPANY_KEY}" --non-interactive \
+          npx --yes firebase-tools@15.40.0 deploy --project "$TARGET_PROJECT" --only "hosting:${COMPANY_KEY}" --non-interactive \
             2>&1 | tee "$RUNNER_TEMP/deploy.log"
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then

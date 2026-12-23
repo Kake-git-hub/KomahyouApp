@@ -44,7 +44,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality-gate:
+    name: 配信前のテスト
+    permissions:
+      contents: read
+    uses: ./.github/workflows/quality-gate.yml
+
   deploy-functions:
+    needs: quality-gate
     runs-on: ubuntu-latest
 
     steps:
@@ -128,7 +135,7 @@ jobs:
         # オーナー承認を得たマージのみ main に入れること(仕様監査 領域2 補足の運用)。
         run: |
           set -o pipefail
-          npx --yes firebase-tools deploy --project komahyouapp-prod --only functions --non-interactive --force \
+          npx --yes firebase-tools@15.40.0 deploy --project komahyouapp-prod --only functions --non-interactive --force \
             2>&1 | tee "$RUNNER_TEMP/deploy-functions.log"
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
