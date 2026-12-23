@@ -16,6 +16,7 @@
 
 - chore: 使っていない初期データを撤去し（初期値は見本の名簿だけ。戻らないことを `src/noImportedMasterData.test.ts` で固定）、文書・コメント・テストに残っていた人名を「生徒A」「講師A」などへ伏せ字化。アプリの動きは変わらない（App.tsx ほか）
 - chore: 本番配信（画面・関数・会社別）を、lint・型・単体テスト・build に合格した後だけ進むようにした。Firestore ルールは教室分離テストの合格後だけ反映。それまでは CI の結果を待たずに配信していた。配信の道具 firebase-tools は 15.40.0 に固定（版なしだと 16.0 で Java 25 が必須になり `test:rules` が起動しなくなった）。戻りは `tools/deploy-gates.test.mjs` が検出（.github/workflows/quality-gate.yml ほか）
+- chore: コマ表の画面を実際に押すテストを追加（移動・休み・元に戻す・テンプレ保存の 4 操作で、画面の表示と App への保存通知の両方を確かめる・`ScheduleBoardScreen.interaction.test.tsx`）。ボタンと処理のつなぎ方の間違いを毎 push で見つけるため。アプリの動きは変わらない
 
 ## v1.5.770 (2026-12-22)
 - fix: 盤面で、講師のいない机に手で置いた生徒名が手入力の青字に隠れて「講師なし」の赤にならなかったのを、赤が勝つように直した（日大前校の依頼・2026-12-22・v1.5.769 の ✖ の赤の続き）。本番 12/21 時点で日大前の今日以降に 2 件（緑が丘 0 件）。講師の休みの机の生徒も同じく赤。表示だけの変更でデータは不変。INV 該当なし（INV-09 の判定は不変・表示の優先だけ）（placementOrigin.ts の shouldShowManualOriginColor の引数を nameWarning に・BoardGrid.tsx・spec-template-conflict-v2 §5・確認リスト ur-2）。
