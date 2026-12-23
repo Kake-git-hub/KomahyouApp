@@ -96,15 +96,26 @@ describe('applyGraduationWithdrawAutoFill(4/1 になったら卒業した高3の
     expect(graduatedResult.students.map((row) => row.withdrawDate)).toEqual([GRADUATION_DATE, GRADUATION_DATE])
   })
 
-  // ⚠️ 既知の割り切り(2026-09-21 時点の既存挙動をそのまま固定): 学年計算は**月だけ**で早生まれを判定するため
-  //   (resolveEnrollmentYearFromBirthDateParts: month < 4 なら 1 学年上)、学校制度で早生まれ扱いになる **4月1日生まれ**は
-  //   1 学年下として扱われる = 卒業が 1 年遅れる。退塾日が入るのが遅れる側＝**安全側**なので直さない
-  //   (直すなら学年表示・請求・合体科目など resolveGradeNumberFromBirthDate の全利用箇所を一緒に見直すこと)。
-  it('4月1日生まれは既存挙動どおり 1 学年下扱い(卒業が 1 年遅れる安全側)', () => {
-    const aprilFirst = student({ id: 'april-1', birthDate: '2008-04-01' })
-    const result = applyGraduationWithdrawAutoFill({ students: [aprilFirst], todayKey: '2026-09-21', nowIso: NOW })
-    expect(result.changed).toBe(false) // 同学年の 2008-02-10 は既に卒業済みだが、4/1 生まれはまだ高3扱い
-    expect(resolveGraduationWithdrawDate('2008-04-01')).toBe('2027-03-31')
+  // 2026-12-23 オーナー指示で改定。旧(2026-09-21)は「学年計算が月だけなので 4/1 生まれは卒業が 1 年遅れる＝安全側」と割り切って
+  //   固定していたが、学年表示・盤面・日程表・請求・保護者QR の全経路をそろえて 4/1 生まれを早生まれ(3/31 以前と同じ学年)にした。
+  it('4月1日生まれは 3/31 以前の生まれと同じ年に卒業し、4月2日生まれは翌年(境界)', () => {
+    const rows = [student({ id: 'march-31', birthDate: '2008-03-31' }), student({ id: 'april-1', birthDate: '2008-04-01' }), student({ id: 'april-2', birthDate: '2008-04-02' })]
+    const before = applyGraduationWithdrawAutoFill({ students: rows, todayKey: '2026-03-31', nowIso: NOW })
+    expect(before.changed).toBe(false)
+    const result = applyGraduationWithdrawAutoFill({ students: rows, todayKey: '2026-12-23', nowIso: NOW })
+    expect(result.filledStudentIds).toEqual(['march-31', 'april-1'])
+    expect(result.students.map((row) => row.withdrawDate)).toEqual([GRADUATION_DATE, GRADUATION_DATE, ''])
+    // 2 回目は何もしない(冪等)。
+    expect(applyGraduationWithdrawAutoFill({ students: result.students, todayKey: '2026-12-24', nowIso: NOW }).changed).toBe(false)
+  })
+
+  it('★旧計算で 1 年遅い退塾日が既に入っている 4/1 生まれ・手入力の退塾日がある 4/1 生まれは、入れ直さない(INV-02)', () => {
+    const filledByOldRule = student({ id: 'old', birthDate: '2007-04-01', withdrawDate: '2026-03-31', graduationWithdrawAutoFilledAt: NOW })
+    const clearedAfterFill = student({ id: 'cleared', birthDate: '2007-04-01', withdrawDate: '', graduationWithdrawAutoFilledAt: NOW })
+    const manual = student({ id: 'manual', birthDate: '2008-04-01', withdrawDate: '2027-02-28' })
+    const result = applyGraduationWithdrawAutoFill({ students: [filledByOldRule, clearedAfterFill, manual], todayKey: '2026-12-23', nowIso: NOW })
+    expect(result.changed).toBe(false)
+    expect(result.students.map((row) => row.withdrawDate)).toEqual(['2026-03-31', '', '2027-02-28'])
   })
 
   it('入力配列は書き換えない(純関数)。対象が複数なら全員に入る', () => {

@@ -179,7 +179,7 @@ function resolveSchoolGradeLabelFromBirthDate(birthDate: string, today = new Dat
   if (Number.isNaN(referenceDate.getTime())) return '-'
 
   const schoolYear = referenceDate >= new Date(referenceDate.getFullYear(), 3, 1) ? referenceDate.getFullYear() : referenceDate.getFullYear() - 1
-  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth)
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
   if (schoolYear < enrollmentYear) return '未就学'
 
   return resolveGradeLabelFromBirthDate(normalized, referenceDate) || '-'
@@ -321,11 +321,12 @@ export function resolveScheduledStatus(entryDate: string, withdrawDate: string, 
 export function resolveGraduationWithdrawDate(birthDate: string): string {
   const normalized = normalizeDateText(birthDate)
   if (!normalized) return ''
-  const [yearText, monthText] = normalized.split('-')
+  const [yearText, monthText, dayText] = normalized.split('-')
   const birthYear = Number(yearText)
   const birthMonth = Number(monthText)
+  const birthDay = Number(dayText)
   if (Number.isNaN(birthYear) || Number.isNaN(birthMonth)) return ''
-  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth)
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
   // 高3(学年番号12)の学年度は schoolYear=enrollmentYear+11。その年度末=翌年3/31=(enrollmentYear+12)-03-31。
   return `${enrollmentYear + 12}-03-31`
 }
