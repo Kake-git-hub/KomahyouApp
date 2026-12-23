@@ -3432,7 +3432,7 @@ function createScheduleHtml(payload: SchedulePayload, viewType: 'student' | 'tea
         const birthParts = birthDate.split('-').map(Number);
         const ref = new Date(referenceDate + 'T00:00:00');
         const schoolYear = ref >= new Date(ref.getFullYear(), 3, 1) ? ref.getFullYear() : ref.getFullYear() - 1;
-        const enrollmentYear = birthParts[1] < 4 || (birthParts[1] === 4 && birthParts[2] === 1) ? birthParts[0] + 6 : birthParts[0] + 7;
+        const enrollmentYear = birthParts[1] < 4 ? birthParts[0] + 6 : birthParts[0] + 7;
         const gradeNumber = schoolYear - enrollmentYear + 1;
         if (gradeNumber <= 1) return '小1';
         if (gradeNumber === 2) return '小2';

@@ -440,12 +440,13 @@ export function isStudentVisibleInRange(item: { entryDate: string; withdrawDate:
   return item.entryDate <= endDate && (!item.withdrawDate || item.withdrawDate === '未定' || item.withdrawDate > startDate)
 }
 
+// 学年の境目は studentGradeSubject.ts と同じ(月だけで決める・4/1 生まれも 4/2 以降と同じ学年)。scheduleHtml.ts の埋め込みと対で直すこと。
 export function getGradeLabel(birthDate: string | undefined, referenceDate: string) {
   if (!birthDate) return ''
   const birthParts = birthDate.split('-').map(Number)
   const ref = new Date(`${referenceDate}T00:00:00`)
   const schoolYear = ref >= new Date(ref.getFullYear(), 3, 1) ? ref.getFullYear() : ref.getFullYear() - 1
-  const enrollmentYear = birthParts[1] < 4 || (birthParts[1] === 4 && birthParts[2] === 1) ? birthParts[0] + 6 : birthParts[0] + 7
+  const enrollmentYear = birthParts[1] < 4 ? birthParts[0] + 6 : birthParts[0] + 7
   const gradeNumber = schoolYear - enrollmentYear + 1
   if (gradeNumber <= 1) return '小1'
   if (gradeNumber === 2) return '小2'
