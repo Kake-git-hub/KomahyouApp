@@ -70,13 +70,12 @@ export type FallbackMakeupStudent = {
 }
 
 export function resolveSchoolGradeLabel(birthDate: string, today = new Date()): GradeLabel {
-  const [yearText, monthText, dayText] = birthDate.split('-')
+  const [yearText, monthText] = birthDate.split('-')
   const birthYear = Number(yearText)
   const birthMonth = Number(monthText)
-  const birthDay = Number(dayText)
 
   const schoolYear = resolveOperationalSchoolYear(today)
-  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth)
   const gradeNumber = schoolYear - enrollmentYear + 1
 
   if (gradeNumber <= 1) return '小1'

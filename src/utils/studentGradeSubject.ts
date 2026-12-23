@@ -10,12 +10,9 @@ function toDate(value: string | Date) {
   return new Date(`${value}T00:00:00`)
 }
 
-// 小1 に入学する年度。同じ学年は 4/2〜翌 4/1 生まれ(2026-12-23 オーナー指示)。4/1 以前の生まれ=誕生年+6・4/2 以降=+7。
-// 日が欠けて NaN のときは月だけで決まる。写し: parentSchedule.ts(→functions 生成物)・functions/src/monthlyStudentCount.ts・
-// scheduleViewData.ts / scheduleHtml.ts の getGradeLabel。一致は studentGradeSubject.test.ts の境界の表で固定する。
-export function resolveEnrollmentYearFromBirthDateParts(birthYear: number, birthMonth: number, birthDay: number) {
-  const isBornByAprilFirst = birthMonth < 4 || (birthMonth === 4 && birthDay === 1)
-  return isBornByAprilFirst ? birthYear + 6 : birthYear + 7
+// 4/1 生まれも 4/2 以降と同じ学年に数える(月だけで決める)。2026-12-23 に変えて同日オーナー指示で戻した。指示なしに変えない(spec-basic-data §B)。
+export function resolveEnrollmentYearFromBirthDateParts(birthYear: number, birthMonth: number) {
+  return birthMonth < 4 ? birthYear + 6 : birthYear + 7
 }
 
 // 学年番号(小1=1 … 高3=12、13以上=高3卒業後)を返す。生年月日が無効なら null。
@@ -32,7 +29,7 @@ export function resolveGradeNumberFromBirthDate(birthDate?: string, referenceDat
   if (Number.isNaN(date.getTime())) return null
 
   const schoolYear = date >= new Date(date.getFullYear(), 3, 1) ? date.getFullYear() : date.getFullYear() - 1
-  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth)
   return schoolYear - enrollmentYear + 1
 }
 

@@ -40,12 +40,6 @@ describe('学年ごとの講習期間 (§A-2)', () => {
     expect(LECTURE_GRADE_PERIOD_GRADES).toEqual(['小1', '小2', '小3', '小4', '小5', '小6', '中1', '中2', '中3', '高1', '高2', '高3'])
   })
 
-  it('学年の境目は 4/1 と 4/2 の間(4/1 生まれは早い方の学年の期間)', () => {
-    const session = makeSession({ studentBasePeriod: SPRING_BASE, gradePeriods: [MIDDLE3_LONG] })
-    expect(resolveStudentLecturePeriod(session, { birthDate: '2012-04-01' }).endDate).toBe('2027-04-14')
-    expect(resolveStudentLecturePeriod(session, { birthDate: '2012-04-02' }).endDate).toBe('2027-04-07')
-  })
-
   it('項目の無い講習はどの生徒も講習の期間(生年月日が無くても同じ)', () => {
     const session = makeSession({ startDate: '2026-12-14', endDate: '2027-01-09' })
     expect(hasLectureGradePeriods(session)).toBe(false)
