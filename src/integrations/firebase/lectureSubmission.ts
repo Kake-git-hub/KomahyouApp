@@ -483,6 +483,9 @@ export type SubmissionDistributionUpdate = {
   occupiedSlots: Record<string, string>
   slotNumbers?: number[]
   holidayDates?: string[]
+  // 定休日と強制開校日(盤面で営業日にした日)。holidayDates と合わせて提出ページの「休校日」を決める。
+  closedWeekdays?: number[]
+  forceOpenDates?: string[]
   groupClassSlots?: Record<string, string>
   optionLabels?: string[]
   availableSubjects?: string[]
@@ -504,6 +507,10 @@ export function buildSubmissionDistributionPatch(entry: SubmissionDistributionUp
     occupiedSlots: { ...entry.occupiedSlots },
     // 既発行トークンにも最新の休日設定を反映する(後から休日を設定/解除した場合に提出側へ伝播)。
     ...(entry.holidayDates ? { holidayDates: [...entry.holidayDates] } : {}),
+    // 定休日・強制開校日も同じく反映する(2026-12-23)。以前は発行時に凍結され、定休日を営業日にしても提出ページが「休校日」のままだった。
+    // 空配列も書く(営業日の取り消しを伝える)。
+    ...(entry.closedWeekdays ? { closedWeekdays: [...entry.closedWeekdays] } : {}),
+    ...(entry.forceOpenDates ? { forceOpenDates: [...entry.forceOpenDates] } : {}),
     ...(entry.slotNumbers ? { slotNumbers: [...entry.slotNumbers], slotCount: entry.slotNumbers.length } : {}),
     // spec-group-lesson §E: 既発行QRにも最新の集団授業コマ(集理/集社)を反映する。
     ...(entry.groupClassSlots ? { groupClassSlots: { ...entry.groupClassSlots } } : {}),

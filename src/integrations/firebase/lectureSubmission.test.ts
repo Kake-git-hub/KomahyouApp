@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildAvailableDates } from '../../components/submission/SubmissionPage'
 import { buildSubmissionDistributionPatch, createRecentlyResetGuard, ensureSubmissionTokens, guardAndResetLectureSubmissionDoc, markLectureSubmissionDocAsSubmitted, markLectureSubmissionsNotified, resetLectureSubmissionDoc, subscribeLectureSubmissions, updateSubmissionGroupClassEligibility, updateSubmissionOccupiedSlots, updateSubmissionReopenedSlots, type SubmissionChangeEntry } from './lectureSubmission'
 
 const existingData = vi.fn()
@@ -658,5 +659,50 @@ describe('提出用QRの期間(生徒ごとの期間・期間の書き直し)', 
     expect(written).not.toHaveProperty('status')
     expect(written).not.toHaveProperty('unavailableSlots')
     expect(written).not.toHaveProperty('subjectSlots')
+  })
+})
+
+// 緑が丘校の報告(2026-12-23): 定休日の日曜を営業日にしても、発行済みの提出用QRが「休校日」のままだった。
+// 後追い反映が holidayDates しか書かず、closedWeekdays / forceOpenDates が発行時のまま残っていた。
+describe('後追い反映の休日設定(定休日・強制開校日)', () => {
+  const SUBMISSION_CONTENT_KEYS = ['status', 'unavailableSlots', 'subjectSlots', 'subjectDurations', 'groupClassParticipation', 'optionChecks', 'regularOnly', 'submittedAt', 'notifiedAt']
+
+  beforeEach(() => {
+    existingData.mockReset()
+    updateDoc.mockReset()
+  })
+
+  it('定休日と強制開校日を渡すと両方が書かれる', () => {
+    const patch = buildSubmissionDistributionPatch({ token: 'tk', occupiedSlots: {}, closedWeekdays: [0], forceOpenDates: ['2026-12-27'] })
+    expect(patch).toMatchObject({ closedWeekdays: [0], forceOpenDates: ['2026-12-27'] })
+  })
+
+  it('空の強制開校日・定休日も書く(営業日の取り消しを伝える)', () => {
+    const patch = buildSubmissionDistributionPatch({ token: 'tk', occupiedSlots: {}, closedWeekdays: [], forceOpenDates: [] })
+    expect(patch.closedWeekdays).toEqual([])
+    expect(patch.forceOpenDates).toEqual([])
+  })
+
+  it('渡さなければキーを作らない(既存値を残す)', () => {
+    const patch = buildSubmissionDistributionPatch({ token: 'tk', occupiedSlots: {} })
+    expect(patch).not.toHaveProperty('closedWeekdays')
+    expect(patch).not.toHaveProperty('forceOpenDates')
+  })
+
+  it('提出済みの文書にも書くが、提出内容は書かない(INV-07)', async () => {
+    existingData.mockReturnValue({ classroomId: 'room-1', status: 'submitted', unavailableSlots: ['2026-12-26_1'], closedWeekdays: [0], forceOpenDates: [] })
+    await updateSubmissionOccupiedSlots([{ token: 'tk', occupiedSlots: {}, closedWeekdays: [0], forceOpenDates: ['2026-12-27'] }], 'room-1')
+    expect(updateDoc).toHaveBeenCalledTimes(1)
+    const written = updateDoc.mock.calls[0][1] as Record<string, unknown>
+    expect(written).toMatchObject({ closedWeekdays: [0], forceOpenDates: ['2026-12-27'] })
+    for (const key of SUBMISSION_CONTENT_KEYS) expect(written, key).not.toHaveProperty(key)
+  })
+
+  it('反映後の文書で提出ページは 2026-12-27(日) を休校日にしない', () => {
+    const issued = { closedWeekdays: [0], holidayDates: [] as string[], forceOpenDates: [] as string[] }
+    const reflected = { ...issued, ...buildSubmissionDistributionPatch({ token: 'tk', occupiedSlots: {}, holidayDates: [], closedWeekdays: [0], forceOpenDates: ['2026-12-27'] }) } as typeof issued
+    const sunday = (doc: typeof issued) => buildAvailableDates('2026-12-26', '2026-12-28', doc.closedWeekdays, doc.forceOpenDates, doc.holidayDates, [1]).find((row) => row.dateKey === '2026-12-27')
+    expect(sunday(issued)?.isClosed).toBe(true)
+    expect(sunday(reflected)?.isClosed).toBe(false)
   })
 })
