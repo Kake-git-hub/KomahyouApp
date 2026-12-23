@@ -982,6 +982,11 @@ export function cloneWeeksAt(weeks: SlotCell[][], weekIndexes: readonly number[]
   return next
 }
 
+// 条件に合うコマを含む週の番号(cloneWeeksAt に渡す)。
+function findWeekIndexesWithCell(weeks: SlotCell[][], matches: (cell: SlotCell) => boolean): number[] {
+  return weeks.flatMap((week, index) => (week.some(matches) ? [index] : []))
+}
+
 // 「元に戻す／やり直し」の履歴に積む盤面。週は複製せず参照を共有する(以前は 1 操作ごとに全週を複製していた・2026-12-23)。
 // ★前提(INV-02): 盤面の state に入った週は、どの操作もその場で書き換えない(必ず複製した週を書き換える)。破ると履歴が書き換わり「元に戻す」で戻らない。
 //   weekStructuralSharing.test.ts と ScheduleBoardScreen.interaction.test.tsx が、全部凍らせた盤面の上で操作列を流して固定する。
@@ -6454,8 +6459,9 @@ export function resolveNewlyUnsubmittedSessionStudents(params: {
 }
 
 // 日程表コマ組み(別タブD&D)が一度の移動で自動拡張してよい週数の上限。
-// 上限を設けない場合、盤面 weeks が際限なく肥大化し(cloneWeeks の全週クローン+Undo履歴×最大10で
-// さらに増幅)、後続の全操作が重くなる(2026-07-09 メモリ肥大化の根本原因・オーナー確定で導入)。
+// 上限を設けない場合、盤面 weeks が際限なく肥大化し、後続の全操作が重くなる
+// (2026-07-09 メモリ肥大化の根本原因・オーナー確定で導入)。操作の計算と「元に戻す」の履歴は 2026-12-23 から触る週だけの複製に
+// なったが、名簿・テンプレの再反映は全週を作り直し、保存と署名の量も週数に比例するので、上限は残す。
 // 盤面自体の通常の週送り(switchWeek/jumpToWeekByDate)には適用しない(スコープ限定)。
 export const SCHEDULE_VIEW_MOVE_MAX_EXTENSION_WEEKS = 8
 
@@ -6904,7 +6910,7 @@ export function computeStudentMove(params: {
   // 複製するのは移動先（表示中）の週と移動元の週だけ。移動元の週は下と同じ権威関数で先に決める（複製の前後で中身は同じなので同じ席に当たる）。
   // 以降で書き換えるのは移動先のコマと、id が移動元と同じコマだけなので、その id のコマがある週はすべて複製に含める。
   const sourceCellBeforeMove = findStudentMoveSource(weeks.flat(), movingStudentId, params.sourceSeat)?.cell
-  const nextWeeks = cloneWeeksAt(weeks, [weekIndex, ...weeks.flatMap((week, index) => (week.some((cell) => cell.id === sourceCellBeforeMove?.id) ? [index] : []))])
+  const nextWeeks = cloneWeeksAt(weeks, [weekIndex, ...(sourceCellBeforeMove ? findWeekIndexesWithCell(weeks, (cell) => cell.id === sourceCellBeforeMove.id) : [])])
   const nextCells = nextWeeks[weekIndex]
 
   // 移動元は選んだ席で決める（同じ id の授業が 2 つあると id だけでは前の時限を取る・findStudentMoveSource）。
@@ -7979,7 +7985,7 @@ export function computeClearStudentsOnDate(params: {
 } {
   const { dateKey } = params
   // 書き換えるのは dateKey のコマだけ（下のループ）なので、その日を含む週だけ複製する。
-  const nextWeeks = cloneWeeksAt(params.weeks, params.weeks.flatMap((week, index) => (week.some((cell) => cell.dateKey === dateKey) ? [index] : [])))
+  const nextWeeks = cloneWeeksAt(params.weeks, findWeekIndexesWithCell(params.weeks, (cell) => cell.dateKey === dateKey))
   let clearedCount = 0
   let returnedCount = 0
   let nextScheduleCountAdjustments = params.scheduleCountAdjustments

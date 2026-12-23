@@ -48,6 +48,7 @@ Hosting の版を丸ごと戻す（[rollback.md](rollback.md) の A-1）より�
 - 4 機能の昇格を固定しているガードテスト（`featureRollout.test.ts` の「全教室で有効」と保護者QRの 4 件・`verificationChecklist.test.ts` の pr-1〜pr-3・
   `templatePendingDesks.wiring.test.ts`・`featureRollout.companyLayer.test.ts`・`teacherOnlySpecialSession.test.ts`・`functions/src/parentPortal.test.ts`・
   `functions/src/featureCompanyLayer.test.ts`）は、scope を `'all-classrooms'` と直接比べず `resolveExpectedFeatureScope(key)` と比べる。
+- 変わった所だけ送る保存（`weeklySplitDeltaSave`）の昇格は、`featureRollout.test.ts` の同名の節と `src/integrations/firebase/snapshotPartsSaveRequest.test.ts` の 2 本が同じ作法で固定する。
 - **スクリプトで戻した（= `FEATURE_ROLLBACKS` に記録がある）ならテストはそのまま緑。** 記録が無いまま scope を変えた（うっかり書き換えた事故）は、今までどおりガードが落ちる。
 - 保護者QRのサーバー側の突合（`featureRollout.test.ts`）は「`PARENT_PORTAL_BASE_SCOPE` がクライアントの scope と同じ値」だけを見る。スクリプトが両側を同時に書くので通る。
 - `schedulePublish.test.ts` の「講習の公開と保護者QRは同じ範囲」は、どちらかに戻しの記録があるときだけ「同じ値」を求めない。ただし「保護者QRの範囲 ≦ 講習の公開の範囲」（`compareFeatureRolloutScope`・development-only < staging-environment < all-classrooms）は記録があっても必ず確かめる（下の向きの注意）。

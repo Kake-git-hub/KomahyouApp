@@ -3976,9 +3976,11 @@ function AuthenticatedApp() {
       // Update occupiedSlots on existing pending submission docs so phone shows current board state
       // 期間(sessionStartDate / sessionEndDate・2026-12-04 §A-2-5): 生徒はその生徒の期間、講師は全体の期間。期間を後から変えたときに
       // 発行済みQRの期間を書き直す(以前は発行時に凍結され変わらなかった)。書くのは配布情報だけ(INV-07)。
-      const existingTokenEntries: Array<{ token: string; occupiedSlots: Record<string, string>; slotNumbers: number[]; holidayDates: string[]; groupClassSlots?: Record<string, string>; optionLabels?: string[]; availableSubjects?: string[]; sessionStartDate: string; sessionEndDate: string; reopenedSlots?: string[]; schedulePublished: boolean }> = []
+      const existingTokenEntries: Array<{ token: string; occupiedSlots: Record<string, string>; slotNumbers: number[]; holidayDates: string[]; closedWeekdays: number[]; forceOpenDates: string[]; groupClassSlots?: Record<string, string>; optionLabels?: string[]; availableSubjects?: string[]; sessionStartDate: string; sessionEndDate: string; reopenedSlots?: string[]; schedulePublished: boolean }> = []
       const newTokenSet = new Set(newTokens.map((t) => t.token))
       const tokenHolidayDates = [...classroomSettings.holidayDates]
+      const tokenClosedWeekdays = [...classroomSettings.closedWeekdays]
+      const tokenForceOpenDates = [...classroomSettings.forceOpenDates]
       for (const s of activeStudents) {
         const studentInput = updatedSession.studentInputs[s.id]
         const token = studentInput?.submissionToken
@@ -3986,7 +3988,7 @@ function AuthenticatedApp() {
           const gradeLabel = resolveCurrentStudentGradeLabel(s, referenceDate)
           const isThirdGrade = gradeLabel === '中3'
           const studentPeriod = resolveStudentLecturePeriod(session, s)
-          existingTokenEntries.push({ token, occupiedSlots: studentOccupiedMap.get(s.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, groupClassSlots: isThirdGrade ? sessionGroupClassSlots : {}, optionLabels: resolveStudentOptionLabels(s), availableSubjects: getSelectableStudentSubjectsForGrade(gradeLabel), sessionStartDate: studentPeriod.startDate, sessionEndDate: studentPeriod.endDate, reopenedSlots: studentInput?.reopenedSlots ?? [], schedulePublished })
+          existingTokenEntries.push({ token, occupiedSlots: studentOccupiedMap.get(s.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, closedWeekdays: tokenClosedWeekdays, forceOpenDates: tokenForceOpenDates, groupClassSlots: isThirdGrade ? sessionGroupClassSlots : {}, optionLabels: resolveStudentOptionLabels(s), availableSubjects: getSelectableStudentSubjectsForGrade(gradeLabel), sessionStartDate: studentPeriod.startDate, sessionEndDate: studentPeriod.endDate, reopenedSlots: studentInput?.reopenedSlots ?? [], schedulePublished })
           // spec-group-lesson §C: 既配布QR(集団欄なし)でも中3が集団を選べるよう、未提出なら集団科目を後埋め。
           // 盤面に登録された集団科目のみ。空(集団未設定の講習)なら集団欄を出さないよう [] で後埋めする。
           if (!studentInput?.countSubmitted && resolveCurrentStudentGradeLabel(s, referenceDate) === '中3') {
@@ -3998,7 +4000,7 @@ function AuthenticatedApp() {
         const teacherInput = updatedSession.teacherInputs[t.id]
         const token = teacherInput?.submissionToken
         if (token && !newTokenSet.has(token)) {
-          existingTokenEntries.push({ token, occupiedSlots: teacherOccupiedMap.get(t.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, sessionStartDate: session.startDate, sessionEndDate: session.endDate, reopenedSlots: teacherInput?.reopenedSlots ?? [], schedulePublished })
+          existingTokenEntries.push({ token, occupiedSlots: teacherOccupiedMap.get(t.id) ?? {}, slotNumbers, holidayDates: tokenHolidayDates, closedWeekdays: tokenClosedWeekdays, forceOpenDates: tokenForceOpenDates, sessionStartDate: session.startDate, sessionEndDate: session.endDate, reopenedSlots: teacherInput?.reopenedSlots ?? [], schedulePublished })
         }
       }
       if (existingTokenEntries.length > 0) {

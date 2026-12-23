@@ -14,11 +14,17 @@
 
 ## 未リリース
 
-- chore: 使っていない初期データを撤去し（初期値は見本の名簿だけ。戻らないことを `src/noImportedMasterData.test.ts` で固定）、文書・コメント・テストに残っていた人名を「生徒A」「講師A」などへ伏せ字化。アプリの動きは変わらない（App.tsx ほか）
-- chore: 本番配信（画面・関数・会社別）を、lint・型・単体テスト・build に合格した後だけ進むようにした。Firestore ルールは教室分離テストの合格後だけ反映。それまでは CI の結果を待たずに配信していた。配信の道具 firebase-tools は 15.40.0 に固定（版なしだと 16.0 で Java 25 が必須になり `test:rules` が起動しなくなった）。戻りは `tools/deploy-gates.test.mjs` が検出（.github/workflows/quality-gate.yml ほか）
+## v1.5.773 (2026-12-23)
 - chore: コマ表の画面を実際に押すテストを追加（移動・休み・元に戻す・テンプレ保存の 4 操作で、画面の表示と App への保存通知の両方を確かめる・`ScheduleBoardScreen.interaction.test.tsx`）。ボタンと処理のつなぎ方の間違いを毎 push で見つけるため。アプリの動きは変わらない
 - feat: 変わった所だけ送る保存を全教室へ（`weeklySplitDeltaSave` を all-classrooms に・INV-14）。保存のたびに教室データ全体（約 8MB）を送るのをやめ、保存を速くするため。根拠は開発用教室の 2026-12-04 以降の記録（差分 19 件・最大 77KB・通信の合計の中央値 1302ms・失敗 0）とオーナー指示（2026-12-23）。旧形式の教室・初めて保存する教室・別会社・古い版の端末との混在で正しく保存できることをテストで固定（`saveClassroomSnapshotPartsSave.test.ts`）。戻し手順（`flag:rollback`）にこのフラグを追加、台帳の行を消し、確認リストは ds-1 を ds-2 に置き換え
 - refactor: 盤面の操作を軽くした（INV-02 / INV-06・挙動は不変）。生徒の移動・入れ替え・休み・削除・追加・メモ・講師の変更などは触る週だけを複製し、「元に戻す」の履歴は週を複製せず共有、操作の記録は前後が同じ週を読まない（要約の文は 1 文字も変わらない）。授業の履歴が長い教室ほど 1 操作ごとの計算が増えていたため（移動の計算・記録・履歴の合計 156 週で約 350ms → 約 2ms）。共有した週を誰も書き換えないことは、凍らせた盤面の上で操作列を流すテストで固定（`weekStructuralSharing.test.ts`・`ScheduleBoardScreen.interaction.test.tsx`・`operationTrace.test.ts`）
+
+## v1.5.772 (2026-12-23)
+- chore: 使っていない初期データを撤去し（初期値は見本の名簿だけ。戻らないことを `src/noImportedMasterData.test.ts` で固定）、文書・コメント・テストに残っていた人名を「生徒A」「講師A」などへ伏せ字化。アプリの動きは変わらない（App.tsx ほか）
+- chore: 本番配信（画面・関数・会社別）を、lint・型・単体テスト・build に合格した後だけ進むようにした。Firestore ルールは教室分離テストの合格後だけ反映。それまでは CI の結果を待たずに配信していた。配信の道具 firebase-tools は 15.40.0 に固定（版なしだと 16.0 で Java 25 が必須になり `test:rules` が起動しなくなった）。戻りは `tools/deploy-gates.test.mjs` が検出（.github/workflows/quality-gate.yml ほか）
+
+## v1.5.771 (2026-12-23)
+- fix: 定休日（日曜）を営業日にしても、発行済みの講習提出用QRが「休校日」のままだったのを直した（緑が丘校の報告）。後追い反映が個別休日しか書かず、定休日と強制開校日は発行時のままだった。生徒・講師の日程表を開くと 3 つとも書き直す（空でも書く・提出内容は書かない）。INV 該当なし（台帳に提出ページの開校判定の保証は無い・INV-07/08 の契約は不変）（lectureSubmission.ts の buildSubmissionDistributionPatch・App.tsx の ensureScheduleSubmissionTokens・spec-special-session-submission §B・確認リスト sh-1）。
 
 ## v1.5.770 (2026-12-22)
 - fix: 盤面で、講師のいない机に手で置いた生徒名が手入力の青字に隠れて「講師なし」の赤にならなかったのを、赤が勝つように直した（日大前校の依頼・2026-12-22・v1.5.769 の ✖ の赤の続き）。本番 12/21 時点で日大前の今日以降に 2 件（緑が丘 0 件）。講師の休みの机の生徒も同じく赤。表示だけの変更でデータは不変。INV 該当なし（INV-09 の判定は不変・表示の優先だけ）（placementOrigin.ts の shouldShowManualOriginColor の引数を nameWarning に・BoardGrid.tsx・spec-template-conflict-v2 §5・確認リスト ur-2）。
