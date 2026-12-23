@@ -32,6 +32,9 @@ const rosterCases: Array<{ label: string; entryDate: string; withdrawDate: strin
   { label: '生年月日が空なら卒業判定をしない', entryDate: '2024-04-01', withdrawDate: '未定', birthDate: '', referenceDate: '2026-08-15' },
   { label: '生年月日が不正なら卒業判定をしない', entryDate: '2024-04-01', withdrawDate: '未定', birthDate: 'あああ', referenceDate: '2026-08-15' },
   { label: '早生まれ(1〜3月)の卒業境界', entryDate: '2020-04-01', withdrawDate: '未定', birthDate: '2008-02-10', referenceDate: '2026-08-15' },
+  { label: '3/31 生まれの卒業後', entryDate: '2020-04-01', withdrawDate: '未定', birthDate: '2008-03-31', referenceDate: '2026-08-15' },
+  { label: '4/1 生まれの卒業後(3/31 生まれと同じ学年)', entryDate: '2020-04-01', withdrawDate: '未定', birthDate: '2008-04-01', referenceDate: '2026-08-15' },
+  { label: '4/2 生まれは次の学年=高3在学中', entryDate: '2020-04-01', withdrawDate: '未定', birthDate: '2008-04-02', referenceDate: '2026-08-15' },
   { label: '年度替わり前(3/31)は卒業していない', entryDate: '2020-04-01', withdrawDate: '未定', birthDate: '2007-05-20', referenceDate: '2026-03-31' },
 ]
 
@@ -65,6 +68,13 @@ describe('isStudentActiveOnDate の個別境界', () => {
   it('高3卒業(4/1以降)は非在籍', () => {
     expect(isStudentActiveOnDate('2020-04-01', '未定', '2007-05-20', '2026-03-31')).toBe(true)
     expect(isStudentActiveOnDate('2020-04-01', '未定', '2007-05-20', '2026-04-01')).toBe(false)
+  })
+
+  // 2026-12-23 オーナー指示: 4/1 生まれは 3/31 以前の生まれと同じ学年(1 年早く卒業)。確定済みの記録(write-once)は変わらない。
+  it('4/1 生まれは 3/31 生まれと同じ年に卒業・4/2 生まれは翌年', () => {
+    expect(isStudentActiveOnDate('2020-04-01', '未定', '2008-04-01', '2026-03-31')).toBe(true)
+    expect(isStudentActiveOnDate('2020-04-01', '未定', '2008-04-01', '2026-04-15')).toBe(false)
+    expect(isStudentActiveOnDate('2020-04-01', '未定', '2008-04-02', '2026-04-15')).toBe(true)
   })
 })
 

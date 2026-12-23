@@ -334,6 +334,12 @@ export function normalizeParentDateText(raw: unknown): string {
   return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
 }
 
+// studentGradeSubject.resolveEnrollmentYearFromBirthDateParts の写し(同じ学年は 4/2〜翌 4/1 生まれ。4/1 以前の生まれ=誕生年+6・4/2 以降=+7)。
+function resolveEnrollmentYearFromBirthDateParts(birthYear: number, birthMonth: number, birthDay: number) {
+  const isBornByAprilFirst = birthMonth < 4 || (birthMonth === 4 && birthDay === 1)
+  return isBornByAprilFirst ? birthYear + 6 : birthYear + 7
+}
+
 // studentGradeSubject.resolveGradeNumberFromBirthDate の写し。
 // ★birthDate は正規化せず '-' で分割する(元関数と同じ。'2010/5/1' は NaN → null = 判定不能)。
 // 元は referenceDate を `${key}T00:00:00`(ローカル) で Date にして 4/1 と比較するが、日付キーの
@@ -348,7 +354,7 @@ function resolveGradeNumberFromBirthDate(birthDate: string, referenceDateKey: st
   const reference = parseDateKeyParts(referenceDateKey)
   if (!reference) return null
   const schoolYear = reference.month >= 4 ? reference.year : reference.year - 1
-  const enrollmentYear = birthMonth < 4 ? birthYear + 6 : birthYear + 7
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(birthYear, birthMonth, birthDay)
   return schoolYear - enrollmentYear + 1
 }
 
@@ -382,11 +388,10 @@ function resolveGradeLabelFromBirthDate(birthDate: string, referenceDateKey: str
 // ScheduleBoardScreen.resolveSchoolGradeLabel の写し(NaN 検査なし → 比較がすべて偽で '高3')。
 // createManagedStudentEntry の grade(=その日の学年)の算出に使う。
 function resolveBoardSchoolGradeLabel(birthDate: string, referenceDateKey: string) {
-  const [yearText, monthText] = birthDate.split('-')
+  const [yearText, monthText, dayText] = birthDate.split('-')
   const reference = parseDateKeyParts(referenceDateKey)
   const schoolYear = reference ? (reference.month >= 4 ? reference.year : reference.year - 1) : Number.NaN
-  const birthMonth = Number(monthText)
-  const enrollmentYear = birthMonth < 4 ? Number(yearText) + 6 : Number(yearText) + 7
+  const enrollmentYear = resolveEnrollmentYearFromBirthDateParts(Number(yearText), Number(monthText), Number(dayText))
   return gradeLabelFromNumber(schoolYear - enrollmentYear + 1)
 }
 

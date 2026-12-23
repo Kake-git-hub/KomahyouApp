@@ -111,11 +111,12 @@ describe('autoAssignRuleModel grade resolution', () => {
     expect(resolveReferenceSchoolYear('2026-04-01')).toBe(2026)
   })
 
-  it('treats April 1 births in the same cohort as other April births', () => {
-    expect(resolveStudentGradeLabel('2013-04-01', '2026-03-31')).toBe('小6')
-    expect(resolveStudentGradeLabel('2013-04-01', '2026-04-01')).toBe('中1')
+  // 2026-12-23 オーナー指示で改定(旧: 4/1 生まれを 4/2 以降と同じ学年に数えていた)。
+  it('4/1 生まれは 3/31 以前の生まれと同じ学年・4/2 生まれから次の学年', () => {
+    expect(resolveStudentGradeLabel('2013-04-01', '2026-03-31')).toBe('中1')
+    expect(resolveStudentGradeLabel('2013-04-01', '2026-04-01')).toBe('中2')
     expect(resolveStudentGradeLabel('2013-04-02', '2026-04-01')).toBe('中1')
-    expect(resolveStudentGradeLabel('2012-04-01', '2026-04-01')).toBe('中2')
+    expect(resolveStudentGradeLabel('2012-04-01', '2026-04-01')).toBe('中3')
     expect(resolveStudentGradeLabel('2012-04-02', '2026-04-01')).toBe('中2')
   })
 })

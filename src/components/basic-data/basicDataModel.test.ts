@@ -43,10 +43,11 @@ describe('basicDataModel student labels and sorting', () => {
     expect(resolveCurrentStudentGradeLabel(student, '2026-05-08')).toBe('中1')
   })
 
-  it('treats April 1 births in the same school-year group as other April births', () => {
-    expect(resolveCurrentStudentGradeLabel(createStudent({ id: 'student-a', birthDate: '2012-04-01' }), '2026-05-09')).toBe('中2')
+  // 2026-12-23 オーナー指示で改定(旧: 4/1 生まれを 4/2 以降と同じ学年に数えていた)。
+  it('4/1 生まれは 3/31 以前の生まれと同じ学年・4/2 生まれから次の学年', () => {
+    expect(resolveCurrentStudentGradeLabel(createStudent({ id: 'student-a', birthDate: '2012-04-01' }), '2026-05-09')).toBe('中3')
     expect(resolveCurrentStudentGradeLabel(createStudent({ id: 'student-b', birthDate: '2012-04-02' }), '2026-05-09')).toBe('中2')
-    expect(resolveCurrentStudentGradeLabel(createStudent({ id: 'student-c', birthDate: '2013-04-01' }), '2026-05-09')).toBe('中1')
+    expect(resolveCurrentStudentGradeLabel(createStudent({ id: 'student-c', birthDate: '2013-04-01' }), '2026-05-09')).toBe('中2')
     expect(resolveCurrentStudentGradeLabel(createStudent({ id: 'student-d', birthDate: '2013-04-02' }), '2026-05-09')).toBe('中1')
   })
 
@@ -54,7 +55,7 @@ describe('basicDataModel student labels and sorting', () => {
     const students = [
       createStudent({ id: 'student-1', name: '高橋 花', displayName: '高橋', birthDate: '2009-05-01' }),
       createStudent({ id: 'student-2', name: '青木 太郎', displayName: '青木', birthDate: '2014-05-01' }),
-      createStudent({ id: 'student-3', name: '伊藤 次郎', displayName: '伊藤', birthDate: '2014-04-01' }),
+      createStudent({ id: 'student-3', name: '伊藤 次郎', displayName: '伊藤', birthDate: '2014-04-02' }),
     ]
 
     const sorted = students.slice().sort((left, right) => compareStudentsByCurrentGradeThenName(left, right, '2026-03-27'))
