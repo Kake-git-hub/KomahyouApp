@@ -234,10 +234,13 @@ export const featureRolloutRegistry = {
   // 週単位の分割保存 段階 C(docs/spec-save-restore.md §9-4・docs/plan-2026-12-04-weekly-split-delta-save.md・2026-12-04):
   // 端末が「変わった部品だけ」送る(partsSave)。ON の教室の保存は台帳と比べて違う部品だけ送り、食い違い・非対応のときは
   // 送り直す/従来の形(payload 全体)へ切り替える(src/integrations/firebase/snapshotPartsSaveRequest.ts)。
-  // OFF: 従来の形のまま(本番の教室は 1 つも変えない)。★権威はクライアント(サーバーは v1.5.742 から全教室で partsSave を受けられる)。
-  // オーナー了承(2026-12-04「開発用教室から始める」)で開発用教室・テスト教室だけ。昇格は確認リストと保存の記録(saveAttempts の sendMode・clientDiag)を見てオーナーが決める。
+  // OFF: 従来の形のまま。★権威はクライアント(サーバーは v1.5.742 から全教室で partsSave を受けられる)。
+  // 開発用教室・テスト教室で先行(v1.5.743・オーナー了承 2026-12-04「開発用教室から始める」) → 2026-12-23 に tools/save-attempts-report.mjs
+  //   (開発用教室・2026-12-04 以降)が終了コード 0(対象の差分 19 件・最大 77KB・保存の通信の合計の中央値 1302ms・失敗 0)、
+  //   オーナー指示(2026-12-23「仕組みの改善は全部やりたい」)で全教室へ昇格。旧形式・初回保存・非対応のときは従来の形へ自動で切り替わる。
+  //   回帰で development-only へ戻さない(止めるときは tools/feature-flag-rollback.mjs・データはどちらの形で送っても同じ)。
   weeklySplitDeltaSave: {
-    scope: 'development-only',
+    scope: 'all-classrooms',
     description: 'Client sends only changed snapshot parts (partsSave delta) with resend/fallback to the full legacy payload.',
   },
   // 講習の自動割振を「ほかの講習期間」へも広げる(docs/spec-auto-assign-rules.md「ほかの講習期間への割振」・

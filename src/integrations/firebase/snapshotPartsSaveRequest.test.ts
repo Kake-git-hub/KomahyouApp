@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { buildSnapshotParts, buildSnapshotPartsFromPartsSave, gunzipBase64Utf8 } from '../../../functions/src/snapshotPartsWriter'
 import { buildPartsBaseMismatchMessage, buildPartsFormatUnsupportedMessage, PARTS_INVALID_ERROR_MESSAGE } from '../../../functions/src/snapshotStorageFormat'
 import { isTransientFirebaseSyncError, PARTS_SAVE_GAVE_UP_MESSAGE } from '../../utils/saveProgressMessages'
+import { resolveExpectedFeatureScope } from '../../utils/featureRollout'
 import { sanitizeSnapshotValue } from '../../utils/classroomSnapshotParts'
 import { hashSnapshotPartInputInBrowser } from './snapshotPartsClientRead'
 import {
@@ -208,12 +209,12 @@ describe('エラーの見分け(サーバーの印・details の reason)', () =>
 
 describe('shouldSendPartsSaveForClassroom(差分で送る条件)', () => {
   const subtle = { digest: async () => new ArrayBuffer(32) }
-  it('開発用教室・テスト教室だけ(weeklySplitDeltaSave = development-only)。本番の教室は従来の形', () => {
+  it('全教室(weeklySplitDeltaSave = all-classrooms・2026-12-23 昇格)。別会社・新しい教室も。記録した戻しなら開発用・テスト教室だけ', () => {
     expect(shouldSendPartsSaveForClassroom(DEV_CLASSROOM_ID, { subtle, workspaceKey: 'main' })).toBe(true)
     expect(shouldSendPartsSaveForClassroom(TEST_CLASSROOM_ID, { subtle, workspaceKey: 'main' })).toBe(true)
-    for (const id of PROD_CLASSROOM_IDS) expect(shouldSendPartsSaveForClassroom(id, { subtle, workspaceKey: 'main' }), id).toBe(false)
-    // 別会社では同じ ID でも無効。
-    expect(shouldSendPartsSaveForClassroom(DEV_CLASSROOM_ID, { subtle, workspaceKey: 'other-company' })).toBe(false)
+    const everywhere = resolveExpectedFeatureScope('weeklySplitDeltaSave') === 'all-classrooms'
+    for (const id of PROD_CLASSROOM_IDS) expect(shouldSendPartsSaveForClassroom(id, { subtle, workspaceKey: 'main' }), id).toBe(everywhere)
+    expect(shouldSendPartsSaveForClassroom('new-classroom', { subtle, workspaceKey: 'c002' })).toBe(everywhere)
   })
 
   it('crypto.subtle が使えない環境は従来の形', () => {

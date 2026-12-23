@@ -19,7 +19,7 @@
 // 使い方:
 //   node tools/feature-flag-rollback.mjs <flagKey> --reason "<理由>" [--to development-only|staging-environment] [--dry-run]
 //   npm run flag:rollback -- templateDiffApply --reason "講師の机が消える" --dry-run
-//   - --to の既定は、そのフラグが v1.5.711 直前に持っていた scope(PREVIOUS_SCOPES)。
+//   - --to の既定は、そのフラグが全教室へ昇格する直前に持っていた scope(PREVIOUS_SCOPES)。
 //   - 同じ指定で 2 回実行しても 2 回目は何も変えない(冪等)。
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -35,12 +35,13 @@ export const CHANGELOG_PATH = 'CHANGELOG.md'
 /** 読み書きするファイル(リポジトリ直下からの相対パス)。この 4 つ以外には触らない。 */
 export const ROLLBACK_FILE_PATHS = Object.freeze([FEATURE_ROLLOUT_PATH, PARENT_PORTAL_PATH, LEDGER_PATH, CHANGELOG_PATH])
 
-/** 戻せるフラグと、v1.5.711(2026-11-08 の全教室昇格)直前に持っていた scope。--to の既定。 */
+/** 戻せるフラグと、全教室へ昇格する直前に持っていた scope(4 機能は v1.5.711・2026-11-08／weeklySplitDeltaSave は 2026-12-23)。--to の既定。 */
 export const PREVIOUS_SCOPES = Object.freeze({
   parentPortalQr: 'staging-environment',
   lectureSchedulePublishToggle: 'staging-environment',
   teacherOnlySpecialSession: 'staging-environment',
   templateDiffApply: 'development-only',
+  weeklySplitDeltaSave: 'development-only',
 })
 
 /** 画面での呼び名(台帳の題名に使う)。 */
@@ -49,6 +50,7 @@ export const FLAG_DISPLAY_NAMES = Object.freeze({
   lectureSchedulePublishToggle: '講習の公開',
   teacherOnlySpecialSession: '講師専用の特別講習',
   templateDiffApply: 'テンプレ保存の差分反映',
+  weeklySplitDeltaSave: '変わった所だけ送る保存',
 })
 
 const ROLLBACK_TARGET_SCOPES = Object.freeze(['development-only', 'staging-environment'])
@@ -74,6 +76,9 @@ export const FLAG_ROLLBACK_NOTICES = Object.freeze({
   templateDiffApply: [
     '事前確認: 本番 2 校の保留(緑の 2 行)の件数を読み取り専用で数える。保留のある教室はフラグ OFF でも第 2 版の経路を使い続け、保留 0 件になると旧方式へ戻る(そのとき講師の休みの机にテンプレの講師が戻る・印は残る)。',
     'Hosting を v1.5.711 以前へ戻すとこの保護は無い。止めたいだけなら古い版へ戻さず、このスクリプトで OFF にした版を出す。',
+  ],
+  weeklySplitDeltaSave: [
+    '事前確認は不要。戻すと保存が教室データ全体の送信に戻る(遅くなるだけ)。保存済みのデータと形式は変わらない。サーバーの分割保存(weeklySplitSnapshotStorage)は止まらない(止めない)。',
   ],
 })
 
@@ -122,7 +127,7 @@ export function buildLedgerRow({ flagKey, toScope, reason, today }) {
     : `${summaryHead}理由は「くわしく」に書いた。`
   const nextAction = 'Claude が原因を直して確認リストに項目を足し、オーナーが全教室へ戻すかを決める。'
   const notices = (FLAG_ROLLBACK_NOTICES[flagKey] ?? []).join(' ')
-  const notes = `${today} に tools/feature-flag-rollback.mjs で ${flagKey} を all-classrooms から ${toScope} へ戻した(v1.5.711 の全教室昇格の戻し)。理由: ${oneLineReason}。戻しは src/utils/featureRollout.ts の FEATURE_ROLLBACKS に記録した(ON へ戻すときは scope を all-classrooms に戻し、この記録とこの行を消す)。手順と事前・事後の確認は docs/runbooks/feature-flag-rollback.md。${notices}`
+  const notes = `${today} に tools/feature-flag-rollback.mjs で ${flagKey} を all-classrooms から ${toScope} へ戻した(全教室昇格の戻し)。理由: ${oneLineReason}。戻しは src/utils/featureRollout.ts の FEATURE_ROLLBACKS に記録した(ON へ戻すときは scope を all-classrooms に戻し、この記録とこの行を消す)。手順と事前・事後の確認は docs/runbooks/feature-flag-rollback.md。${notices}`
   const references = ['docs/runbooks/feature-flag-rollback.md', FEATURE_ROLLOUT_PATH]
   if (flagKey === 'parentPortalQr') references.push(PARENT_PORTAL_PATH)
   const lines = [

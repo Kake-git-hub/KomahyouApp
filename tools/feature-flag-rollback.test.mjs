@@ -30,6 +30,10 @@ const FEATURE_ROLLOUT = [
   "    scope: 'all-classrooms',",
   "    description: 'publish',",
   '  },',
+  '  weeklySplitDeltaSave: {',
+  "    scope: 'all-classrooms',",
+  "    description: 'delta save',",
+  '  },',
   '  teacherOnlySpecialSession: {',
   "    scope: 'development-only',",
   "    description: 'teacher only',",
@@ -100,6 +104,7 @@ describe('applyFeatureFlagRollback', () => {
       lectureSchedulePublishToggle: 'staging-environment',
       teacherOnlySpecialSession: 'staging-environment',
       templateDiffApply: 'development-only',
+      weeklySplitDeltaSave: 'development-only',
     })
     expect(Object.keys(FLAG_DISPLAY_NAMES).sort()).toEqual(Object.keys(PREVIOUS_SCOPES).sort())
   })
@@ -133,6 +138,15 @@ describe('applyFeatureFlagRollback', () => {
     expect(server).toContain("PARENT_PORTAL_BASE_SCOPE: 'staging-environment' | 'all-classrooms' = 'staging-environment'")
     expect(server.replace("= 'staging-environment'\n", "= 'all-classrooms'\n")).toBe(PARENT_PORTAL)
     expect(result.changedPaths).toEqual(['src/utils/featureRollout.ts', 'functions/src/parentPortal.ts', 'src/utils/developmentStatusLedger.ts', 'CHANGELOG.md'])
+  })
+
+  it('weeklySplitDeltaSave(2026-12-23 昇格)も同じ手順で戻せる: scope・記録・台帳・CHANGELOG だけが変わり、サーバーは不変', () => {
+    const result = run({ flagKey: 'weeklySplitDeltaSave', toScope: parseArgs(['weeklySplitDeltaSave', '--reason', '予行']).toScope })
+    expect(scopeOf(result.files['src/utils/featureRollout.ts'], 'weeklySplitDeltaSave')).toBe('development-only')
+    expect(rollbacksBlockOf(result.files['src/utils/featureRollout.ts'])).toContain('weeklySplitDeltaSave: {')
+    expect(result.changedPaths).toEqual(['src/utils/featureRollout.ts', 'src/utils/developmentStatusLedger.ts', 'CHANGELOG.md'])
+    // 昇格した版が違うフラグに「v1.5.711 の昇格」と書かない。
+    expect(parseLedgerRow(result.ledgerRow).notes).not.toContain('v1.5.711')
   })
 
   it('FEATURE_ROLLBACKS の波括弧の中へ { from, to, date, reason } を 1 項目足す(外の似た字面は書き換えない)', () => {

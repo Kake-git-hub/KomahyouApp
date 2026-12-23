@@ -12,8 +12,8 @@
 //    (1 回目=前回の sent＋返されたキー、2 回目=全量、3 回目=あきらめて通常の失敗・resolveSnapshotPartsResend)。
 //    非対応(PARTS_FORMAT_UNSUPPORTED・古い Functions)・形の不正(parts-invalid)・手元の形の検査に落ちた・準備(ハッシュ/圧縮)に失敗
 //    → 従来の形(payload 全体)で 1 回送る(保存を止めない)。STALE・already-exists・通信の失敗はそのまま投げる(App の既存の扱い)。
-//  - 差分で送るのは開発用教室・テスト教室だけ(機能フラグ weeklySplitDeltaSave・development-only)＋crypto.subtle が使えるとき。
-//    本番の教室は従来の形のまま 1 つも変えない。
+//  - 差分で送るのは機能フラグ weeklySplitDeltaSave が ON の教室(2026-12-23 から全教室)＋crypto.subtle が使えるとき。
+//    それ以外は従来の形のまま。
 import {
   buildSnapshotPartHashInput,
   listSnapshotPartContents,
@@ -373,7 +373,7 @@ export function resolveBrowserPartsSaveDeps(hash: (input: string) => Promise<str
 }
 
 /**
- * 差分で送るか: 教室ごとの機能フラグ weeklySplitDeltaSave(開発用教室・テスト教室)が真で、crypto.subtle が使えるとき。
+ * 差分で送るか: 教室ごとの機能フラグ weeklySplitDeltaSave(2026-12-23 から全教室)が真で、crypto.subtle が使えるとき。
  * env はテスト用(省略時は今の環境)。
  */
 export function shouldSendPartsSaveForClassroom(

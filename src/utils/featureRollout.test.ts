@@ -273,9 +273,9 @@ describe('featureRollout: 開発・テスト教室で先行した 4 機能の全
     }
   })
 
-  it('戻しの記録 FEATURE_ROLLBACKS は戻せる 4 本だけ・from は all-classrooms・to は全教室でない範囲・日付と理由つき', () => {
+  it('戻しの記録 FEATURE_ROLLBACKS は戻せる 5 本(4 機能＋weeklySplitDeltaSave)だけ・from は all-classrooms・to は全教室でない範囲・日付と理由つき', () => {
     for (const [key, record] of Object.entries(FEATURE_ROLLBACKS)) {
-      expect(PROMOTED as readonly string[], key).toContain(key)
+      expect([...PROMOTED, 'weeklySplitDeltaSave'] as readonly string[], key).toContain(key)
       expect(record!.from).toBe('all-classrooms')
       expect(['development-only', 'staging-environment'], key).toContain(record!.to)
       expect(record!.date, key).toMatch(/^\d{4}-\d{2}-\d{2}$/u)
@@ -323,22 +323,22 @@ describe('compareFeatureRolloutScope(範囲の広さの順序・2026-11-08 戻�
   })
 })
 
-describe('featureRollout: weeklySplitDeltaSave（分割保存 段階 C・端末が変わった部品だけ送る）', () => {
-  // 2026-12-04 計画(docs/plan-2026-12-04-weekly-split-delta-save.md)・オーナー了承「開発用教室から始める」。
-  // 本番の教室は従来の形(payload 全体)のまま 1 つも変えない。昇格はオーナー判断(確認リストと保存の記録を見てから)。
-  it('開発用教室・テスト教室だけで有効(development-only)。本番の教室・別会社では無効', () => {
-    expect(featureRolloutRegistry.weeklySplitDeltaSave.scope).toBe('development-only')
-    expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'main')).toBe(true)
-    expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id: 'test_classroom_20260507_dai' }, 'main')).toBe(true)
-    for (const id of ['5w5OMueETerSKrSf14HC', 'KzFnOQoTFLsCxwUp1tvh']) {
-      expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id }, 'main'), id).toBe(false)
+describe('featureRollout: weeklySplitDeltaSave（分割保存 段階 C・端末が変わった部品だけ送る・2026-12-23 全教室昇格）', () => {
+  // 開発用教室で先行(v1.5.743・2026-12-04〜) → 保存の記録の判定(2026-12-23・tools/save-attempts-report.mjs が終了コード 0・差分 19 件・
+  // 最大 77KB・通信の合計の中央値 1302ms・失敗 0)とオーナー指示(2026-12-23「仕組みの改善は全部やりたい」)で全教室へ昇格。
+  // 回帰防止: development-only へ戻すと本番教室の保存が教室データ全体の送信へ戻る(遅くなる)。戻すのは FEATURE_ROLLBACKS に記録した戻しだけ。
+  it('本番教室・開発用/テスト教室・新しい教室・別会社で有効(戻しの記録があればその範囲)', () => {
+    expect(featureRolloutRegistry.weeklySplitDeltaSave.scope).toBe(resolveExpectedFeatureScope('weeklySplitDeltaSave'))
+    for (const [id, workspaceKey] of [
+      ['5w5OMueETerSKrSf14HC', 'main'], ['KzFnOQoTFLsCxwUp1tvh', 'main'], ['v8OZ7zH8vONNHjjYVcR1', 'main'],
+      ['test_classroom_20260507_dai', 'main'], ['new-classroom', 'main'], ['new-classroom', 'c002'],
+    ]) {
+      expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id }, workspaceKey), `${workspaceKey} / ${id}`).toBe(expectedEnabled('weeklySplitDeltaSave', { id }, workspaceKey))
     }
-    expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id: 'v8OZ7zH8vONNHjjYVcR1' }, 'other-company')).toBe(false)
-  })
-
-  it('進行中テーマ台帳の「保存をもっと速くする」の行に紐づく', () => {
-    const entry = DEVELOPMENT_STATUS_LEDGER.find((row) => row.id === 'classroom-snapshot-capacity')
-    expect(entry?.featureKeys).toContain('weeklySplitDeltaSave')
+    // 開発用/テスト教室は戻しても有効のまま。
+    for (const id of ['v8OZ7zH8vONNHjjYVcR1', 'test_classroom_20260507_dai']) {
+      expect(isFeatureEnabledForClassroom('weeklySplitDeltaSave', { id }, 'main'), id).toBe(true)
+    }
   })
 })
 

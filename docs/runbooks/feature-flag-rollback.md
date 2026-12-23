@@ -1,6 +1,6 @@
-# Runbook: 機能フラグを全教室から戻す（2026-11-08 の全教室展開週）
+# Runbook: 機能フラグを全教室から戻す（2026-11-08 の全教室展開週・2026-12-23 に 1 機能を追加）
 
-2026-11-08（v1.5.711）に全教室へ出した 4 つの機能を、**1 本ずつ**「全教室より前の範囲」へ戻す手順。
+2026-11-08（v1.5.711）に全教室へ出した 4 つの機能と、2026-12-23 に出した「変わった所だけ送る保存」を、**1 本ずつ**「全教室より前の範囲」へ戻す手順。
 Hosting の版を丸ごと戻す（[rollback.md](rollback.md) の A-1）より狭く、**その機能だけ**を止める。
 戻すのは手元のファイルだけで、本番データ（Firestore / Storage）には一切書かない（本番データ保護ルール）。
 
@@ -16,8 +16,9 @@ Hosting の版を丸ごと戻す（[rollback.md](rollback.md) の A-1）より�
 | 保護者ページが開けない・休みの連絡が届かない・QR の発行や印刷でエラー | 保護者向けQR | `parentPortalQr` | `staging-environment` |
 | 講習の「保護者への公開」ボタンの不具合・講習が提出用QR/保護者QRに出ない | 講習の公開 | `lectureSchedulePublishToggle` | `staging-environment` |
 | 講習を作るときの「講師専用」チェックの不具合 | 講師専用の特別講習 | `teacherOnlySpecialSession` | `staging-environment` |
+| 保存だけがおかしい（保存が失敗する・保存した変更が読み込み直すと無い）。保存の記録（`tools/save-attempts-report.mjs`）で差分の保存に失敗が残っている | 変わった所だけ送る保存 | `weeklySplitDeltaSave` | `development-only` |
 
-- 戻し先の既定は、v1.5.711 の直前にそのフラグが持っていた範囲（スクリプトの `PREVIOUS_SCOPES`）。`development-only` = 開発用教室・テスト教室だけ、`staging-environment` = それに検証環境（staging）を足したもの。
+- 戻し先の既定は、全教室へ昇格する直前にそのフラグが持っていた範囲（スクリプトの `PREVIOUS_SCOPES`）。`development-only` = 開発用教室・テスト教室だけ、`staging-environment` = それに検証環境（staging）を足したもの。
 - 画面が真っ白・全体が動かないなど**機能を特定できない**ときは、このページではなく [rollback.md](rollback.md) の A（Hosting）へ。
 - `parentPortalQr` は `development-only` へは戻せない（サーバー側の型と判定が staging も通すため。スクリプトがエラーにする）。
 
@@ -129,6 +130,14 @@ node -e "const d=JSON.parse(require('zlib').gunzipSync(require('fs').readFileSyn
 
 **戻した後の見え方**: 講師専用かどうかは**講習のデータで決まる**ので、作成済みの講師専用の講習は生徒側から隠れたまま（見え方は変わらない）。
 講習を作るときの「講師専用」のチェックが出なくなるだけ。
+
+### 3-5. 変わった所だけ送る保存（`weeklySplitDeltaSave`・2026-12-23 に全教室へ）
+
+**事前確認**: 不要。
+
+**戻した後の見え方**: 画面は変わらない。本番教室の保存が「教室データ全体を送る」従来の形に戻り、保存にかかる時間が延びるだけ。
+保存済みの教室データと保存の形式（目次＋部品）は変わらない。サーバーの分割保存（`weeklySplitSnapshotStorage`）は別のフラグで、こちらは戻さない（1MiB の上限対策）。
+- 室長が古い画面を開いたままだと、ハードリロードするまで差分で送り続ける（どちらの形で送っても正しく保存される）。
 
 ---
 

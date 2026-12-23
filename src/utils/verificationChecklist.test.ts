@@ -232,7 +232,8 @@ describe('確認リストの項目定義', () => {
     // 第157版(2026-12-17・v1.5.757 で入る): 講師日程共有の「自分の予定」の確認 my-1 も開発用教室だけ(版は据え置き)。
     // 第158版(v1.5.761)の my-2・第159版(v1.5.762)の mk-1・第160版(v1.5.763)の mk-2・第161版(v1.5.764)の同席不可の確認 nc-1〜nc-5 も開発用教室だけ(版は据え置き)。
     // 第163版(2026-12-17・v1.5.768 で入る): 同じ日・同じ科目 2 コマの振替先を取り違えない確認 mk-3 も開発用教室だけ(版は据え置き)。
-    const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'mk-3', 'ur-1', 'ur-2'] // 第162版(2026-12-17): nc-1〜nc-5 はテスト教室にも出す(オーナー指示)
+    // 第164版(2026-12-23・v1.5.772 で入る): 変わった所だけ送る保存の全教室昇格。ds-1 を ds-2 へ置き換え(開発用教室だけ・版は据え置き)。
+    const developmentOnly: string[] = ['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-2', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'mk-3', 'ur-1', 'ur-2'] // 第162版(2026-12-17): nc-1〜nc-5 はテスト教室にも出す(オーナー指示)
     for (const id of ids.filter((id) => !developmentOnly.includes(id) && !id.startsWith('lp-') && !id.startsWith('qs-'))) expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS, id).toContain(id)
     // 外しただけなので版は据え置き(上げるとテスト教室の書きかけの下書きが消える・第14版の決まり)。
     expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
@@ -300,7 +301,7 @@ describe('確認リストの項目定義', () => {
     // 第138版(2026-11-12・v1.5.732 で入る・版は v1.5.711 据え置き): 丸ごと振替で同じ講師が 2 机にならない確認 wd-1(開発用教室だけ)。
     // 第140版(2026-11-14・v1.5.735 で入る・版は v1.5.711 据え置き): 保護者用QRの全員分印刷の確認 pc-2(開発用教室だけ)。
     // 第141版(2026-11-15・v1.5.736 で入る・版は v1.5.711 据え置き): 講師日程共有の 1 行 1 机の確認 bs-2(開発用教室だけ)。
-    expect(ids).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5', 'mk-3', 'ur-1', 'ur-2'])
+    expect(ids).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-2', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5', 'mk-3', 'ur-1', 'ur-2'])
     expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).toEqual(['nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5']) // 第162版(2026-12-17): 同席不可の 5 項目だけをテスト教室に出す(それまでは空)
     expect(ids).not.toContain('mg-1')
     expect(ids).not.toContain('mg-2')
@@ -1294,7 +1295,7 @@ describe('第126〜128版(2026-11-08): テスト教室・開発用教室の 11/8
     // 第134版(2026-11-11): tf-4 を足した(版は据え置き)。第135版(2026-11-11): rs-1 を足した(版は据え置き)。
     // 第136版(2026-11-11): hd-1 を足した(版は据え置き)。第137版(2026-11-11): te-1 を足した(版は据え置き)。
     // 第138版(2026-11-12): wd-1 を足した(版は据え置き)。第140版(2026-11-14): pc-2 を足した(版は据え置き)。第141版(2026-11-15): bs-2 を足した(版は据え置き)。
-    expect(VERIFICATION_CHECKLIST.items.map((item) => item.id)).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-1', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5', 'mk-3', 'ur-1', 'ur-2'])
+    expect(VERIFICATION_CHECKLIST.items.map((item) => item.id)).toEqual(['pr-1', 'pr-2', 'pr-3', 'pr-4', 'tr-1', 'tf-1', 'tf-2', 'tf-3', 'tf-4', 'rs-1', 'hd-1', 'te-1', 'wd-1', 'ti-1', 'pc-2', 'bs-2', 'sq-1', 'bs-3', 'ig-1', 'ig-2', 'ig-3', 'pc-3', 'us-1', 'ds-2', 'lx-2', 'lx-3', 'gp-1', 'gp-2', 'gp-3', 'gp-4', 'gp-5', 'gp-6', 'ef-1', 'ef-2', 'rt-1', 'rc-1', 'co-2', 'ad-1', 'co-3', 'ro-1', 'my-1', 'my-2', 'mk-1', 'mk-2', 'nc-1', 'nc-2', 'nc-3', 'nc-4', 'nc-5', 'mk-3', 'ur-1', 'ur-2'])
   })
 
   it('第129版: pr-4(作成済みの講習がすべて非公開)は v1.5.712 で追加・開発用教室だけ・本番の教室では公開を押さない。pr-2 も「非公開」へ', () => {
@@ -1643,30 +1644,24 @@ describe('第145版(2026-12-01・v1.5.740 で入る・版は v1.5.711 据え置�
   })
 })
 
-describe('第147版(2026-12-04・v1.5.743 で入る): 分割保存の段階 C(変わった部品だけ送る)の確認 ds-1', () => {
-  const item = VERIFICATION_CHECKLIST.items.find((entry) => entry.id === 'ds-1')
+describe('第164版(2026-12-23・v1.5.772 で入る): 変わった所だけ送る保存の全教室昇格の確認 ds-2(ds-1 を置き換え)', () => {
+  const item = VERIFICATION_CHECKLIST.items.find((entry) => entry.id === 'ds-2')
 
-  it('1 項目だけ・開発用教室に出す(テスト教室はテンプレ作成の項目だけの決まり・2026-10-15)・版は v1.5.711 据え置き(確認中の版へ足しただけ)', () => {
+  it('ds-1(4 回の保存)は記録の判定が済んだので外し、ds-2 の 1 項目だけ・開発用教室に出す・版は v1.5.711 据え置き', () => {
+    expect(VERIFICATION_CHECKLIST.items.some((entry) => entry.id === 'ds-1')).toBe(false)
     expect(item).toBeDefined()
-    expect(item!.introducedIn).toBe('v1.5.743')
-    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).not.toContain('ds-1')
-    expect(VERIFICATION_CHECKLIST.items.filter((entry) => entry.introducedIn === 'v1.5.743').map((entry) => entry.id)).toEqual(['ds-1'])
+    expect(item!.introducedIn).toBe('v1.5.772')
+    expect(VERIFICATION_CHECKLIST_SANDBOX_ITEM_IDS).not.toContain('ds-2')
     expect(VERIFICATION_CHECKLIST.version).toBe('v1.5.711')
   })
 
-  it('操作 = コマを動かして保存 → テンプレを 1 か所変えて保存 → もう一度コマを動かして保存を 2 回(計 4 回)→ 読み込み直す。確認 = どの保存も「最新データ」・読み込み直しても残る(数字は求めない)', () => {
-    // 最終レビュー(2026-12-04): テンプレの保存は量と時間の判定の対象外。普段の保存(3 回目)の時間は 4 回目の記録に入るので、普段の保存を 2 回にする。
-    expect(item!.steps).toHaveLength(3)
+  it('保存 → 読み込み直しても残るのを開発用教室で、本番の教室は見るだけ。数字(量・時間)の確認は求めない', () => {
     const steps = item!.steps.join(' ')
-    expect(steps).toMatch(/コマ.*保存.*テンプレ.*保存.*コマ.*保存/u)
-    expect(item!.steps[2]).toMatch(/2 回/u)
-    expect(item!.steps[2]).toMatch(/読み込み直/u)
+    expect(steps).toMatch(/開発用教室.*保存.*読み込み直/u)
+    expect(steps).toMatch(/本番の教室.*見るだけ/u)
     const check = (item!.check ?? []).join(' ')
-    expect(check).toContain('どの保存も')
-    expect(check).not.toContain('3 回とも')
     expect(check).toContain('「最新データ」')
-    expect(check).toMatch(/読み込み直/u)
-    // 送った量や時間は Claude が保存の記録を読んで確かめる(tools/save-attempts-report.mjs)。オーナーに数字の確認を求めない。
+    expect(check).toMatch(/残っている/u)
     expect(`${steps} ${check}`).not.toMatch(/KB|ミリ秒|秒以内|\d+ ?ms/u)
   })
 })

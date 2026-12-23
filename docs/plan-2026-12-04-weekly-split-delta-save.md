@@ -1,5 +1,7 @@
 # 週単位の分割保存 段階 C(変わった部品だけ送る) 実装計画
 
+> **状態(2026-12-23): 完了。** 開発用教室の記録の判定が合格(差分 19 件・最大 77KB・中央値 1302ms・失敗 0)し、オーナー指示で全教室へ昇格。残りは段階 D(台帳 `snapshot-old-weeks-archive`)だけ。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > このアプリの上書き(CLAUDE.md「Superpowers との使い分け」): 実装係は `dev-fix`、レビューは `regression-reviewer` 1 人、worktree は作らない、
 > 各作業はテスト先行、main マージは作業ごとに自動(下の「出す順」を守る)。

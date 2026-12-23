@@ -1,18 +1,25 @@
 // 週単位の分割保存 段階 C(docs/spec-save-restore.md §9-4-2・§9-4-3・§9-4-7): saveClassroomSnapshotViaFunction の送り方。
-// 開発用教室・テスト教室だけ partsSave(変わった部品だけ)で送り、本番の教室は従来の形(payload 全体)のまま 1 つも変えない。
+// フラグ weeklySplitDeltaSave(2026-12-23 から全教室)が ON の教室は partsSave(変わった部品だけ)で送り、OFF なら従来の形(payload 全体)のまま。
+// フラグの範囲は featureRollout.test.ts・snapshotPartsSaveRequest.test.ts で固定する。ここは ON/OFF を差し替えて送り方だけを見る(戻しても緑)。
 // 台帳は getClassroomSnapshotPartsLedger(id, getClassroomSnapshotVersion(id)) で引く。成功の応答で台帳と版数を更新する。
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildSnapshotParts } from '../../../functions/src/snapshotPartsWriter'
-import { buildPartsBaseMismatchMessage, buildPartsFormatUnsupportedMessage } from '../../../functions/src/snapshotStorageFormat'
-import { sanitizeSnapshotValue } from '../../utils/classroomSnapshotParts'
+import { buildSnapshotParts, buildSnapshotPartsFromPartsSave, gunzipBase64Utf8, planSnapshotPartsCommit, toSnapshotPartsToWrite } from '../../../functions/src/snapshotPartsWriter'
+import { buildPartsBaseMismatchMessage, buildPartsFormatUnsupportedMessage, isWeeklySplitSnapshotStorageEnabledForClassroom, resolveSnapshotWriteFormat } from '../../../functions/src/snapshotStorageFormat'
+import { buildSnapshotPartHashMapFromManifest, isSnapshotPartsManifest, sanitizeSnapshotValue } from '../../utils/classroomSnapshotParts'
 import { saveClassroomSnapshotViaFunction } from './adminFunctions'
-import { clearClassroomSnapshotPartsLedger, getClassroomSnapshotPartsLedger, setClassroomSnapshotPartsLedger } from './classroomSnapshotPartsLedger'
+import { clearClassroomSnapshotPartsLedger, getClassroomSnapshotPartsLedger, recordClassroomSnapshotPartsLedgerFromLoad, setClassroomSnapshotPartsLedger } from './classroomSnapshotPartsLedger'
 import { clearClassroomSnapshotVersions, getClassroomSnapshotVersion, setClassroomSnapshotVersion } from './classroomSnapshotVersions'
 import type { AppSnapshotPayload } from '../../types/appState'
 
 const callableImpl = vi.fn()
+const env = vi.hoisted(() => ({ workspaceKey: 'main', deltaSave: true }))
+
+vi.mock('../../utils/featureRollout', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/featureRollout')>()),
+  isFeatureEnabledForClassroom: (key: string) => key === 'weeklySplitDeltaSave' && env.deltaSave,
+}))
 
 vi.mock('firebase/functions', () => ({
   httpsCallable: () => (payload: unknown) => callableImpl(payload),
@@ -25,7 +32,7 @@ vi.mock('./client', () => ({
 }))
 
 vi.mock('./config', () => ({
-  getFirebaseBackendConfig: () => ({ workspaceKey: 'main', projectId: 'komahyouapp-prod' }),
+  getFirebaseBackendConfig: () => ({ workspaceKey: env.workspaceKey, projectId: 'komahyouapp-prod' }),
 }))
 
 vi.mock('./firestoreSanitize', () => ({
@@ -58,18 +65,21 @@ function sentRequest(index: number) {
   return callableImpl.mock.calls[index][0] as Record<string, unknown> & { partsSave?: { sent: Record<string, unknown>; unchanged: Record<string, string>; diag: { attempt: number; previousSaveTotalMs?: number } } }
 }
 
-describe('saveClassroomSnapshotViaFunction の送り方(段階 C)', () => {
-  beforeEach(() => {
-    clearClassroomSnapshotVersions()
-    clearClassroomSnapshotPartsLedger()
-    callableImpl.mockReset()
-  })
-  afterEach(() => {
-    clearClassroomSnapshotVersions()
-    clearClassroomSnapshotPartsLedger()
-  })
+beforeEach(() => {
+  clearClassroomSnapshotVersions()
+  clearClassroomSnapshotPartsLedger()
+  callableImpl.mockReset()
+  env.workspaceKey = 'main'
+  env.deltaSave = true
+})
+afterEach(() => {
+  clearClassroomSnapshotVersions()
+  clearClassroomSnapshotPartsLedger()
+})
 
-  it('本番の教室(フラグ OFF)は従来の形(payload 全体・partsSave なし)のまま', async () => {
+describe('saveClassroomSnapshotViaFunction の送り方(段階 C)', () => {
+  it('フラグ OFF(戻したとき)は、台帳があっても従来の形(payload 全体・partsSave なし)のまま', async () => {
+    env.deltaSave = false
     const payload = buildPayload()
     setClassroomSnapshotVersion(PROD_CLASSROOM_ID, 3)
     setClassroomSnapshotPartsLedger(PROD_CLASSROOM_ID, { version: 3, partHashes: serverHashes(payload) })
@@ -82,7 +92,7 @@ describe('saveClassroomSnapshotViaFunction の送り方(段階 C)', () => {
     expect(sent.baseVersion).toBe(3)
   })
 
-  it('crypto.subtle が使えない環境は開発用教室でも従来の形', async () => {
+  it('crypto.subtle が使えない環境はフラグ ON でも従来の形', async () => {
     const original = globalThis.crypto
     vi.stubGlobal('crypto', { ...original, subtle: undefined })
     try {
@@ -96,7 +106,7 @@ describe('saveClassroomSnapshotViaFunction の送り方(段階 C)', () => {
     }
   })
 
-  it.each([DEV_CLASSROOM_ID, TEST_CLASSROOM_ID])('%s: 台帳なしは partsSave の全量(payload を送らない)。応答で台帳と版数ができ、次は差分', async (classroomId) => {
+  it.each([DEV_CLASSROOM_ID, TEST_CLASSROOM_ID, PROD_CLASSROOM_ID])('%s: 台帳なしは partsSave の全量(payload を送らない)。応答で台帳と版数ができ、次は差分', async (classroomId) => {
     const payload = buildPayload()
     const hashes = serverHashes(payload)
     callableImpl.mockResolvedValueOnce({ data: { classroomId, version: 1, verified: true, partHashes: hashes, sendMode: 'full' } })
@@ -177,6 +187,102 @@ describe('saveClassroomSnapshotViaFunction の送り方(段階 C)', () => {
     expect(callableImpl).toHaveBeenCalledTimes(1)
     expect(getClassroomSnapshotVersion(DEV_CLASSROOM_ID)).toBe(2)
     expect(getClassroomSnapshotPartsLedger(DEV_CLASSROOM_ID, 2)).toEqual(serverHashes(payload))
+  })
+})
+
+// 全教室昇格(2026-12-23)の前提: どの形の教室でも、保存が止まらず正しい中身になる。サーバーは index.ts と同じ順
+// (書く形式の判定 → 非対応の返し → トランザクションの判定)を本物の純関数でなぞる小さな模型(順そのものは snapshotPartsSave.wiring.test.ts が固定)。
+describe('いろいろな教室での差分保存(サーバーの純関数とつないで・INV-14)', () => {
+  type Doc = Record<string, unknown>
+  type Request = { classroomId: string; workspaceKey: string; saveId: string; savedAt: string; baseVersion?: number; payload?: Record<string, unknown>; partsSave?: unknown }
+  const httpsError = (message: string, reason?: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(message), { code: 'functions/failed-precondition', details: reason ? { reason, ...extra } : undefined })
+
+  function fakeServer(initialDoc: Doc | null) {
+    const state = { doc: initialDoc, accepted: [] as string[] }
+    const save = async (request: Request) => {
+      const previousIsPartsManifest = isSnapshotPartsManifest(state.doc)
+      const writeFormat = resolveSnapshotWriteFormat({
+        previousIsPartsManifest,
+        flagEnabled: isWeeklySplitSnapshotStorageEnabledForClassroom({ workspaceKey: request.workspaceKey, classroomId: request.classroomId, projectId: 'komahyouapp-prod' }),
+      })
+      expect(writeFormat).toBe('weekly-parts')
+      if (request.partsSave && !previousIsPartsManifest) throw httpsError(buildPartsFormatUnsupportedMessage(), 'parts-format-unsupported')
+      let toWrite
+      if (request.partsSave) {
+        const decoded = buildSnapshotPartsFromPartsSave(request.partsSave, { gunzipBase64: gunzipBase64Utf8 })
+        if (!decoded.ok) throw new Error(decoded.reason)
+        toWrite = decoded.value
+      } else {
+        toWrite = toSnapshotPartsToWrite(buildSnapshotParts(sanitizeSnapshotValue(request.payload) as Record<string, unknown>), 2)
+      }
+      const plan = planSnapshotPartsCommit({
+        currentDoc: state.doc, classroomId: request.classroomId, snapshotPath: `workspaces/${request.workspaceKey}/classroomSnapshots/${request.classroomId}`,
+        saveId: request.saveId, savedAt: request.savedAt, incomingBaseVersion: request.baseVersion, updatedBy: 'u1', createdAt: request.savedAt, toWrite,
+      })
+      if (plan.outcome === 'stale') throw httpsError('STALE_SNAPSHOT:別の端末でこの教室のデータが更新されています')
+      if (plan.outcome === 'base-mismatch') throw httpsError(buildPartsBaseMismatchMessage(), 'parts-base-mismatch', { keys: plan.keys })
+      if (plan.outcome !== 'commit') throw new Error(plan.outcome)
+      state.doc = plan.manifest as unknown as Doc
+      state.accepted.push(!request.partsSave ? 'legacy' : Object.keys((request.partsSave as { unchanged: object }).unchanged).length === 0 ? 'full' : 'delta')
+      return { data: { classroomId: request.classroomId, version: plan.nextVersion, verified: true, partHashes: buildSnapshotPartHashMapFromManifest(plan.manifest) } }
+    }
+    callableImpl.mockImplementation(save)
+    return { state, save }
+  }
+
+  const manifestHashes = (doc: Doc | null) => buildSnapshotPartHashMapFromManifest(doc as unknown as Parameters<typeof buildSnapshotPartHashMapFromManifest>[0])
+  /** 画面を開いたとき(workspaceStore.ts)と同じ台帳づくり。 */
+  function openClassroom(classroomId: string, doc: Doc | null) {
+    const version = typeof doc?.version === 'number' ? doc.version : 0
+    setClassroomSnapshotVersion(classroomId, version)
+    recordClassroomSnapshotPartsLedgerFromLoad(classroomId, doc, version)
+  }
+  const saveFromScreen = (classroomId: string, saveId: string, payload: AppSnapshotPayload) => saveClassroomSnapshotViaFunction({ classroomId, savedAt: '2026-12-23T00:00:00.000Z', saveId, payload })
+  const legacyDoc = { schemaVersion: 1, version: 7, dataEncoding: 'gzip-base64', compressedData: 'x' }
+
+  it.each([
+    ['本番の会社・目次の無い旧形式の教室', 'main', PROD_CLASSROOM_ID, legacyDoc, 8],
+    ['別会社 c002・目次の無い旧形式の教室', 'c002', 'c002-classroom', legacyDoc, 8],
+    ['本番の会社・まだ一度も保存していない新しい教室', 'main', 'new-classroom', null, 1],
+    ['別会社 c002・まだ一度も保存していない新しい教室', 'c002', 'new-classroom', null, 1],
+  ])('%s: 1 回目は従来の形へ切り替えて保存でき、2 回目から差分になる', async (_label, workspaceKey, classroomId, doc, firstVersion) => {
+    env.workspaceKey = workspaceKey
+    const { state } = fakeServer(doc)
+    openClassroom(classroomId, doc)
+    await saveFromScreen(classroomId, 'save-1', buildPayload())
+    expect(state.accepted).toEqual(['legacy'])
+    expect(callableImpl).toHaveBeenCalledTimes(2)
+    expect(sentRequest(1).workspaceKey).toBe(workspaceKey)
+    expect(sentRequest(1).saveId).toBe('save-1')
+    expect(getClassroomSnapshotVersion(classroomId)).toBe(firstVersion)
+    expect(manifestHashes(state.doc)).toEqual(serverHashes(buildPayload()))
+
+    await saveFromScreen(classroomId, 'save-2', buildPayload('absent'))
+    expect(state.accepted).toEqual(['legacy', 'delta'])
+    expect(Object.keys(sentRequest(2).partsSave!.sent)).toEqual(['week:2026-05-18'])
+    expect(manifestHashes(state.doc)).toEqual(serverHashes(buildPayload('absent')))
+  })
+
+  it('古い版の端末(従来の形しか送らない)が間に保存しても、差分が古い部品を残さない: 版数違いで止まり、開き直したあとの差分は正しい', async () => {
+    const { state, save } = fakeServer(null)
+    openClassroom(PROD_CLASSROOM_ID, null)
+    await saveFromScreen(PROD_CLASSROOM_ID, 'save-1', buildPayload())
+    // 古い版の端末が同じ教室を保存する(教室データ全体・この画面の台帳には伝わらない)。
+    const fromOldClient = buildPayload('absent')
+    await save({ classroomId: PROD_CLASSROOM_ID, workspaceKey: 'main', saveId: 'old-client', savedAt: 't', baseVersion: 1, payload: fromOldClient as unknown as Record<string, unknown> })
+    const beforeStale = state.doc
+    await expect(saveFromScreen(PROD_CLASSROOM_ID, 'save-2', buildPayload())).rejects.toThrow('STALE_SNAPSHOT')
+    expect(state.doc).toBe(beforeStale)
+
+    openClassroom(PROD_CLASSROOM_ID, state.doc)
+    const edited = buildPayload('makeup')
+    await saveFromScreen(PROD_CLASSROOM_ID, 'save-3', edited)
+    expect(state.accepted).toEqual(['legacy', 'legacy', 'delta'])
+    expect(manifestHashes(state.doc)).toEqual(serverHashes(edited))
+
+    // その目次へ、古い版の端末がまた教室データ全体で保存できる(差分の目次は従来の形の保存を妨げない)。
+    await save({ classroomId: PROD_CLASSROOM_ID, workspaceKey: 'main', saveId: 'old-client-2', savedAt: 't', baseVersion: 3, payload: fromOldClient as unknown as Record<string, unknown> })
+    expect(manifestHashes(state.doc)).toEqual(serverHashes(fromOldClient))
   })
 })
 
