@@ -502,4 +502,62 @@ describe('学年ごとの講習期間', () => {
     expect('gradePeriods' in parsed[1]!).toBe(false)
     expect('studentBasePeriod' in parsed[1]!).toBe(false)
   })
+
+  // 学年の行の「前月」「次月」(確認リスト gp-1・2026-12-23)。表示月は画面だけの状態で、行ごとに独立。
+  const monthHeads = (testId: string) => Array.from(byTestId(testId)!.querySelectorAll('.special-session-calendar-head')).map((head) => head.textContent)
+  const topMonthHeads = (dateTestId: string) => Array.from(byTestId(dateTestId)!.closest('.special-session-calendar-grid')!.querySelectorAll('.special-session-calendar-head')).map((head) => head.textContent)
+
+  it('作成欄の行の「次月」はその行だけ月を送り、出した月の日付を終了日にして保存できる。「前月」で戻る', () => {
+    renderScreen({ gradePeriodsEnabled: true })
+    openCreateFormWithGradeRow(['中2'], '2026-03-23', '2026-04-10', 0)
+    click('special-data-draft-grade-period-add')
+    click('special-data-draft-grade-period-1-grade-中3')
+    click('special-data-draft-grade-period-1-next-month')
+    expect(monthHeads('special-data-draft-grade-period-1')).toEqual(['2026年4月', '2026年5月'])
+    expect(monthHeads('special-data-draft-grade-period-0')).toEqual(['2026年3月', '2026年4月'])
+    expect(topMonthHeads('special-data-period-date-2026-03-20')).toEqual(['2026年3月', '2026年4月'])
+    click('special-data-draft-grade-period-1-prev-month')
+    expect(monthHeads('special-data-draft-grade-period-1')).toEqual(['2026年3月', '2026年4月'])
+    click('special-data-draft-grade-period-1-date-2026-03-20')
+    click('special-data-draft-grade-period-1-next-month')
+    click('special-data-draft-grade-period-1-date-2026-05-08')
+    click('special-data-create-button')
+    expect(latestSessions[0]?.endDate).toBe('2026-05-08')
+    expect(latestSessions[0]?.gradePeriods).toStrictEqual([
+      { grades: ['中2'], startDate: '2026-03-23', endDate: '2026-04-10' },
+      { grades: ['中3'], startDate: '2026-03-20', endDate: '2026-05-08' },
+    ])
+  })
+
+  it('編集欄の行でも「前月」「次月」が効き、講習期間のカレンダーは動かない', () => {
+    const session = blankSession('session_grade', '2026 春期講習', '2026-03-20', '2026-04-14', {
+      studentBasePeriod: { startDate: '2026-03-20', endDate: '2026-04-07' },
+      gradePeriods: [{ grades: ['中3'], startDate: '2026-03-20', endDate: '2026-04-14' }],
+    })
+    renderScreen({ gradePeriodsEnabled: true, initialSessions: [session] })
+    click('special-data-edit-session-session_grade')
+    const rowId = 'special-data-session-session_grade-grade-period-0'
+    click(`${rowId}-prev-month`)
+    expect(monthHeads(rowId)).toEqual(['2026年2月', '2026年3月'])
+    expect(topMonthHeads('special-data-session-period-session_grade-2026-03-20')).toEqual(['2026年3月', '2026年4月'])
+    click(`${rowId}-next-month`)
+    click(`${rowId}-next-month`)
+    expect(monthHeads(rowId)).toEqual(['2026年4月', '2026年5月'])
+  })
+
+  it('行を消しても、残りの行の表示月はずれない', () => {
+    renderScreen({ gradePeriodsEnabled: true })
+    click('special-data-toggle-create-button')
+    click('special-data-draft-grade-periods-toggle')
+    for (let count = 0; count < 3; count += 1) click('special-data-draft-grade-period-add')
+    click('special-data-draft-grade-period-0-prev-month')
+    click('special-data-draft-grade-period-2-next-month')
+    click('special-data-draft-grade-period-0-remove')
+    expect(monthHeads('special-data-draft-grade-period-0')).toEqual(['2026年3月', '2026年4月'])
+    expect(monthHeads('special-data-draft-grade-period-1')).toEqual(['2026年4月', '2026年5月'])
+    // 消したあとに足した行は、上のカレンダーと同じ月で始まる。
+    click('special-data-draft-grade-period-1-remove')
+    click('special-data-draft-grade-period-add')
+    expect(monthHeads('special-data-draft-grade-period-1')).toEqual(['2026年3月', '2026年4月'])
+  })
 })

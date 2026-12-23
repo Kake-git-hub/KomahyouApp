@@ -14,6 +14,10 @@
 
 ## 未リリース
 
+## v1.5.773 (2026-12-23)
+- fix: 特別講習データの「学年ごとに期間を変える」で、足した学年の行のカレンダーにも「前月」「次月」を付けた（確認リスト gp-1 の要改善・受付 20261223-071844150）。押した行だけ月が変わり、講習データの形は不変。INV 該当なし（画面の表示月だけ）（SpecialSessionScreen.tsx・spec-special-session-submission §A-2-3）。
+- chore: 確認リストから OK の 29 件を外し、gp-1 を月送りの確認つきに、nc-2 を外した nc-1 に頼らない操作に書き換えた（版は据え置き）。進行中テーマ台帳も更新（分割保存の段階 C は 12/23 の保存の記録で判定がすべて合格・全教室へ出すかはオーナー判断待ち）（verificationChecklist.ts・developmentStatusLedger.ts）。
+
 ## v1.5.772 (2026-12-23)
 - chore: 使っていない初期データを撤去し（初期値は見本の名簿だけ。戻らないことを `src/noImportedMasterData.test.ts` で固定）、文書・コメント・テストに残っていた人名を「生徒A」「講師A」などへ伏せ字化。アプリの動きは変わらない（App.tsx ほか）
 - chore: 本番配信（画面・関数・会社別）を、lint・型・単体テスト・build に合格した後だけ進むようにした。Firestore ルールは教室分離テストの合格後だけ反映。それまでは CI の結果を待たずに配信していた。配信の道具 firebase-tools は 15.40.0 に固定（版なしだと 16.0 で Java 25 が必須になり `test:rules` が起動しなくなった）。戻りは `tools/deploy-gates.test.mjs` が検出（.github/workflows/quality-gate.yml ほか）
