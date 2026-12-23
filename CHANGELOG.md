@@ -15,6 +15,7 @@
 ## 未リリース
 
 - chore: 使っていない初期データを撤去し（初期値は見本の名簿だけ。戻らないことを `src/noImportedMasterData.test.ts` で固定）、文書・コメント・テストに残っていた人名を「生徒A」「講師A」などへ伏せ字化。アプリの動きは変わらない（App.tsx ほか）
+- chore: 本番配信（画面・関数・会社別）を、lint・型・単体テスト・build に合格した後だけ進むようにした。Firestore ルールは教室分離テストの合格後だけ反映。それまでは CI の結果を待たずに配信していた。配信の道具 firebase-tools は 15.40.0 に固定（版なしだと 16.0 で Java 25 が必須になり `test:rules` が起動しなくなった）。戻りは `tools/deploy-gates.test.mjs` が検出（.github/workflows/quality-gate.yml ほか）
 
 ## v1.5.770 (2026-12-22)
 - fix: 盤面で、講師のいない机に手で置いた生徒名が手入力の青字に隠れて「講師なし」の赤にならなかったのを、赤が勝つように直した（日大前校の依頼・2026-12-22・v1.5.769 の ✖ の赤の続き）。本番 12/21 時点で日大前の今日以降に 2 件（緑が丘 0 件）。講師の休みの机の生徒も同じく赤。表示だけの変更でデータは不変。INV 該当なし（INV-09 の判定は不変・表示の優先だけ）（placementOrigin.ts の shouldShowManualOriginColor の引数を nameWarning に・BoardGrid.tsx・spec-template-conflict-v2 §5・確認リスト ur-2）。
@@ -1674,7 +1675,7 @@
 
 ## v1.5.458
 
-- fix: 検証用(サンドボックス)教室の判定を**教室名ベースから教室IDベースへ**変更(オーナー指示 2026-07-28「名前判定じゃ不安」)。テスト教室は `test_classroom_20260507_dai`(管理者 dai.in.the.mood@gmail.com / UID `6HptuGOIqHcuEAqlXxZFb7Nv3Yu1`。workspaces/main/members を読み取り専用で照合)を許可リスト `SANDBOX_CLASSROOM_IDS` に固定し、名前「テスト教室」による判定は廃止。これで(1)教室名を変えても Feature B が効き続け、(2)**別教室を「テスト教室」に改名しても他教室データを読み込めない**(本番教室の改名で穴が空くのを塞ぐ)。ID は Firestore のドキュメントID なので正規化せず完全一致(前方一致・大小差では通さない)。開発用教室の既存判定(名前「開発用教室」/ id の development・dev_ パターン)は staging を含む他環境の検証教室が外れないよう据え置き。クライアント `src/utils/developmentClassroom.ts` とサーバー `functions/src/developmentClassroomIdentity.ts` の**2か所を同内容で更新**。回帰テストを17件へ拡張し、①許可リストを空にすると落ちる ②名前判定を戻すと「名前だけでは通さない」ロックが落ちる、の両方を mutation で確認
+- fix: 検証用(サンドボックス)教室の判定を**教室名ベースから教室IDベースへ**変更(オーナー指示 2026-07-28「名前判定じゃ不安」)。テスト教室は `test_classroom_20260507_dai`(管理者 (管理者のメールは伏せる)。workspaces/main/members を読み取り専用で照合)を許可リスト `SANDBOX_CLASSROOM_IDS` に固定し、名前「テスト教室」による判定は廃止。これで(1)教室名を変えても Feature B が効き続け、(2)**別教室を「テスト教室」に改名しても他教室データを読み込めない**(本番教室の改名で穴が空くのを塞ぐ)。ID は Firestore のドキュメントID なので正規化せず完全一致(前方一致・大小差では通さない)。開発用教室の既存判定(名前「開発用教室」/ id の development・dev_ パターン)は staging を含む他環境の検証教室が外れないよう据え置き。クライアント `src/utils/developmentClassroom.ts` とサーバー `functions/src/developmentClassroomIdentity.ts` の**2か所を同内容で更新**。回帰テストを17件へ拡張し、①許可リストを空にすると落ちる ②名前判定を戻すと「名前だけでは通さない」ロックが落ちる、の両方を mutation で確認
 
 ## v1.5.457
 

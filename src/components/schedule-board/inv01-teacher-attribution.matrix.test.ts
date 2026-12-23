@@ -1003,12 +1003,12 @@ describe('INV-01 マトリクス: テンプレ差分反映の講師の揃え（Q
   it.each([
     ['同じ机番号（机 1）', [row('r0', 't_kouno', 'student-teida'), row('r1', 't_heiyama', 'student-aoki', '数')], 1, 0],
     ['別の机（机 0）', [row('r0', 't_heiyama', 'student-aoki', '数'), row('r1', 't_kouno', 'student-teida')], 0, 1],
-  ] as const)('Issue #84（本番経路）: 乙川の授業に手で入れた丙山の机 1 × 新テンプレは乙川を外し丙山＋青木を %s → 丙山は 1 机・青木は丙山のページにだけ出て、講師なしの机は無い', (_label, rows, katoIndex, kounoIndex) => {
+  ] as const)('Issue #84（本番経路）: 乙川の授業に手で入れた丙山の机 1 × 新テンプレは乙川を外し丙山＋青木を %s → 丙山は 1 机・青木は丙山のページにだけ出て、講師なしの机は無い', (_label, rows, heiyamaIndex, kounoIndex) => {
     const week = board((desks) => desks.map((desk, index) => (index === 1 ? { ...desk, teacher: '丙山', manualTeacher: true, teacherAssignmentSource: 'manual-replaced', teacherAssignmentTeacherId: 't_heiyama' } : desk)))
     const { boardDesk, fri5, pagesOf, saved } = saveToSchedule(week, [...rows], oldRows)
     expect(saved.nextPendingDesks).toEqual({})
-    expect(boardDesk(katoIndex).teacher).toBe('丙山')
-    expect(liveIdsOf(boardDesk(katoIndex))).toEqual(['student-aoki'])
+    expect(boardDesk(heiyamaIndex).teacher).toBe('丙山')
+    expect(liveIdsOf(boardDesk(heiyamaIndex))).toEqual(['student-aoki'])
     expect(boardDesk(kounoIndex).teacher).toBe('甲野')
     expect(saved.studentNotes.filter((note) => note.kind === 'teacher-left-moved')).toEqual([])
     expect(fri5.flatMap((cell) => cell.desks).filter((desk) => desk.teacher === '丙山')).toHaveLength(1)
