@@ -25,7 +25,7 @@ metadata:
 - 振替先が非営業日ならブロック(自動営業日化しない)。振替先の指定は選択モード(バナー+ヘッダークリック・週切替可)。
 
 **回帰監視点**:
-- `computeWholeDayTransfer`(ScheduleBoardScreen.tsx・純関数)。マトリクス `inv06-whole-day-transfer.matrix.test.ts` 29件・mutation 3件確認済み。INV-01/02 の丸ごと振替行もこのファイル(2日fixtureが要るため既存matrixと重複させない)。
+- `computeWholeDayTransfer`(boardWholeDayTransfer.ts・純関数)。マトリクス `inv06-whole-day-transfer.matrix.test.ts` 29件・mutation 3件確認済み。INV-01/02 の丸ごと振替行もこのファイル(2日fixtureが要るため既存matrixと重複させない)。
 - 権威関数の一本化: 再マージ抑止row-scan=`collectManagedOccurrenceSuppressionsForDate`(全コマ削除も同関数・**休日解除側だけ講師在籍フィルタが1行多い意図的な差**)/講師削除tombstone=`applyDeletedTeacherTombstone`(handleDeleteTeacher も使用)。バラして再分散させない。
 - 確認ダイアログは振替先で消える講師の実人数も開示(講師カウントは机数でなくユニーク名)。
 

@@ -8,6 +8,7 @@ export const BOARD_SOURCE_FILES = [
   'ScheduleBoardScreen.tsx',
   'boardFoundation.ts',
   'boardManagedWeek.ts',
+  'boardWholeDayTransfer.ts',
 ] as const
 
 const boardDirectory = dirname(fileURLToPath(import.meta.url))

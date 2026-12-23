@@ -217,7 +217,7 @@ UX に影響するバグを直したら、以下 4 点を満たして初めて�
   **2026-11-12（Issue #87・オーナー決定「作る前に止める」・`spec-template-conflict-v2.md` §3・§9-28・画面の自動巡回の台本 g が発見）**：丸ごと振替（第 2 版の付け替え）の作成で、
   元の日 D の手置きの講師 X が振替先 D' の同じ時限の**別の机**にも居ると、作成のあと D' のそのコマで X が 2 机になっていた（`computeWholeDayTransferPair` は D の手置き講師を D' の同じ番号の机へ移し、
   手入力の重なりの検査は同じ番号の机どうししか見ていなかった。保存・読み込み直しのあとも 2 机のまま）。作成の結果の盤面（差分反映と再マージの後）で、そのコマの同じ講師が**新しく** 2 机になるなら作らずに
-  理由（日付・時限・講師）を返す（`ScheduleBoardScreen.tsx` の `collectNewDuplicateTeachersInCells`。同じ講師かは講師の一意の権威 `isTeacherElsewhereInCell`。講師として数えるのは `hasRealDeskTeacher` の机だけ＝
+  理由（日付・時限・講師）を返す（`boardWholeDayTransfer.ts` の `collectNewDuplicateTeachersInCells`。同じ講師かは講師の一意の権威 `isTeacherElsewhereInCell`。講師として数えるのは `hasRealDeskTeacher` の机だけ＝
   埋め草「講師未割当」・休みの記録だけの机・削除記録は数えない。保留の下の行は数えない＝INV-13。操作の前から 2 机だった分は数えない）。結果が 1 机に収まる形（D' 自身のテンプレの X は処分で外れる・
   D のテンプレの X は D' の手置きの X に譲る＝§2-3）は作れる。兄弟の解除（作成で移した X を D へ戻す時限の別の机に、あとから X を手で置いた）も同じ判定で止める。
   マトリクス: `inv01-teacher-attribution.matrix.test.ts` に describe「INV-01 × 丸ごと振替の付け替え（Issue #87）: 同じ講師が 1 コマに 2 机にならない」4 行（作成で止まる・盤面は変わらない／

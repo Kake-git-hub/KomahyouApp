@@ -114,7 +114,9 @@ describe('§9-19 講師メニューの「保存」（手で置く経路）: 休�
     expect(BOARD_TSX).not.toContain('releaseTeacherRestIfSameTeacherPlaced(')
     const confirm = BOARD_TSX.slice(BOARD_TSX.indexOf('const handleConfirmTeacher = () => {'), BOARD_TSX.indexOf('const handleToggleTeacherRest = () => {'))
     expect(confirm).toContain('setManualTeacherAssignment(targetCell, targetDesk')
-    const move = BOARD_TSX.slice(BOARD_TSX.indexOf('export function computeTeacherMove('), BOARD_TSX.indexOf('export type WholeDayTransferSummary'))
+    // 直後にあった丸ごと振替の型は別ファイルへ移した(作業 7)ので、切り出しの終わりは関数の閉じ括弧にする(範囲は前と同じく computeTeacherMove だけ)。
+    const moveStart = BOARD_TSX.indexOf('export function computeTeacherMove(')
+    const move = BOARD_TSX.slice(moveStart, BOARD_TSX.indexOf('\n}\n', moveStart))
     expect(move).toContain('releaseTeacherRestInCellIfSameTeacherPlaced(targetCell.desks, sourceDesk, restAliases)')
     expect(move).toContain('releaseTeacherRestInCellIfSameTeacherPlaced(targetCell.desks, targetDesk, restAliases)')
     // 自動配置（QR の講師・再マージ）の経路では呼ばない

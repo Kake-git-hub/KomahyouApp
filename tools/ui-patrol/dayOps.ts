@@ -1,7 +1,7 @@
 // 画面の自動巡回(tools/ui-patrol.mjs)の台本 g「休日設定と解除・丸ごと振替〔作成と解除〕」(2026-11-11 第 2 段の 4 本目)の日付の選び方と、
 // 休日設定の在庫の仕様の増減。tools/ui-patrol/loadApp.mjs が esbuild で束ねた app から呼ぶ(entry.ts)。
 // ★日付の規則はアプリの権威関数を使う(丸ごと振替の組＝wholeDayTransferPair.ts の parseWholeDayTransferPairs)。ここで規則を書き直さない。
-//   アプリが断る条件(同じ曜日・反映日・出欠記録・保留・手入力の重なり・机の数など・ScheduleBoardScreen.tsx の computeWholeDayTransferPair)の
+//   アプリが断る条件(同じ曜日・反映日・出欠記録・保留・手入力の重なり・机の数など・boardWholeDayTransfer.ts の computeWholeDayTransferPair)の
 //   うち、盤面の事実で分かるものは先に外す(断られたら台本はアプリの文を info に残し、次の候補を試す)。
 //   盤面の事実だけでは分からない断り(振替先の同じ時限の別の机に、振替元の手置きの講師と同じ講師が居る＝作ると同じ講師が 2 机・Issue #87・
 //   2026-11-12 オーナー決定「作る前に止める」)は、ここで講師の照合を作らずにアプリに断らせ、振替先も振替元も次の候補へ進む(otherSources)。
