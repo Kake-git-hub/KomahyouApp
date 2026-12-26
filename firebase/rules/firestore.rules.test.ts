@@ -434,3 +434,38 @@ describe('Firestore rules: ワークスペース(会社)越境の遮断', () => 
     await assertSucceeds(getDoc(doc(devdb(), `workspaces/${WORKSPACE}/classrooms/A`)))
   })
 })
+
+// 講師日程共有(boardShares): リンク(トークン)を知っている人が 1 件ずつ開く文書。一覧・検索での取り出しは誰にも許さない(2026-12-26)。
+describe('Firestore ルール: 講師日程共有(boardShares)はリンクを知る人だけが 1 件ずつ開ける', () => {
+  const SHARE_TOKEN = 'share-token-for-rules-test'
+  const sharePath = `boardShares/${SHARE_TOKEN}`
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), sharePath), { schemaVersion: 1, token: SHARE_TOKEN, classroomId: 'A', workspaceKey: WORKSPACE })
+    })
+  })
+
+  it('リンクを知っていれば未ログインでも開ける(配ったリンクは今までどおり・無い文書も権限エラーにしない)', async () => {
+    await assertSucceeds(getDoc(doc(anondb(), sharePath)))
+    await assertSucceeds(getDoc(doc(anondb(), 'boardShares/no-such-token')))
+  })
+
+  it('未ログインの人は一覧も検索もできない', async () => {
+    await assertFails(getDocs(collection(anondb(), 'boardShares')))
+    await assertFails(getDocs(query(collection(anondb(), 'boardShares'), limit(1))))
+    await assertFails(getDocs(query(collection(anondb(), 'boardShares'), where('classroomId', '==', 'A'))))
+  })
+
+  it('ログインしていても一覧はできない(アプリは一覧を使わない)', async () => {
+    await assertFails(getDocs(collection(mgrAdb(), 'boardShares')))
+    await assertFails(getDocs(collection(devdb(), 'boardShares')))
+  })
+
+  it('室長は今までどおり共有を作れて更新できる。未ログインの書き込みと、削除はできない', async () => {
+    await assertSucceeds(setDoc(doc(mgrAdb(), 'boardShares/new-token'), { classroomId: 'A' }))
+    await assertSucceeds(setDoc(doc(mgrAdb(), sharePath), { classroomId: 'A' }))
+    await assertFails(setDoc(doc(anondb(), sharePath), { classroomId: 'A' }))
+    await assertFails(deleteDoc(doc(mgrAdb(), sharePath)))
+  })
+})

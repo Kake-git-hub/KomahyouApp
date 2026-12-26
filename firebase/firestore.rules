@@ -190,8 +190,11 @@ service cloud.firestore {
       }
     }
 
+    // 講師日程共有: リンク(トークン)を知る人が 1 件ずつ開く。一覧・検索(list)は誰にも許さない(2026-12-26)。
+    // read に戻さないこと(read は get と list の両方を許す)。アプリは getDoc / 1 文書の購読だけを使う。
     match /boardShares/{token} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if false;
       allow create, update: if isSignedIn();
       allow delete: if false;
     }

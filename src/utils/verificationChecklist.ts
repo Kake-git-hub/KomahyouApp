@@ -781,6 +781,15 @@ export const VERIFICATION_CHECKLIST: VerificationChecklistDefinition = {
       check: ['基本データもコマ表も日程表も「中1」(2027 年 3 月まで)'],
       introducedIn: 'v1.5.779',
     },
+    // 第170版(2026-12-26・v1.5.780 で入る・版は v1.5.711 据え置き＝項目を足しただけ): 講師日程共有のルールの見直し(spec-multi-tenant §5-3-5)。開発用教室だけ。
+    {
+      id: 'bs-4',
+      area: '講師日程共有',
+      title: '講師日程共有のリンクが、今までどおり開く',
+      steps: ['前に配った講師日程共有のリンクを、スマホで開く', 'コマ表を 1 か所変えて「保存」'],
+      check: ['ログインなしで予定が出る', '変えた所がリンクの画面にも出る'],
+      introducedIn: 'v1.5.780',
+    },
   ],
 }
 
