@@ -790,6 +790,15 @@ export const VERIFICATION_CHECKLIST: VerificationChecklistDefinition = {
       check: ['ログインなしで予定が出る', '変えた所がリンクの画面にも出る'],
       introducedIn: 'v1.5.780',
     },
+    // 第171版(2026-12-27・v1.5.781 で入る・版は v1.5.711 据え置き＝項目を足しただけ): 講習の提出のルールの見直し(spec-multi-tenant §10-6)。開発用教室だけ。
+    {
+      id: 'ls-1',
+      area: '講習の提出',
+      title: '講習の提出が、今までどおり届く',
+      steps: ['生徒の日程表の提出用QRから、希望を提出する', 'その生徒の登録を解除して、もう一度提出する'],
+      check: ['2 回とも提出でき、コマ表に届く'],
+      introducedIn: 'v1.5.781',
+    },
   ],
 }
 

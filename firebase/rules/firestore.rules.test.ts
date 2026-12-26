@@ -469,3 +469,57 @@ describe('Firestore ルール: 講師日程共有(boardShares)はリンクを知
     await assertFails(deleteDoc(doc(mgrAdb(), sharePath)))
   })
 })
+
+// 講習の提出(lectureSubmissions)と講師日程共有の書き込みは、会員として登録された人(室長・開発者)だけ(2026-12-27)。
+// 保護者の提出は Cloud Functions(Admin SDK)が書くのでルールの対象外。
+describe('Firestore ルール: 講習の提出は登録済みの室長と開発者が使う', () => {
+  const OUTSIDER = 'no-member-uid'
+  const MGR_C002 = 'mgrC002-uid'
+  const outsiderDb = () => testEnv.authenticatedContext(OUTSIDER, { email: 'outsider@example.com' }).firestore()
+  const c002Db = () => testEnv.authenticatedContext(MGR_C002, { email: 'c002@example.com' }).firestore()
+  const submission = (workspaceKey: string, classroomId: string) => ({ workspaceKey, classroomId, status: 'submitted', personId: 's1' })
+  // アプリの購読(subscribeLectureSubmissions)と同じ形の検索。
+  const submittedOf = (db: ReturnType<typeof mgrAdb>, classroomId: string) =>
+    query(collection(db, 'lectureSubmissions'), where('classroomId', '==', classroomId), where('status', '==', 'submitted'))
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, `workspaces/c002/members/${MGR_C002}`), { role: 'manager', assignedClassroomId: 'C', email: 'c002@example.com' })
+      await setDoc(doc(db, 'lectureSubmissions/sub-A'), submission(WORKSPACE, 'A'))
+      await setDoc(doc(db, 'lectureSubmissions/sub-C'), submission('c002', 'C'))
+      await setDoc(doc(db, 'boardShares/share-A'), { workspaceKey: WORKSPACE, classroomId: 'A' })
+    })
+  })
+
+  it.each([
+    ['main の室長', () => mgrAdb(), WORKSPACE, 'A', 'sub-A'],
+    ['main の開発者', () => devdb(), WORKSPACE, 'A', 'sub-A'],
+    ['2 社目の室長', () => c002Db(), 'c002', 'C', 'sub-C'],
+  ])('%s は今までどおり全部の操作ができる(発行・無い文書の確認・購読・更新・削除)', async (_label, db, workspaceKey, classroomId, id) => {
+    await assertSucceeds(setDoc(doc(db(), 'lectureSubmissions/new-token'), submission(workspaceKey, classroomId)))
+    await assertSucceeds(getDoc(doc(db(), 'lectureSubmissions/no-such-token')))
+    await assertSucceeds(getDocs(submittedOf(db(), classroomId)))
+    await assertSucceeds(getDoc(doc(db(), `lectureSubmissions/${id}`)))
+    await assertSucceeds(updateDoc(doc(db(), `lectureSubmissions/${id}`), { notifiedAt: 'x' }))
+    await assertSucceeds(deleteDoc(doc(db(), `lectureSubmissions/${id}`)))
+    await assertSucceeds(setDoc(doc(db(), 'boardShares/new-share'), { workspaceKey, classroomId }))
+  })
+
+  it('会員登録の無い人は、ログインしていても提出を読めない・書けない', async () => {
+    for (const db of [outsiderDb(), anondb()]) {
+      await assertFails(getDoc(doc(db, 'lectureSubmissions/sub-A')))
+      await assertFails(getDocs(submittedOf(db, 'A')))
+      await assertFails(getDocs(collection(db, 'lectureSubmissions')))
+      await assertFails(setDoc(doc(db, 'lectureSubmissions/new-token'), submission(WORKSPACE, 'A')))
+      await assertFails(updateDoc(doc(db, 'lectureSubmissions/sub-A'), { status: 'pending' }))
+      await assertFails(deleteDoc(doc(db, 'lectureSubmissions/sub-A')))
+    }
+  })
+
+  it('会員登録の無い人は、講師日程共有を書けない(リンクで開くのは今までどおり)', async () => {
+    await assertFails(setDoc(doc(outsiderDb(), 'boardShares/new-share'), { classroomId: 'A' }))
+    await assertFails(setDoc(doc(outsiderDb(), 'boardShares/share-A'), { classroomId: 'A' }))
+    await assertSucceeds(getDoc(doc(outsiderDb(), 'boardShares/share-A')))
+  })
+})

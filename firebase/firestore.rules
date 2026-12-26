@@ -14,6 +14,14 @@ service cloud.firestore {
       return isSignedIn() && exists(memberDoc(workspaceKey));
     }
 
+    // どこかの会社に会員(室長・開発者)として登録された人か(2026-12-27)。会社キーを持たない検索でも使えるよう、会社を並べて見る。
+    // 会社を足したら 1 行足す(足し忘れは src/company/memberRuleCoverage.test.ts が赤にする)。
+    function isRegisteredMember() {
+      return hasWorkspaceMembership('main')
+        || hasWorkspaceMembership('c002')
+        || hasWorkspaceMembership('demo');
+    }
+
     function workspaceRole(workspaceKey) {
       return get(memberDoc(workspaceKey)).data.role;
     }
@@ -195,19 +203,19 @@ service cloud.firestore {
     match /boardShares/{token} {
       allow get: if true;
       allow list: if false;
-      allow create, update: if isSignedIn();
+      allow create, update: if isRegisteredMember();
       allow delete: if false;
     }
 
-    // Lecture submissions: admin creates/deletes, Cloud Functions handle public access
+    // 講習の提出: 登録済みの室長と開発者が使う。QR からの提出は Cloud Functions(Admin SDK)が書くのでルールの対象外。
     match /lectureSubmissions/{token} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isRegisteredMember();
     }
 
     // 保護者向け固定QR(docs/spec-parent-portal.md §B-1): トークンの権威と「生徒 1 名＝有効トークン 1 本」の索引。
     // 読み書きは Cloud Functions(issueStudentPortalToken / revokeStudentPortalToken / parentPortalApi)の
     // Admin SDK のみ。開発者でもクライアントからは読めない(boardShares のような公開 read 文書を作らない・§J-2)。
-    // ※lectureSubmissions の isSignedIn() を写さないこと(あちらは既存仕様・無改変)。
+    // ※lectureSubmissions の条件を写さないこと(こちらはクライアントから一切触らせない)。
     match /studentPortalTokens/{token} {
       allow read, write: if false;
     }

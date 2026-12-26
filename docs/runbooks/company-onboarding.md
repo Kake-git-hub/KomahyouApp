@@ -95,6 +95,10 @@ node tools/provision-workspace.mjs \
 1. **プロファイル(P-1)**: `src/company/profiles/<会社キー>.ts` を `profiles/main.ts` を写して作る
    (`companyKey: '<会社キー>'`・`displayName: '<会社名>'`・`brandName: '<ブランド名>'`・呼称・フックは既定のまま)。
    `src/company/profiles/index.ts` に `<会社キー>: <会社キー>CompanyProfile,` を 1 行足す。
+   続けて `firebase/firestore.rules` の `isRegisteredMember` に `|| hasWorkspaceMembership('<会社キー>')` を 1 行足す
+   （足し忘れると、その会社の室長が講習の提出と講師日程共有を使えない。`src/company/memberRuleCoverage.test.ts` が赤にする）。
+   ルールは「Deploy Company Hosting」では出ない。§3 より前に、本番は main マージで動く「Deploy Firestore rules」の緑を確かめ、
+   検証環境だけの会社は同じブランチで「Deploy to Staging」を流す。
 2. **会社サイト一覧(P-3)**: `tools/company-sites.json` の `companies` に 1 要素
    (`companyKey`・`label`・`hosting."komahyouapp-prod" = { siteId: "komahyou-<会社キー>", url: "https://komahyou-<会社キー>.web.app" }`・
    staging も同様)。**検証環境だけの会社**は staging のサイトだけ書けばよい(`monitor: false`)。
